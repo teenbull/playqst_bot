@@ -1,0 +1,287 @@
+{
+  "title": "Текстовые квесты",
+  "greeting": "Выбирай историю и играй прямо в чате. Прогресс сохраняется автоматически — можно вернуться в любой момент.",
+  "links": [
+    { "title": "Рилархив", "url": "http://rilarhiv.ru/urq.htm" },
+    { "title": "Каталог urq.plut.info", "url": "https://urq.plut.info/games" }
+  ],
+  "categories": [
+    {
+      "id": "classic",
+      "title": "Классика",
+      "icon": "📚",
+      "description": "Известные текстовые квесты золотой эпохи."
+    },
+    {
+      "id": "hamster",
+      "title": "Цикл: Хомяк Семён",
+      "icon": "🐹",
+      "description": "Приключения отважного хомяка Семёна."
+    },
+    {
+      "id": "dagger",
+      "title": "Цикл: Древний кинжал",
+      "icon": "🗡",
+      "description": "Фэнтези-цикл о приключениях хоббита Фреда."
+    },
+    {
+      "id": "lift",
+      "title": "Цикл: Лифт",
+      "icon": "🛗",
+      "description": "Серия квестов «Лифт» от Ларри Бэггинса."
+    }
+  ],
+  "games": [
+    {
+      "id": "megaquest",
+      "title": "Mega Quest",
+      "author": "RipOs",
+      "description": "Самый первый квест в истории URQ: спасите планету от коварного Штора.",
+      "url": "http://rilarhiv.ru/urq/MegaQuest.rar",
+      "entry": "MegaQuest.qst",
+      "categories": ["classic"]
+    },
+    {
+      "id": "dagger1",
+      "title": "Древний кинжал",
+      "author": "Кащей",
+      "description": "Классическое фэнтези-приключение: загадки, предметы и путешествие.",
+      "file": "dagger1/dagger1.qst",
+      "categories": ["classic", "dagger"]
+    },
+    {
+      "id": "dagger2",
+      "title": "Древний кинжал 2",
+      "author": "Кащей",
+      "description": "Продолжение приключений хоббита Фреда.",
+      "file": "dagger2/dagger2.qst",
+      "categories": ["classic", "dagger"]
+    },
+    {
+      "id": "dagger25",
+      "title": "Мост через Стикс",
+      "author": "Saint",
+      "description": "Неофициальное продолжение истории о Древнем кинжале (2.5).",
+      "url": "http://rilarhiv.ru/urq/DK2,5.rar",
+      "entry": "DK+2.5v3.qsz",
+      "categories": ["dagger"]
+    },
+    {
+      "id": "hamster1",
+      "title": "Хомяк Семён: Побег",
+      "author": "Triangle",
+      "description": "Короткий юмористический квест про побег отважного хомяка из клетки.",
+      "file": "hamster/hamster1.qst",
+      "categories": ["classic", "hamster"]
+    },
+    {
+      "id": "hamster2",
+      "title": "Хомяк Семён: Крутой спуск",
+      "author": "Triangle",
+      "description": "Продолжение побега: путь вниз со стола и новые опасности.",
+      "url": "http://rilarhiv.ru/urq/Semen.rar",
+      "entry": "hamster2.qst",
+      "categories": ["classic", "hamster"]
+    },
+    {
+      "id": "hamster3",
+      "title": "Хомяк Семён: На полу",
+      "author": "Triangle",
+      "description": "Третья часть приключений отважного хомяка.",
+      "url": "http://rilarhiv.ru/urq/Semen.rar",
+      "entry": "hamster3.qst",
+      "categories": ["hamster"]
+    },
+    {
+      "id": "hamster4",
+      "title": "Хомяк Семён: Жизнь жуков",
+      "author": "Triangle",
+      "description": "Четвёртая часть серии о хомяке Семёне.",
+      "url": "http://rilarhiv.ru/urq/Semen.rar",
+      "entry": "hamster4.qst",
+      "categories": ["hamster"]
+    },
+    {
+      "id": "hamster5",
+      "title": "Хомяк Семён: На дороге",
+      "author": "Apromix",
+      "description": "Пятая часть цикла о хомяке Семёне.",
+      "url": "http://rilarhiv.ru/urq/hamster5.rar",
+      "entry": "hamster5.qst",
+      "categories": ["hamster"]
+    },
+    {
+      "id": "hamster6",
+      "title": "Хомяк Семён: В роще",
+      "author": "Simple и Apromix",
+      "description": "Шестая часть цикла: приключения Семёна в роще.",
+      "url": "http://rilarhiv.ru/urq/hamster6.rar",
+      "entry": "hamster6.qst",
+      "categories": ["hamster"]
+    },
+    {
+      "id": "hamster_twilight",
+      "title": "Хомяк Семён: Побег в сумраке",
+      "author": "Сборник",
+      "description": "Дополнительная история о хомяке Семёне.",
+      "url": "http://rilarhiv.ru/urq/Semen.rar",
+      "entry": "Semion.qst",
+      "categories": ["hamster"]
+    },
+    {
+      "id": "hamster_sam",
+      "title": "В поисках Сэма",
+      "author": "Сборник",
+      "description": "История из сборника о хомяке Семёне.",
+      "url": "http://rilarhiv.ru/urq/Semen.rar",
+      "entry": "Sam.qst",
+      "categories": ["hamster"]
+    },
+    {
+      "id": "hamster_return",
+      "title": "Возвращение хомяка Семёна",
+      "author": "Klit и Korwin",
+      "description": "Новые приключения Семёна от Klit и Korwin.",
+      "url": "http://rilarhiv.ru/urq/ROTH.rar",
+      "entry": "ROTH.qst",
+      "categories": ["hamster"]
+    },
+    {
+      "id": "ayk",
+      "title": "Айк, по дороге домой",
+      "author": "Platov",
+      "description": "Добрая история о приключениях ирландского терьера.",
+      "file": "ayk/ayk.qst",
+      "categories": ["classic"]
+    },
+    {
+      "id": "turnir",
+      "title": "Рыцарский турнир",
+      "author": "FredKruger",
+      "description": "Классический рыцарский квест с поединками и выбором снаряжения.",
+      "url": "http://rilarhiv.ru/urq/TURNIR.rar",
+      "entry": "TURNIR11.qst",
+      "categories": ["classic"]
+    },
+    {
+      "id": "qquest",
+      "title": "Q-Quest",
+      "author": "Korwin",
+      "description": "Юмористическая фантастика от Евгения Туголукова.",
+      "url": "http://rilarhiv.ru/urq/Q-QUEST.rar",
+      "entry": "Q.qst",
+      "categories": ["classic"]
+    },
+    {
+      "id": "piramida",
+      "title": "Пирамида",
+      "author": "Korwin",
+      "description": "Приключение в древней пирамиде (ЛОК 2004).",
+      "url": "http://rilarhiv.ru/urq/Piramida.rar",
+      "entry": "New_Piramid.qst",
+      "categories": ["classic"]
+    },
+    {
+      "id": "vinnypuh",
+      "title": "Винни-Пух и другие звери",
+      "author": "Korwin",
+      "description": "Ироничная сказка по мотивам историй о Винни-Пухе.",
+      "url": "http://rilarhiv.ru/urq/VinnyPuh.rar",
+      "entry": "VinnyPuh.qst",
+      "categories": ["classic"]
+    },
+    {
+      "id": "surrealizm",
+      "title": "Сюрреализм, или Старинные часы",
+      "author": "Warlock",
+      "description": "Атмосферный сюрреалистичный квест (расширенная версия).",
+      "url": "http://rilarhiv.ru/urq/Surrealizm.rar",
+      "entry": "unreal2.qst",
+      "categories": ["classic"]
+    },
+    {
+      "id": "riverkross",
+      "title": "Тень над Риверкроссом",
+      "author": "AlSid и CaINE",
+      "description": "Детективно-мистическая история в городке Риверкросс.",
+      "url": "http://rilarhiv.ru/urq/Riverkross_2014.zip",
+      "entry": "*(furq).qst",
+      "categories": ["classic"]
+    },
+    {
+      "id": "monkey_ship",
+      "title": "The Secret Of Monkey Ship",
+      "author": "Demon",
+      "description": "Пиратская пародия и приключение в духе Monkey Island.",
+      "url": "http://rilarhiv.ru/urq/The%20Secret%20Of%20Monkey%20Ship.rar",
+      "categories": ["classic"]
+    },
+    {
+      "id": "witch",
+      "title": "В тени Сумрачного леса",
+      "author": "Ajenta Arrow",
+      "description": "Мрачная фэнтези-история о тайнах Сумрачного леса.",
+      "url": "http://rilarhiv.ru/urq/Witch.rar",
+      "entry": "Witch.qsz",
+      "categories": ["classic"]
+    },
+    {
+      "id": "vzh8",
+      "title": "ВЖЖ!-8, или Извини, Фатуус...",
+      "author": "Вячеслав Добранов",
+      "description": "Юмористическое фэнтези про спасение принцессы не из того замка.",
+      "url": "http://rilarhiv.ru/urq/vzh-8.rar",
+      "entry": "vzh-8.qsz",
+      "categories": ["classic"]
+    },
+    {
+      "id": "lift1",
+      "title": "Лифт",
+      "author": "Larry Baggins",
+      "description": "Первая история из цикла «Лифт».",
+      "url": "http://rilarhiv.ru/urq/Lift.rar",
+      "entry": "Lift/lift.qst",
+      "categories": ["classic", "lift"]
+    },
+    {
+      "id": "lift2",
+      "title": "Фантом лифта",
+      "author": "Larry Baggins",
+      "description": "Вторая часть цикла «Лифт».",
+      "url": "http://rilarhiv.ru/urq/Lift.rar",
+      "entry": "Lift-2/lift-2.qst",
+      "categories": ["lift"]
+    },
+    {
+      "id": "lift3",
+      "title": "Лифт-3",
+      "author": "Larry Baggins",
+      "description": "Третья часть цикла «Лифт».",
+      "url": "http://rilarhiv.ru/urq/Lift.rar",
+      "entry": "Lift-3/lift-3.qst",
+      "categories": ["lift"]
+    },
+    {
+      "id": "lift4",
+      "title": "Лифт-4",
+      "author": "Larry Baggins",
+      "description": "Четвёртая часть цикла «Лифт».",
+      "url": "http://rilarhiv.ru/urq/Lift.rar",
+      "entry": "Lift-4/lift-4.qst",
+      "categories": ["lift"]
+    },
+    {
+      "id": "dvl",
+      "title": "Дверь в лето",
+      "author": "Demon",
+      "description": "Большая текстовая RPG с ASCII-заставкой (для Mini App).",
+      "url": "http://rilarhiv.ru/urq/doorIntoSun.rar",
+      "entry": "doorIntoSun.qst",
+      "categories": ["classic"],
+      "chat": false,
+      "theme": "urq_dos",
+      "monospace": true,
+      "features": ["ascii", "pause_anim", "music", "input"]
+    }
+  ]
+}

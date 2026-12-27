@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""
+Выгрузка playqst_bot (server.mjs, bot_app.mjs, games/) с Google Диска (Z:\vps\playqst_bot)
+на VPS (/srv/bots/playqst_bot) + smoke-тест всех игр + перезапуск сервиса.
+"""
+
+import argparse
+import io
+import json
+import os
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+BOT_LOCAL_DIR = os.path.dirname(os.path.abspath(__file__))
+GAMES_LOCAL_DIR = os.path.join(BOT_LOCAL_DIR, "games")
+VPS_PY = r"Z:\bridge\vps.py"
+REMOTE_DIR = "/srv/bots/playqst_bot"
+
+
+def run_vps(args, timeout=60):
+    cmd = [sys.executable, VPS_PY, "--timeout", str(timeout)] + args
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    out = proc.stdout.decode("utf-8", errors="replace")
+    if out.strip():
+        print(out.rstrip())
+    if proc.returncode != 0:
+        raise RuntimeError(f"vps.py failed (rc={proc.returncode})")
+    return out
+
+
+def validate_local_content():
+    cfg_path = os.path.join(BOT_LOCAL_DIR, "config.json")
+    json.loads(open(cfg_path, encoding="utf-8").read())
+
+    cat_path = os.path.join(GAMES_LOCAL_DIR, "catalog.json")
+    cat = json.loads(open(cat_path, encoding="utf-8").read())
+    for g in cat.get("games", []):
+        if g.get("file"):
+            p = os.path.join(GAMES_LOCAL_DIR, g["file"])
+            if not os.path.isfile(p):
+                raise FileNotFoundError(f"Game listed in catalog.json missing: {p}")
+        elif g.get("url"):
+            if not str(g["url"]).startswith(("http://", "https://")):
+                raise ValueError(f"Invalid game url in catalog.json: {g['url']}")
+        else:
+            raise ValueError(f"Game entry missing both file and url: {g}")
+    print(f"[OK] catalog.json & config.json verified: {len(cat.get('games', []))} games")
+
+
+def build_tarball(content_only=False):
+    fd, tar_path = tempfile.mkstemp(prefix="playqst_sync_", suffix=".tar.gz")
+    os.close(fd)
+    with tarfile.open(tar_path, "w:gz") as tf:
+        files = [("config.json", 0o644)]
+        if not content_only:
+            pkg_bytes = b'{"type":"module"}\n'
+            ti = tarfile.TarInfo("package.json")
+            ti.size = len(pkg_bytes)
+            ti.mode = 0o644
+            tf.addfile(ti, io.BytesIO(pkg_bytes))
+            files = [
+                ("server.mjs", 0o755),
+                ("bot_app.mjs", 0o644),
+                ("bot_uploads.mjs", 0o644),
+                ("bot_import.mjs", 0o644),
+                ("config.json", 0o644),
+            ]
+
+        for name, mode in files:
+            src = os.path.join(BOT_LOCAL_DIR, name)
+            raw = open(src, "rb").read().replace(b"\r\n", b"\n")
+            info = tarfile.TarInfo(name)
+            info.size = len(raw)
+            info.mode = mode
+            tf.addfile(info, io.BytesIO(raw))
+
+        for dirpath, dirnames, filenames in os.walk(GAMES_LOCAL_DIR):
+            dirnames.sort()
+            for fn in sorted(filenames):
+                full = os.path.join(dirpath, fn)
+                rel = os.path.relpath(full, GAMES_LOCAL_DIR).replace("\\", "/")
+                raw = open(full, "rb").read()
+                if fn.lower().endswith(".json"):
+                    raw = raw.replace(b"\r\n", b"\n")
+                info = tarfile.TarInfo(f"games/{rel}")
+                info.size = len(raw)
+                info.mode = 0o644
+                tf.addfile(info, io.BytesIO(raw))
+    return tar_path
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Sync playqst_bot code/content to VPS")
+    ap.add_argument(
+        "--content",
+        action="store_true",
+        help="Синхронизировать только games/ и config.json без перезапуска бота",
+    )
+    args = ap.parse_args()
+
+    validate_local_content()
+    tar_path = build_tarball(content_only=args.content)
+    try:
+        print(f"[PACK] {tar_path} ({os.path.getsize(tar_path)} B, content_only={args.content})")
+        run_vps(["put", tar_path, "/tmp/playqst_sync.tar.gz"], timeout=45)
+
+        if args.content:
+            remote_cmd = (
+                "set -eu; "
+                f"TMP={REMOTE_DIR}/.incoming_$$; SMOKE=/tmp/playqst_smoke_$$; "
+                "trap 'rm -rf \"$TMP\" \"$SMOKE\" /tmp/playqst_sync.tar.gz' EXIT; "
+                "mkdir -p \"$TMP\" \"$SMOKE\"; "
+                "tar -xzf /tmp/playqst_sync.tar.gz -C \"$TMP\"; "
+                "chmod -R a+rX,ug+w \"$TMP\"; "
+                f"rm -rf {REMOTE_DIR}/games.prev; "
+                f"[ -d {REMOTE_DIR}/games ] && mv {REMOTE_DIR}/games {REMOTE_DIR}/games.prev; "
+                f"mv \"$TMP/games\" {REMOTE_DIR}/games; "
+                f"rm -rf {REMOTE_DIR}/games.prev; "
+                f"mv -f \"$TMP/config.json\" {REMOTE_DIR}/config.json; "
+                f"mkdir -p {REMOTE_DIR}/data/catalog_cache; "
+                f"DATA_DIR=\"$SMOKE\" CATALOG_CACHE_DIR={REMOTE_DIR}/data/catalog_cache BOT_ROOT_DIR={REMOTE_DIR} "
+                f"node -e 'import(\"{REMOTE_DIR}/bot_app.mjs\").then(m=>m.smokeTestAllGames()).then(r=>{{for(const x of r)console.log(\"GAME:\",JSON.stringify(x));console.log(\"SMOKE_TOTAL:\",r.length);}})'; "
+                "systemctl is-active playqst-bot; "
+                "curl -fsS http://127.0.0.1:8081/healthz; echo ''; "
+                f"ls -la {REMOTE_DIR}/games"
+            )
+        else:
+            remote_cmd = (
+                "set -eu; "
+                f"TMP={REMOTE_DIR}/.incoming_$$; SMOKE=/tmp/playqst_smoke_$$; "
+                "trap 'rm -rf \"$TMP\" \"$SMOKE\" /tmp/playqst_sync.tar.gz' EXIT; "
+                f"mkdir -p \"$TMP\" \"$SMOKE\" {REMOTE_DIR}/data/uploads {REMOTE_DIR}/data/catalog_cache; "
+                "tar -xzf /tmp/playqst_sync.tar.gz -C \"$TMP\"; "
+                "chmod -R a+rX,ug+w \"$TMP\"; "
+                "node --check \"$TMP/server.mjs\"; "
+                "node --check \"$TMP/bot_uploads.mjs\"; "
+                "node --check \"$TMP/bot_import.mjs\"; "
+                "node --check \"$TMP/bot_app.mjs\"; "
+                f"rm -rf {REMOTE_DIR}/games.prev; "
+                f"[ -d {REMOTE_DIR}/games ] && mv {REMOTE_DIR}/games {REMOTE_DIR}/games.prev; "
+                f"mv \"$TMP/games\" {REMOTE_DIR}/games; "
+                f"rm -rf {REMOTE_DIR}/games.prev; "
+                f"for f in package.json config.json server.mjs bot_uploads.mjs bot_import.mjs bot_app.mjs; do mv -f \"$TMP/$f\" {REMOTE_DIR}/$f; done; "
+                f"node -e 'import(\"{REMOTE_DIR}/bot_import.mjs\").then(m=>console.log(\"ARCHIVERS:\",JSON.stringify(m.detectArchiverTools())))'; "
+                f"DATA_DIR=\"$SMOKE\" CATALOG_CACHE_DIR={REMOTE_DIR}/data/catalog_cache BOT_ROOT_DIR={REMOTE_DIR} "
+                f"node -e 'import(\"{REMOTE_DIR}/bot_app.mjs\").then(m=>m.smokeTestAllGames()).then(r=>{{for(const x of r)console.log(\"GAME:\",JSON.stringify(x));console.log(\"SMOKE_TOTAL:\",r.length);}})'; "
+                "PID=$(systemctl show -p MainPID --value playqst-bot 2>/dev/null || echo 0); "
+                "if [ -n \"$PID\" ] && [ \"$PID\" -gt 1 ]; then kill -USR1 \"$PID\" || kill -KILL \"$PID\" || true; fi; "
+                "sleep 4; "
+                "systemctl is-active playqst-bot; "
+                "curl -fsS http://127.0.0.1:8081/healthz; echo ''; "
+                f"ls -la {REMOTE_DIR}/games"
+            )
+        run_vps(["exec", remote_cmd], timeout=120)
+    finally:
+        if os.path.exists(tar_path):
+            os.remove(tar_path)
+    print("[OK] playqst_bot synced on VPS")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

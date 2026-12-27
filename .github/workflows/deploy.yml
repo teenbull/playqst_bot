@@ -1,0 +1,120 @@
+name: Deploy playqst_bot to VPS
+
+on:
+  workflow_dispatch:
+    inputs:
+      force_restart:
+        description: 'Перезапустить playqst-bot.service принудительно'
+        required: false
+        default: true
+        type: boolean
+  push:
+    branches: [ main, master ]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-playqst-bot
+      cancel-in-progress: false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate JS, config.json and games/catalog.json
+        run: |
+          set -euo pipefail
+          node --check server.mjs
+          node --check bot_uploads.mjs
+          node --check bot_import.mjs
+          node --check bot_app.mjs
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            JSON.parse(fs.readFileSync("config.json", "utf8"));
+            const cat = JSON.parse(fs.readFileSync("games/catalog.json", "utf8"));
+            const games = Array.isArray(cat.games) ? cat.games : [];
+            for (const g of games) {
+              if (!g || !g.id || (!g.file && !g.url)) throw new Error("Invalid game entry in catalog.json");
+              if (g.file) {
+                const p = path.join("games", g.file);
+                if (!fs.existsSync(p)) throw new Error("Missing game file: " + p);
+              } else if (!/^https?:\/\//i.test(String(g.url))) {
+                throw new Error("Invalid game url: " + g.url);
+              }
+            }
+            console.log("[OK] config.json & catalog.json valid, games:", games.length);
+          '
+
+      - name: Detect whether service restart is needed
+        id: changes
+        run: |
+          set -euo pipefail
+          NEED_RESTART="false"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ "${{ inputs.force_restart }}" != "false" ]; then
+              NEED_RESTART="true"
+            fi
+          elif ! git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            NEED_RESTART="true"
+          else
+            CHANGED="$(git diff --name-only HEAD~1 HEAD || true)"
+            echo "Changed files:"
+            echo "$CHANGED"
+            if echo "$CHANGED" | grep -Eq '(\.mjs$|^package\.json$)'; then
+              NEED_RESTART="true"
+            fi
+          fi
+          echo "need_restart=$NEED_RESTART" >> "$GITHUB_OUTPUT"
+          echo "[INFO] need_restart=$NEED_RESTART"
+
+      - name: Stage deployment archive
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/playqst_stage /tmp/playqst_bot_deploy.tar.gz
+          mkdir -p /tmp/playqst_stage
+          printf '{"type":"module"}\n' > /tmp/playqst_stage/package.json
+          cp server.mjs bot_app.mjs bot_uploads.mjs bot_import.mjs config.json /tmp/playqst_stage/
+          chmod 755 /tmp/playqst_stage/server.mjs
+          chmod 644 /tmp/playqst_stage/bot_*.mjs /tmp/playqst_stage/config.json /tmp/playqst_stage/package.json
+          cp -a games /tmp/playqst_stage/games
+          if [ "${{ steps.changes.outputs.need_restart }}" = "true" ]; then
+            touch /tmp/playqst_stage/.need_restart
+          fi
+          tar -C /tmp/playqst_stage -czf /tmp/playqst_bot_deploy.tar.gz .
+
+      - name: Deploy to VPS via SSH (atomic games mirror + smoke test)
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          NEED_RESTART: ${{ steps.changes.outputs.need_restart }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f ~/.ssh/id_ed25519 ~/.ssh/known_hosts /tmp/playqst_bot_deploy.tar.gz; rm -rf /tmp/playqst_stage' EXIT
+          for v in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Missing repository secret $v"
+              exit 1
+            fi
+          done
+          PORT="${VPS_PORT:-22}"
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+          ssh -p "$PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes -T \
+            "${VPS_USER}@${VPS_HOST}" \
+            'set -eu; BASE=/srv/bots/playqst_bot; TMP="$BASE/.incoming_$$"; SMOKE="/tmp/playqst_smoke_$$"; trap "rm -rf \"$TMP\" \"$SMOKE\"" EXIT; mkdir -p "$TMP" "$SMOKE" "$BASE/data/catalog_cache"; tar -xzf - -C "$TMP"; chmod -R a+rX,ug+w "$TMP"; node --check "$TMP/server.mjs"; node --check "$TMP/bot_uploads.mjs"; node --check "$TMP/bot_import.mjs"; node --check "$TMP/bot_app.mjs"; rm -rf "$BASE/games.prev"; [ -d "$BASE/games" ] && mv "$BASE/games" "$BASE/games.prev"; mv "$TMP/games" "$BASE/games"; rm -rf "$BASE/games.prev"; for f in package.json config.json server.mjs bot_uploads.mjs bot_import.mjs bot_app.mjs; do mv -f "$TMP/$f" "$BASE/$f"; done; DATA_DIR="$SMOKE" CATALOG_CACHE_DIR="$BASE/data/catalog_cache" BOT_ROOT_DIR="$BASE" node -e "import(\"/srv/bots/playqst_bot/bot_app.mjs\").then(m=>m.smokeTestAllGames()).then(r=>console.log(\"SMOKE_OK:\",r.length))"; if [ -f "$TMP/.need_restart" ]; then sudo -n /usr/bin/systemctl restart playqst-bot; sleep 3; else echo "[deploy] Content/config only - skipping service restart"; fi; systemctl is-active playqst-bot; curl -fsS http://127.0.0.1:8081/healthz; echo ""' \
+            < /tmp/playqst_bot_deploy.tar.gz
