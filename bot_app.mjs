@@ -521,6 +521,10 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;");
 }
 
+function escapeHtmlAttr(str) {
+  return escapeHtml(str).replace(/"/g, "&quot;");
+}
+
 function fmtText(tpl, vars = {}) {
   return String(tpl || "").replace(/\{(\w+)\}/g, (_m, k) => (vars[k] !== undefined ? String(vars[k]) : ""));
 }
@@ -531,6 +535,63 @@ function withIcon(icon, text, cfg) {
     return cleanText ? `${icon} ${cleanText}` : icon;
   }
   return cleanText;
+}
+
+function sysBtnText(icon, text, cfg) {
+  const cleanText = String(text || "").trim();
+  if (cfg?.ui?.useEmoji && icon) {
+    return cleanText ? `${icon} ${cleanText}` : icon;
+  }
+  return cleanText ? `[${cleanText}]` : "";
+}
+
+const FMT_BITS = Object.freeze({
+  BOLD: 1,
+  ITALIC: 2,
+  UNDERLINE: 4,
+  STRIKE: 8,
+  CODE: 16,
+  SUP: 32,
+  SUB: 64,
+});
+
+const SUP_MAP = {
+  "0": "\u2070", "1": "\u00B9", "2": "\u00B2", "3": "\u00B3", "4": "\u2074",
+  "5": "\u2075", "6": "\u2076", "7": "\u2077", "8": "\u2078", "9": "\u2079",
+  "+": "\u207A", "-": "\u207B", "=": "\u207C", "(": "\u207D", ")": "\u207E",
+  "n": "\u207F", "i": "\u2071",
+};
+
+const SUB_MAP = {
+  "0": "\u2080", "1": "\u2081", "2": "\u2082", "3": "\u2083", "4": "\u2084",
+  "5": "\u2085", "6": "\u2086", "7": "\u2087", "8": "\u2088", "9": "\u2089",
+  "+": "\u208A", "-": "\u208B", "=": "\u208C", "(": "\u208D", ")": "\u208E",
+};
+
+function mapScriptChars(str, tbl) {
+  let out = "";
+  for (const ch of String(str || "")) {
+    out += tbl[ch] || ch;
+  }
+  return out;
+}
+
+function formatSegmentInnerHtml(sg, skipUnderline = false) {
+  const fmt = Number(sg?.fmt) || 0;
+  let raw = String(sg?.text || "");
+  if (fmt & FMT_BITS.SUP) raw = mapScriptChars(raw, SUP_MAP);
+  else if (fmt & FMT_BITS.SUB) raw = mapScriptChars(raw, SUB_MAP);
+  let html = escapeHtml(raw);
+  if (!html) return "";
+  if (fmt & FMT_BITS.CODE) html = `<code>${html}</code>`;
+  if ((fmt & FMT_BITS.UNDERLINE) && !skipUnderline) html = `<u>${html}</u>`;
+  if (fmt & FMT_BITS.STRIKE) html = `<s>${html}</s>`;
+  if (fmt & FMT_BITS.ITALIC) html = `<i>${html}</i>`;
+  if (fmt & FMT_BITS.BOLD) html = `<b>${html}</b>`;
+  if (sg?.url && /^https?:\/\//i.test(String(sg.url))) {
+    html = `<a href="${escapeHtmlAttr(sg.url)}">${html}</a>`;
+  }
+  return html;
 }
 
 function getGameDisplayName(game) {
@@ -546,7 +607,7 @@ function getGameMetaTitle(game, screen) {
   return String(game?.title || "").trim();
 }
 
-function renderScreenHtml(metaTitle, screen, cfg, showTitle = true) {
+export function renderScreenHtml(metaTitle, screen, cfg, showTitle = true) {
   const t = cfg?.texts || {};
   const cleanTitle = showTitle ? String(metaTitle || "").trim() : "";
   const heading = cleanTitle ? `<b>${escapeHtml(cleanTitle)}</b>` : "";
@@ -558,11 +619,20 @@ function renderScreenHtml(metaTitle, screen, cfg, showTitle = true) {
   const segs = Array.isArray(screen.segments) ? screen.segments : [];
   let body = "";
   if (segs.length > 0) {
-    for (const sg of segs) {
+    let i = 0;
+    while (i < segs.length) {
+      const sg = segs[i];
       if (sg.is_link && sg.link_index >= 0) {
-        body += `<u>${escapeHtml(sg.text)}</u> <b>[${sg.link_index + 1}]</b>`;
+        const lidx = sg.link_index;
+        let inner = "";
+        while (i < segs.length && segs[i].is_link && segs[i].link_index === lidx) {
+          inner += formatSegmentInnerHtml(segs[i], true);
+          i++;
+        }
+        body += `<u>${inner}</u> <b>[${lidx + 1}]</b>`;
       } else {
-        body += escapeHtml(sg.text);
+        body += formatSegmentInnerHtml(sg, false);
+        i++;
       }
     }
     body = body.trim();
@@ -609,12 +679,12 @@ function buildGameKeyboard(screen, hasInventory, turn = 0, clockFrame = "🕛", 
       if (items[i].is_phantom) continue;
       rows.push([{ text: String(items[i].text), callback_data: `g:m:${turn}:${i}` }]);
     }
-    rows.push([{ text: withIcon("↩", t.btnCancel || "Отмена", cfg), callback_data: `g:mc:${turn}` }]);
+    rows.push([{ text: sysBtnText("\u21A9", t.btnCancel || "Отмена", cfg), callback_data: `g:mc:${turn}` }]);
   } else if (state === "pause") {
-    const pauseLabel = useEmoji ? (clockFrame || "🕛") : (t.btnPause || "Подождите...");
+    const pauseLabel = useEmoji ? (clockFrame || "\u{1F55B}") : sysBtnText("", t.btnPause || "Подождите...", cfg);
     rows.push([{ text: pauseLabel, callback_data: `g:p:${turn}` }]);
   } else if (state === "anykey") {
-    const anykeyLabel = useEmoji ? "⌨️" : (t.btnAnykey || "Продолжить");
+    const anykeyLabel = useEmoji ? "\u2328\uFE0F" : sysBtnText("", t.btnAnykey || "Продолжить", cfg);
     rows.push([{ text: anykeyLabel, callback_data: `g:ak:${turn}` }]);
   } else if (state === "input") {
     if (screen.input_default) {
@@ -647,10 +717,10 @@ function buildGameKeyboard(screen, hasInventory, turn = 0, clockFrame = "🕛", 
 
   const navRow = [];
   if (hasInventory && state !== "quit" && state !== "menu") {
-    navRow.push({ text: withIcon("🎒", t.btnInventory || "Инвентарь", cfg), callback_data: "g:inv" });
+    navRow.push({ text: sysBtnText("\u{1F392}", t.btnInventory || "Инвентарь", cfg), callback_data: "g:inv" });
   }
-  navRow.push({ text: withIcon("🔄", t.btnRestart || "Заново", cfg), callback_data: "g:restart" });
-  navRow.push({ text: withIcon("📚", t.btnGames || "Игры", cfg), callback_data: "g:menu" });
+  navRow.push({ text: sysBtnText("\u{1F504}", t.btnRestart || "Заново", cfg), callback_data: "g:restart" });
+  navRow.push({ text: sysBtnText("\u{1F4DA}", t.btnGames || "Игры", cfg), callback_data: "g:menu" });
   rows.push(navRow);
 
   return { inline_keyboard: rows };
@@ -882,9 +952,10 @@ async function sendMainMenu(api, chatId, editMsgId = 0) {
   const chatGames = cat.games.filter((g) => g.chat);
   const userQuests = uploads.listUserQuests(chatId);
   const played = listPlayedGames(chatId);
+  const playedIds = new Set(played.map((p) => p.game.id));
   const latestGame = getLatestPlayedGame(chatId, played);
 
-  const headPrefix = cfg.ui.useEmoji ? "📚 " : "";
+  const headPrefix = cfg.ui.useEmoji ? "\u{1F4DA} " : "";
   const lines = [
     `${headPrefix}<b>${escapeHtml(cat.title)}</b>`,
     "",
@@ -894,7 +965,7 @@ async function sendMainMenu(api, chatId, editMsgId = 0) {
   const rows = [];
   if (latestGame) {
     const contText = fmtText(t.btnContinue, { title: getGameDisplayName(latestGame) });
-    rows.push([{ text: withIcon("▶", contText, cfg), callback_data: "g:cont" }]);
+    rows.push([{ text: sysBtnText("\u25B6", contText, cfg), callback_data: "g:cont" }]);
   }
 
   if (cat.useCategories) {
@@ -904,13 +975,13 @@ async function sendMainMenu(api, chatId, editMsgId = 0) {
       const pTitle = t.catPlayedTitle || "Пройденное";
       lines.push(`<b>${escapeHtml(pTitle)}</b> (${played.length})`);
       if (t.catPlayedDesc) lines.push(escapeHtml(t.catPlayedDesc));
-      rows.push([{ text: withIcon("🕒", `${pTitle} (${played.length})`, cfg), callback_data: "g:played" }]);
+      rows.push([{ text: withIcon("\u{1F552}", `${pTitle} (${played.length})`, cfg), callback_data: "g:played" }]);
       catIdx++;
     }
     for (let i = 0; i < cat.categories.length; ++i) {
       const c = cat.categories[i];
       const count = chatGames.filter((g) => g.categories.includes(c.id)).length;
-      const catIcon = c.icon || "📂";
+      const catIcon = c.icon || "\u{1F4C2}";
       if (catIdx > 0) lines.push("");
       lines.push(`<b>${escapeHtml(c.title)}</b> (${count})`);
       if (c.description) lines.push(escapeHtml(c.description));
@@ -919,34 +990,37 @@ async function sendMainMenu(api, chatId, editMsgId = 0) {
     }
     const uncat = chatGames.filter((g) => g.categories.length === 0);
     for (const g of uncat) {
+      const mark = playedIds.has(g.id) ? " \u2713" : "";
       const author = g.author ? ` <i>(${escapeHtml(g.author)})</i>` : "";
-      lines.push("", `<b>${escapeHtml(g.title)}</b>${author}`);
+      lines.push("", `<b>${escapeHtml(g.title)}</b>${mark}${author}`);
       if (g.description) lines.push(escapeHtml(g.description));
-      rows.push([{ text: withIcon("📖", g.title, cfg), callback_data: `g:play:${g.id}` }]);
+      rows.push([{ text: withIcon("\u{1F4D6}", `${g.title}${mark}`, cfg), callback_data: `g:play:${g.id}` }]);
     }
   } else {
     if (played.length > 0) {
       const pTitle = t.catPlayedTitle || "Пройденное";
-      rows.push([{ text: withIcon("🕒", `${pTitle} (${played.length})`, cfg), callback_data: "g:played" }]);
+      rows.push([{ text: withIcon("\u{1F552}", `${pTitle} (${played.length})`, cfg), callback_data: "g:played" }]);
     }
     lines.push("");
     for (let i = 0; i < chatGames.length; ++i) {
       const g = chatGames[i];
+      const mark = playedIds.has(g.id) ? " \u2713" : "";
       const author = g.author ? ` <i>(${escapeHtml(g.author)})</i>` : "";
       if (i > 0) lines.push("");
-      lines.push(`<b>${escapeHtml(g.title)}</b>${author}`);
+      lines.push(`<b>${escapeHtml(g.title)}</b>${mark}${author}`);
       if (g.description) lines.push(escapeHtml(g.description));
     }
     for (const g of chatGames) {
-      rows.push([{ text: withIcon("📖", g.title, cfg), callback_data: `g:play:${g.id}` }]);
+      const mark = playedIds.has(g.id) ? " \u2713" : "";
+      rows.push([{ text: withIcon("\u{1F4D6}", `${g.title}${mark}`, cfg), callback_data: `g:play:${g.id}` }]);
     }
   }
 
   if (userQuests.length > 0) {
     const myText = fmtText(t.btnMyGames, { count: userQuests.length });
-    rows.push([{ text: withIcon("📁", myText, cfg), callback_data: "g:uploads" }]);
+    rows.push([{ text: sysBtnText("\u{1F4C1}", myText, cfg), callback_data: "g:uploads" }]);
   }
-  rows.push([{ text: withIcon("⚙", t.btnSettings || "Настройки", cfg), callback_data: "g:settings" }]);
+  rows.push([{ text: sysBtnText("\u2699", t.btnSettings || "Настройки", cfg), callback_data: "g:settings" }]);
 
   const defaultFooter = (cfg.uploads.enabled || cfg.urlImport.enabled) ? t.defaultFooter : "";
   const footerText = cat.footer !== null ? cat.footer : defaultFooter;
@@ -1003,7 +1077,7 @@ async function sendPlayedMenu(api, chatId, editMsgId = 0) {
       rows.push([{ text: withIcon("📖", disp.slice(0, 52), cfg), callback_data: `g:play:${game.id}` }]);
     }
   }
-  rows.push([{ text: withIcon("↩", t.btnBackToCategories, cfg), callback_data: "g:mback" }]);
+  rows.push([{ text: sysBtnText("\u21A9", t.btnBackToCategories, cfg), callback_data: "g:mback" }]);
 
   const html = lines.join("\n");
   const kb = { inline_keyboard: rows };
@@ -1038,7 +1112,7 @@ async function sendSettingsMenu(api, chatId, editMsgId = 0) {
     [{ text: `${t.optEditOnCls || "Обновлять экран при очистке"}: ${cfg.ui.editOnCls ? onLbl : offLbl}`, callback_data: "g:set:cls" }],
     [{ text: `${t.optLivePause || "Паузы по таймеру"}: ${cfg.pause.enabled ? onLbl : offLbl}`, callback_data: "g:set:pause" }],
     [{ text: `${t.optSendImages || "Картинки"}: ${cfg.ui.sendImagesFromQsz ? onLbl : offLbl}`, callback_data: "g:set:img" }],
-    [{ text: withIcon("↩", t.btnBackToCategories, cfg), callback_data: "g:mback" }],
+    [{ text: sysBtnText("\u21A9", t.btnBackToCategories, cfg), callback_data: "g:mback" }],
   ];
 
   const html = lines.join("\n");
@@ -1059,8 +1133,9 @@ async function sendCategoryMenu(api, chatId, catId, editMsgId = 0) {
     await sendMainMenu(api, chatId, editMsgId);
     return;
   }
+  const playedIds = new Set(listPlayedGames(chatId).map((p) => p.game.id));
   const list = cat.games.filter((g) => g.chat && g.categories.includes(category.id));
-  const headPrefix = cfg.ui.useEmoji ? `${category.icon || "📂"} ` : "";
+  const headPrefix = cfg.ui.useEmoji ? `${category.icon || "\u{1F4C2}"} ` : "";
   const lines = [`${headPrefix}<b>${escapeHtml(category.title)}</b>`];
   if (category.description) {
     lines.push("", escapeHtml(category.description));
@@ -1074,17 +1149,18 @@ async function sendCategoryMenu(api, chatId, catId, editMsgId = 0) {
   } else {
     for (let i = 0; i < list.length; ++i) {
       const g = list[i];
+      const mark = playedIds.has(g.id) ? " \u2713" : "";
       const author = g.author ? ` <i>(${escapeHtml(g.author)})</i>` : "";
       if (i > 0) lines.push("");
-      lines.push(`<b>${escapeHtml(g.title)}</b>${author}`);
+      lines.push(`<b>${escapeHtml(g.title)}</b>${mark}${author}`);
       if (g.description) lines.push(escapeHtml(g.description));
-      rows.push([{ text: withIcon("📖", g.title, cfg), callback_data: `g:play:${g.id}` }]);
+      rows.push([{ text: withIcon("\u{1F4D6}", `${g.title}${mark}`, cfg), callback_data: `g:play:${g.id}` }]);
     }
   }
   if (category.footer) {
     lines.push("", `<i>${escapeHtml(category.footer)}</i>`);
   }
-  rows.push([{ text: withIcon("↩", t.btnBackToCategories, cfg), callback_data: "g:mback" }]);
+  rows.push([{ text: sysBtnText("\u21A9", t.btnBackToCategories, cfg), callback_data: "g:mback" }]);
 
   const html = lines.join("\n");
   const kb = { inline_keyboard: rows };
@@ -1386,7 +1462,7 @@ async function sendInventoryView(api, chatId, game, inv) {
     }
   }
 
-  rows.push([{ text: withIcon("↩", t.btnBackToGame, cfg), callback_data: "g:back" }]);
+  rows.push([{ text: sysBtnText("\u21A9", t.btnBackToGame, cfg), callback_data: "g:back" }]);
   await api.sendMessage({
     chat_id: chatId,
     text: lines.join("\n"),
@@ -1506,10 +1582,12 @@ async function sendScreenOutput(api, chatId, metaTitle, screen, inv, turn, photo
   }
   const html = renderScreenHtml(metaTitle, screen, cfg, showTitle);
   const kb = buildGameKeyboard(screen, hasAnyInventory(inv), turn, CLOCK_FRAMES[0], cfg);
+  const hasExtUrl = Array.isArray(screen?.segments) && screen.segments.some((sg) => Boolean(sg?.url));
+  const sendOpts = hasExtUrl ? { disablePreview: true } : {};
   if (!hasPhotos && editMsgId > 0) {
-    return editOrSendHtmlWithKeyboard(api, chatId, html, kb, editMsgId);
+    return editOrSendHtmlWithKeyboard(api, chatId, html, kb, editMsgId, sendOpts);
   }
-  return sendHtmlWithKeyboard(api, chatId, html, kb);
+  return sendHtmlWithKeyboard(api, chatId, html, kb, sendOpts);
 }
 
 async function executeAndReply(api, chatId, game, op, opts = {}) {
@@ -1597,7 +1675,7 @@ async function sendUserUploadsMenu(api, chatId, editMsgId = 0) {
   if (list.length === 0) {
     lines.push(`<i>${escapeHtml(t.myGamesEmpty)}</i>`);
   } else {
-    const delBtnText = cfg.ui.useEmoji ? "🗑" : (t.btnDelete || "Удалить");
+    const delBtnText = cfg.ui.useEmoji ? "\u{1F5D1}" : sysBtnText("", t.btnDelete || "Удалить", cfg);
     for (let i = 0; i < list.length; ++i) {
       const q = list[i];
       const disp = getGameDisplayName(q);
@@ -1605,13 +1683,13 @@ async function sendUserUploadsMenu(api, chatId, editMsgId = 0) {
       lines.push(`<b>${escapeHtml(disp)}</b>`);
       lines.push(`<i>${escapeHtml(formatQuestSourceMeta(q))}</i>`);
       rows.push([
-        { text: withIcon("📖", disp.slice(0, 42), cfg), callback_data: `g:play:${q.id}` },
+        { text: withIcon("\u{1F4D6}", disp.slice(0, 42), cfg), callback_data: `g:play:${q.id}` },
         { text: delBtnText, callback_data: `g:udel:${q.id}` },
       ]);
     }
     lines.push("", `<i>${escapeHtml(t.myGamesFooter)}</i>`);
   }
-  rows.push([{ text: withIcon("↩", t.btnBackToCategories, cfg), callback_data: "g:mback" }]);
+  rows.push([{ text: sysBtnText("\u21A9", t.btnBackToCategories, cfg), callback_data: "g:mback" }]);
   const html = lines.join("\n");
   const kb = { inline_keyboard: rows };
   if (editMsgId > 0) {
@@ -1766,8 +1844,8 @@ async function importQuestBytes(api, chatId, { origName, ext, rawBytes, tgFileId
       parse_mode: "HTML",
       reply_markup: {
         inline_keyboard: [
-          [{ text: withIcon("▶", t.btnContinueSave, cfg), callback_data: `g:play:${savedGame.id}` }],
-          [{ text: withIcon("🔄", t.btnStartOver, cfg), callback_data: `g:urest:${savedGame.id}` }],
+          [{ text: sysBtnText("\u25B6", t.btnContinueSave, cfg), callback_data: `g:play:${savedGame.id}` }],
+          [{ text: sysBtnText("\u{1F504}", t.btnStartOver, cfg), callback_data: `g:urest:${savedGame.id}` }],
         ],
       },
     });
@@ -1904,7 +1982,7 @@ async function handleUrlImport(api, chatId, rawUrl, allowPageScan = true, opts =
     const rows = links.map((it, idx) => [
       { text: withIcon("📖", String(it.label).slice(0, 52), cfg), callback_data: `g:upick:${idx}` },
     ]);
-    rows.push([{ text: withIcon("↩", t.btnCancel, cfg), callback_data: "g:menu" }]);
+    rows.push([{ text: sysBtnText("\u21A9", t.btnCancel, cfg), callback_data: "g:menu" }]);
     await api.sendMessage({
       chat_id: chatId,
       text: lines.join("\n"),

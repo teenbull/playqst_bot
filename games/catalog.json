@@ -29,6 +29,12 @@
       "title": "Цикл: Лифт",
       "icon": "🛗",
       "description": "Серия квестов «Лифт» от Ларри Бэггинса."
+    },
+    {
+      "id": "translations",
+      "title": "Переводы",
+      "icon": "🌐",
+      "description": "Переводы зарубежных текстовых игр."
     }
   ],
   "games": [
@@ -153,6 +159,14 @@
       "description": "Добрая история о приключениях ирландского терьера.",
       "file": "ayk/ayk.qst",
       "categories": ["classic"]
+    },
+    {
+      "id": "grunk",
+      "title": "ГРУНК И СЫР",
+      "author": "Admiral Jota",
+      "description": "Короткая юмористическая история про орка Гранка в поисках еды и сыра.",
+      "file": "grunk/grunk.qst",
+      "categories": ["translations"]
     },
     {
       "id": "turnir",
