@@ -269,16 +269,38 @@ server.listen(PORT, HOST, () => {
   console.log(`[playqst-bot] listening on http://${HOST}:${PORT}${WEBHOOK_PATH}`);
 });
 
+function flushAuditSafe() {
+  try {
+    cachedHandlers?.flushAudit?.();
+  } catch (err) {
+    console.error("[playqst-bot] flushAudit error:", redact(err?.message || err));
+  }
+}
+
 for (const sig of ["SIGINT", "SIGTERM"]) {
   process.on(sig, () => {
     console.log(`[playqst-bot] received ${sig}, shutting down`);
-    server.close(() => process.exit(0));
-    setTimeout(() => process.exit(0), 5000).unref();
+    flushAuditSafe();
+    server.close(() => {
+      flushAuditSafe();
+      process.exit(0);
+    });
+    setTimeout(() => {
+      flushAuditSafe();
+      process.exit(0);
+    }, 5000).unref();
   });
 }
 
 process.on("SIGUSR1", () => {
   console.log("[playqst-bot] received SIGUSR1, exiting for systemd restart");
-  server.close(() => process.exit(1));
-  setTimeout(() => process.exit(1), 3000).unref();
+  flushAuditSafe();
+  server.close(() => {
+    flushAuditSafe();
+    process.exit(1);
+  });
+  setTimeout(() => {
+    flushAuditSafe();
+    process.exit(1);
+  }, 3000).unref();
 });

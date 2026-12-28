@@ -15,18 +15,21 @@
     {
       "id": "hamster",
       "title": "Цикл: Хомяк Семён",
+      "cycle": true,
       "icon": "🐹",
       "description": "Приключения отважного хомяка Семёна."
     },
     {
       "id": "dagger",
       "title": "Цикл: Древний кинжал",
+      "cycle": true,
       "icon": "🗡",
       "description": "Фэнтези-цикл о приключениях хоббита Фреда."
     },
     {
       "id": "lift",
       "title": "Цикл: Лифт",
+      "cycle": true,
       "icon": "🛗",
       "description": "Серия квестов «Лифт» от Ларри Бэггинса."
     },
@@ -123,7 +126,8 @@
       "description": "Шестая часть цикла: приключения Семёна в роще.",
       "url": "http://rilarhiv.ru/urq/hamster6.rar",
       "entry": "hamster6.qst",
-      "categories": ["hamster"]
+      "categories": ["hamster"],
+      "next": null
     },
     {
       "id": "hamster_twilight",
@@ -132,7 +136,8 @@
       "description": "Дополнительная история о хомяке Семёне.",
       "url": "http://rilarhiv.ru/urq/Semen.rar",
       "entry": "Semion.qst",
-      "categories": ["hamster"]
+      "categories": ["hamster"],
+      "next": null
     },
     {
       "id": "hamster_sam",
@@ -141,7 +146,8 @@
       "description": "История из сборника о хомяке Семёне.",
       "url": "http://rilarhiv.ru/urq/Semen.rar",
       "entry": "Sam.qst",
-      "categories": ["hamster"]
+      "categories": ["hamster"],
+      "next": null
     },
     {
       "id": "hamster_return",
@@ -150,7 +156,8 @@
       "description": "Новые приключения Семёна от Klit и Korwin.",
       "url": "http://rilarhiv.ru/urq/ROTH.rar",
       "entry": "ROTH.qst",
-      "categories": ["hamster"]
+      "categories": ["hamster"],
+      "next": null
     },
     {
       "id": "ayk",
@@ -158,7 +165,15 @@
       "author": "Platov",
       "description": "Добрая история о приключениях ирландского терьера.",
       "file": "ayk/ayk.qst",
-      "categories": ["classic"]
+      "categories": ["classic"],
+      "hooks": {
+        "17": {
+          "ending": true,
+          "effects": [
+            { "type": "fx", "name": "firework" }
+          ]
+        }
+      }
     },
     {
       "id": "grunk",
@@ -166,7 +181,8 @@
       "author": "Admiral Jota",
       "description": "Короткая юмористическая история про орка Грунка в поисках еды и сыра.",
       "file": "grunk/grunk_rus.qst",
-      "categories": ["translations"]
+      "categories": ["translations"],
+      "disabled": true
     },
     {
       "id": "grunk_eng",

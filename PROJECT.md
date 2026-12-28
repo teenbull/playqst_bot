@@ -1,0 +1,61 @@
+# Паспорт проекта: playqst_bot
+
+Telegram-бот (и база для будущего Telegram Mini App) для запуска текстовых квестов URQL (`.qst`, `.qs1`, `.qs2`, `.qsz`, `.zip`, `.rar`, `.7z`) на базе headless WASM-ядра **FireURQ-SDL**.
+
+> Живое состояние, список задач, история изменений и актуальные настройки всегда читаются из файлов репозитория: `README.md`, `TODO.md`, `CHANGELOG.md`, `config.json`, `games/catalog.json` и `Z:\vps\STATE.md`.
+
+---
+
+## 1. Архитектура и границы ответственности
+
+- **Слой бота (`Z:\vps\playqst_bot\`):** Node.js 22+ без `npm`-зависимостей (`node:http`, `node:sqlite`, `node:crypto`, `fetch`, `FormData`, `zlib`).
+  - `server.mjs` — HTTP webhook-раннер (`127.0.0.1:8081`, `/webhook/playqst`, `/healthz`, Telegram Bot API).
+  - `bot_app.mjs` — игровая логика, рендер Telegram HTML (вкл. `textmarkup = 1`), каталог/категории, сохранения и настройки в `sessions.sqlite`, `cls` / `anykey` / `pause`, deep links (`?start=...`).
+  - `bot_uploads.mjs` — `config.json` (hot-reload по `mtime`), кэш пользовательских файлов (`data/uploads/`) и content-addressed кэш каталога (`data/catalog_cache/` с проверкой SHA-256).
+  - `bot_import.mjs` — импорт по HTTP/HTTPS (SSRF-защита, парсинг ссылок с HTML-страниц) и безопасная перепаковка `.rar` / `.7z` / `.zip` в `.qsz` (с выбором `entry` и поддержкой CP866-имён).
+- **Слой движка (`Z:\fireurq-sdl\`):** ядро URQL на C11 и headless WASM-сборка. Артефакты WASM выгружаются CI (`deploy-vps.yml`) отдельно в `/srv/bots/playqst_bot/deploy/wasm/`. Баги парсера/ВМ/разметки исправляются в `fireurq-sdl`, а не костылями в боте.
+- **Среда выполнения на VPS (`/srv/bots/playqst_bot`):**
+  - Сервис: `systemd` (`playqst-bot`) за `Caddy` (`/webhook/playqst`).
+  - Runtime-данные (вне Git): `deploy/wasm/`, `data/sessions.sqlite`, `data/uploads/`, `data/catalog_cache/`.
+  - Секреты (вне Git и вне Диска): `/etc/bots/playqst_bot.env` (`TG_BOT_TOKEN`, `TG_WEBHOOK_SECRET`).
+- **Задел под Mini App:** каталог хранит метаданные совместимости и отображения (`chat`, `theme`, `monospace`, `features`), а сохранения и настройки лежат в единой `sessions.sqlite`. Игры, плохо подходящие для чата, помечаются `"chat": false`.
+
+---
+
+## 2. Карта папок на Google Диске (`Z:`) и инструментов
+
+### Основные рабочие папки
+- `Z:\vps\playqst_bot\` — основной Git-репозиторий бота.
+- `Z:\fireurq-sdl\` — исходники движка FireURQ-SDL и WASM-сборки.
+- `Z:\vps\` — общие материалы VPS (`STATE.md`, `.bridge/`, `backups/`).
+
+### Справочные папки (по запросу, без лишних правок)
+- `Z:\jurq\` — исходники веб-реализации jURQ (идеи UX, стилей, настроек и каталога для Mini App).
+- `Z:\MURQ\` — репозиторий Modern URQ (сверка диалектных нюансов и тестов).
+- `Z:\urq_docs\` — локальная документация и спецификации URQL.
+- `Z:\rilarhiv.ru\` — локальный архив русской интерактивной литературы (проверка точных путей, имён файлов и подбор тестовых игр).
+
+### Локальные инструменты на ПК (через `.bridge/cmd.md`)
+- `7z` — просмотр содержимого и распаковка `.rar` / `.7z` / `.zip` (проверка `entry`, кодировок CP866/CP1251, вложенных ресурсов).
+- `Python 3` — скрипты валидации, `sync_vps.py`, SSH-мост `Z:\bridge\vps.py`.
+
+### Внешние справочные сайты
+- `http://rilarhiv.ru/urq.htm` — каталог URQ на Рилархиве.
+- `db.crem.xyz` — база русской ИЛ (авторы, годы, версии).
+- `ifwiki.ru` — энциклопедия русской ИЛ.
+- `urq.plut.info` — каталог и материалы сообщества URQ.
+- `http://ripsoft.narod.ru/` — классический сайт и архивы URQ.
+
+---
+
+## 3. Рабочий процесс: Bridge, Git и деплой
+
+- **Bridge (`.bridge/`):**
+  - Создана отдельная папка `Z:\vps\playqst_bot\.bridge\`. Чтобы Watchie подхватил её напрямую (отдельно от `Z:\vps\.bridge\`), в локальный `config.ini` Watchie на `C:` добавляется секция `[project:playqst_bot]` с `path=Z:\vps\playqst_bot`.
+  - Пока секция не добавлена, патчи и команды проходят через `Z:\vps\.bridge\` (пути с префиксом `playqst_bot/`).
+- **Локальный Git-индекс (обязательно для `Z:`):** `GIT_INDEX_FILE=C:/tmp/git-index/playqst_bot/index` — staging, `commit`, `status` и `log` идут через локальный NTFS-индекс, затем индекс копируется в `.git/index` одним шагом.
+- **Деплой и проверка:**
+  - Только контент/конфиг (без рестарта): `python sync_vps.py --content` (`sync_content.bat`) или `git push` изменений в `games/**` / `config.json`.
+  - Код + контент + smoke-тест + рестарт: `python sync_vps.py` или `git push` изменений `*.mjs` (`.github/workflows/deploy.yml`).
+  - Обязательная проверка: `smokeTestAllGames()`, `systemctl is-active playqst-bot`, `http://127.0.0.1:8081/healthz`.
+- **Гигиена:** устаревшие файлы переносятся в `_archive/` без деструктивного удаления; после завершённых изменений обновляются `CHANGELOG.md` и `TODO.md`.

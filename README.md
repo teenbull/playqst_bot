@@ -8,15 +8,16 @@
 - `bot_app.mjs` — основная логика бота, каталог и категории, сохранения в SQLite, обработка `cls` / `anykey` / `pause`, deep-ссылки `?start=...`.
 - `bot_uploads.mjs` — чтение `config.json` (hot-reload по `mtime`) и менеджер пользовательских игр (`data/uploads/<sha256>` + `tg_file_id` / `source_url`).
 - `bot_import.mjs` — безопасная загрузка квестов по HTTP/HTTPS (SSRF-защита, поиск файлов на HTML-страницах) и перепаковка `.rar`/`.7z`/`.zip` в `.qsz`.
-- `config.json` — все лимиты и настройки бота (перечитывается автоматически без рестарта).
+- `bot_audit.mjs` — изолированный аудит прохождений (единый `player_id` в `data/audit/global.sqlite`, отдельная SQLite-база на каждую игру `data/audit/games/<id>.sqlite`, сжатые версии квестов в `blobs/`, заметки игроков и `/admin` / `/bug`).
+- `config.json` — все лимиты, настройки UI/аудита и тексты бота (перечитывается автоматически без рестарта).
 - `games/` — каталог встроенных игр (`catalog.json` и файлы квестов; можно раскладывать по подпапкам категорий).
 - `sync_vps.py` и `sync_content.bat` — быстрая ручная синхронизация с ПК на VPS.
 - `.github/workflows/deploy.yml` — автодеплой на VPS по `git push`.
 
 Что **не хранится** в этом репозитории:
 - `/srv/bots/playqst_bot/deploy/wasm/` — WASM-ядро движка.
-- `/srv/bots/playqst_bot/data/` — база сохранений игроков (`sessions.sqlite`) и кэш пользовательских загрузок (`uploads/`).
-- `/etc/bots/playqst_bot.env` — секреты (`TG_BOT_TOKEN`, `TG_WEBHOOK_SECRET`).
+- `/srv/bots/playqst_bot/data/` — сохранения игроков (`sessions.sqlite`), кэш загрузок (`uploads/`), кэш каталога (`catalog_cache/`) и базы аудита (`audit/`).
+- `/etc/bots/playqst_bot.env` — секреты (`TG_BOT_TOKEN`, `TG_WEBHOOK_SECRET`, опционально `TG_ADMIN_IDS`).
 
 ---
 
@@ -92,9 +93,15 @@
 }
 ```
 
-Поля текстов:
+Поля каталога, циклов и хуков:
 - `footer` на корневом уровне и в категории: `""` скрывает подпись внизу; если поле опущено на главной — показывается стандартная подсказка про отправку файла/ссылки.
 - `emptyText` в категории — текст, если в разделе пока нет игр.
+- `cycle: true` у категории — помечает серию игр: по достижении концовки бот предлагает внешнюю системную кнопку `[Далее: <Название>]` на следующую `chat`-совместимую игру серии. У конкретной игры можно переопределить переход через `"next": "<id>"` или остановить цепочку через `"next": null`.
+- `hooks` у игры — декларативные хуки по имени URQL-метки (регистронезависимо, проверяются по `visited_locs` и `current_loc`):
+  - `"ending": true` — помечает локацию как концовку (даже если на экране остались кнопки);
+  - опциональные `"message"`, `"next"` и `"effects"` (например, `[{ "type": "fx", "name": "firework" }]` для будущего Mini App).
+- `disabled: true` у игры — временно скрывает игру из каталога без комментариев в JSON.
+- `chat: false`, `theme`, `monospace`, `features` — метаданные совместимости и оформления для будущего Mini App.
 - Файлы игр можно хранить в подпапках внутри `games/` (например, `games/lok2026/game.qst`), указывая относительный путь в `"file"`.
 
 ---
@@ -107,7 +114,8 @@
 - `deepLinks` — базовый URL сайта (`defaultSiteBaseUrl`), белый список доменов (`allowedSites`) и ручные алиасы (`aliases`).
 - `archives` — лимиты распаковки `.rar` / `.7z` / `.zip` (`maxUnpackedBytes`, `maxFiles`, `timeoutMs`).
 - `engine` / `pause` — лимит шагов ВМ (`maxSteps`), режим живых пауз (`pause.enabled`, `minPauseMs`, `maxPauseMs`, `maxAutoPausesPerTurn`, `animateClock`, `animIntervalMs`).
-- `ui` — длина сообщения (`maxMessageChars`), редактирование на `cls` (`editOnCls`), антифлуд кликов (`minActionIntervalMs`), отправка фото из `.qsz` (`sendImagesFromQsz`), режим заголовка (`showTitleMode`: `"start"` / `"always"` / `"never"`, только при наличии метаданных), переключатель эмодзи (`useEmoji`, по умолчанию `false`). Игрок может переопределять эти флаги индивидуально через кнопку «Настройки» (`/settings`).
+- `ui` — длина сообщения (`maxMessageChars`), редактирование на `cls` (`editOnCls`), антифлуд кликов (`minActionIntervalMs`), отправка фото из `.qsz` (`sendImagesFromQsz`), режим заголовка (`showTitleMode`: `"start"` / `"always"` / `"never"`, только при наличии метаданных), переключатель эмодзи (`useEmoji`, по умолчанию `false`), отдельная системная карточка о конце игры (`endingCard`, задержка `endingCardDelayMs`). Игрок может переопределять эти флаги индивидуально через кнопку «Настройки» (`/settings`).
+- `audit` — изолированная аналитика по играм (`enabled`, `flushIntervalMs`, `flushBatchSize`, `maxOpenDbs`, `saveQuestBlobs`, `maxBlobBytes`, `logUserUploads`, `logInputText`, `postEndCommentWindowMs`, `admins`). Обычный текст в чате во время игры (или сразу после концовки) тихо сохраняется в `comments` + `snapshots` текущей игры с реакцией `✍`; команды `/admin <текст>` и `/bug <текст>` пишутся в `global.sqlite` и дополнительно пересылаются ID из `TG_ADMIN_IDS` (env) и `audit.admins`.
 - `texts` — все системные фразы, подписи кнопок и тексты ошибок бота.
 
 ---

@@ -37,6 +37,8 @@ def validate_local_content():
     cat_path = os.path.join(GAMES_LOCAL_DIR, "catalog.json")
     cat = json.loads(open(cat_path, encoding="utf-8").read())
     for g in cat.get("games", []):
+        if g.get("disabled"):
+            continue
         if g.get("file"):
             p = os.path.join(GAMES_LOCAL_DIR, g["file"])
             if not os.path.isfile(p):
@@ -65,6 +67,7 @@ def build_tarball(content_only=False):
                 ("bot_app.mjs", 0o644),
                 ("bot_uploads.mjs", 0o644),
                 ("bot_import.mjs", 0o644),
+                ("bot_audit.mjs", 0o644),
                 ("config.json", 0o644),
             ]
 
@@ -137,12 +140,13 @@ def main():
                 "node --check \"$TMP/server.mjs\"; "
                 "node --check \"$TMP/bot_uploads.mjs\"; "
                 "node --check \"$TMP/bot_import.mjs\"; "
+                "node --check \"$TMP/bot_audit.mjs\"; "
                 "node --check \"$TMP/bot_app.mjs\"; "
                 f"rm -rf {REMOTE_DIR}/games.prev; "
                 f"[ -d {REMOTE_DIR}/games ] && mv {REMOTE_DIR}/games {REMOTE_DIR}/games.prev; "
                 f"mv \"$TMP/games\" {REMOTE_DIR}/games; "
                 f"rm -rf {REMOTE_DIR}/games.prev; "
-                f"for f in package.json config.json server.mjs bot_uploads.mjs bot_import.mjs bot_app.mjs; do mv -f \"$TMP/$f\" {REMOTE_DIR}/$f; done; "
+                f"for f in package.json config.json server.mjs bot_uploads.mjs bot_import.mjs bot_audit.mjs bot_app.mjs; do mv -f \"$TMP/$f\" {REMOTE_DIR}/$f; done; "
                 f"node -e 'import(\"{REMOTE_DIR}/bot_import.mjs\").then(m=>console.log(\"ARCHIVERS:\",JSON.stringify(m.detectArchiverTools())))'; "
                 f"DATA_DIR=\"$SMOKE\" CATALOG_CACHE_DIR={REMOTE_DIR}/data/catalog_cache BOT_ROOT_DIR={REMOTE_DIR} "
                 f"node -e 'import(\"{REMOTE_DIR}/bot_app.mjs\").then(m=>m.smokeTestAllGames()).then(r=>{{for(const x of r)console.log(\"GAME:\",JSON.stringify(x));console.log(\"SMOKE_TOTAL:\",r.length);}})'; "

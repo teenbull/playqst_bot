@@ -24,12 +24,14 @@ import {
   fetchSafeUrl,
   needsArchiveConversion,
 } from "./bot_import.mjs";
+import { createAuditManager, resolveAdminIds } from "./bot_audit.mjs";
 
 const ROOT_DIR = process.env.BOT_ROOT_DIR || "/srv/bots/playqst_bot";
 const GAMES_DIR = process.env.GAMES_DIR || path.join(ROOT_DIR, "games");
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT_DIR, "data");
 const UPLOADS_DIR = process.env.UPLOADS_DIR || path.join(DATA_DIR, "uploads");
 const CATALOG_CACHE_DIR = process.env.CATALOG_CACHE_DIR || path.join(DATA_DIR, "catalog_cache");
+const AUDIT_DIR = process.env.AUDIT_DIR || path.join(DATA_DIR, "audit");
 const CONFIG_PATH = process.env.BOT_CONFIG_PATH || path.join(ROOT_DIR, "config.json");
 const WASM_DIR = process.env.DEPLOY_WASM_DIR || path.join(ROOT_DIR, "deploy", "wasm");
 const DB_PATH = path.join(DATA_DIR, "sessions.sqlite");
@@ -89,23 +91,46 @@ try {
 } catch {
   /* column already exists */
 }
+try {
+  db.exec("ALTER TABLE user_saves ADD COLUMN audit_run_id INTEGER NOT NULL DEFAULT 0");
+} catch {
+  /* column already exists */
+}
+try {
+  db.exec("ALTER TABLE user_saves ADD COLUMN quest_sha256 TEXT NOT NULL DEFAULT ''");
+} catch {
+  /* column already exists */
+}
+try {
+  db.exec("ALTER TABLE user_saves ADD COLUMN completed INTEGER NOT NULL DEFAULT 0");
+} catch {
+  /* column already exists */
+}
 
 const uploads = createUploadManager(db, UPLOADS_DIR);
 const catalogCache = createCatalogCache(CATALOG_CACHE_DIR);
+const audit = createAuditManager(AUDIT_DIR, getBotConfig);
+const chatInMenu = new Set();
+
+export function flushAudit() {
+  audit.flush();
+}
 
 const stClearActive = db.prepare("DELETE FROM user_active WHERE chat_id = ? AND quest_id = ?");
 const stGetSave = db.prepare(
-  "SELECT state_blob, gss_blob, screen_json, turn, last_msg_id FROM user_saves WHERE chat_id = ? AND quest_id = ?"
+  "SELECT state_blob, gss_blob, screen_json, turn, last_msg_id, audit_run_id, quest_sha256 FROM user_saves WHERE chat_id = ? AND quest_id = ?"
 );
 const stSetLastMsgId = db.prepare(
   "UPDATE user_saves SET last_msg_id = ? WHERE chat_id = ? AND quest_id = ?"
 );
 const stUpsertSave = db.prepare(
-  "INSERT INTO user_saves (chat_id, quest_id, state_blob, gss_blob, screen_json, turn, updated_at) " +
-  "VALUES (?, ?, ?, ?, ?, ?, ?) " +
+  "INSERT INTO user_saves (chat_id, quest_id, state_blob, gss_blob, screen_json, turn, updated_at, audit_run_id, quest_sha256, completed) " +
+  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
   "ON CONFLICT(chat_id, quest_id) DO UPDATE SET " +
   "state_blob = excluded.state_blob, gss_blob = excluded.gss_blob, " +
-  "screen_json = excluded.screen_json, turn = excluded.turn, updated_at = excluded.updated_at"
+  "screen_json = excluded.screen_json, turn = excluded.turn, updated_at = excluded.updated_at, " +
+  "audit_run_id = excluded.audit_run_id, quest_sha256 = excluded.quest_sha256, " +
+  "completed = MAX(user_saves.completed, excluded.completed)"
 );
 const stDeleteSave = db.prepare(
   "DELETE FROM user_saves WHERE chat_id = ? AND quest_id = ?"
@@ -121,7 +146,7 @@ const stDeleteSlots = db.prepare(
   "DELETE FROM user_slots WHERE chat_id = ? AND quest_id = ?"
 );
 const stListPlayedSaves = db.prepare(
-  "SELECT quest_id, turn, updated_at, screen_json FROM user_saves WHERE chat_id = ? AND state_blob IS NOT NULL ORDER BY updated_at DESC"
+  "SELECT quest_id, turn, updated_at, screen_json, audit_run_id, quest_sha256, completed FROM user_saves WHERE chat_id = ? AND state_blob IS NOT NULL ORDER BY updated_at DESC"
 );
 const stGetUserSettings = db.prepare(
   "SELECT prefs_json FROM user_settings WHERE chat_id = ?"
@@ -174,6 +199,7 @@ function getUserConfig(chatId) {
       showTitleMode: showMode,
       editOnCls: typeof p.editOnCls === "boolean" ? p.editOnCls : base.ui.editOnCls,
       sendImagesFromQsz: typeof p.sendImagesFromQsz === "boolean" ? p.sendImagesFromQsz : base.ui.sendImagesFromQsz,
+      endingCard: typeof p.endingCard === "boolean" ? p.endingCard : base.ui.endingCard,
     },
     pause: {
       ...base.pause,
@@ -197,6 +223,8 @@ function toggleUserSetting(chatId, key) {
     prefs.livePause = !cfg.pause.enabled;
   } else if (key === "img") {
     prefs.sendImagesFromQsz = !cfg.ui.sendImagesFromQsz;
+  } else if (key === "endcard") {
+    prefs.endingCard = !cfg.ui.endingCard;
   } else {
     return false;
   }
@@ -209,6 +237,40 @@ function toggleUserSetting(chatId, key) {
 let cachedCatalog = null;
 let cachedCatalogMtime = -1;
 const questBytesCache = new Map();
+
+function normalizeGameHooks(rawHooks) {
+  const hooks = {};
+  const hooksByLower = new Map();
+  if (!rawHooks || typeof rawHooks !== "object" || Array.isArray(rawHooks)) {
+    return { hooks, hooksByLower };
+  }
+  for (const [rawKey, rawVal] of Object.entries(rawHooks)) {
+    const key = String(rawKey || "").trim();
+    if (!key || !rawVal) continue;
+    let entry = null;
+    if (rawVal === true) {
+      entry = { ending: true, message: "", next: undefined, effects: [] };
+    } else if (typeof rawVal === "string") {
+      if (rawVal.trim()) entry = { ending: true, message: "", next: undefined, effects: [] };
+    } else if (typeof rawVal === "object" && !Array.isArray(rawVal)) {
+      const ending = typeof rawVal.ending === "string"
+        ? Boolean(rawVal.ending.trim())
+        : Boolean(rawVal.ending);
+      entry = {
+        ending,
+        message: typeof rawVal.message === "string" ? rawVal.message.trim() : "",
+        next: rawVal.next === null
+          ? null
+          : (typeof rawVal.next === "string" ? rawVal.next.trim() : undefined),
+        effects: Array.isArray(rawVal.effects) ? rawVal.effects : [],
+      };
+    }
+    if (!entry) continue;
+    hooks[key] = entry;
+    hooksByLower.set(key.toLowerCase(), { label: key, ...entry });
+  }
+  return { hooks, hooksByLower };
+}
 
 export function loadCatalog() {
   const catPath = path.join(GAMES_DIR, "catalog.json");
@@ -229,7 +291,7 @@ export function loadCatalog() {
   }
   const parsed = JSON.parse(fs.readFileSync(catPath, "utf8"));
   const rawGames = Array.isArray(parsed.games)
-    ? parsed.games.filter((g) => g && g.id && (g.file || g.url))
+    ? parsed.games.filter((g) => g && g.id && !g.disabled && (g.file || g.url))
     : [];
   const rawCats = Array.isArray(parsed.categories) ? parsed.categories : [];
   const rawLinks = Array.isArray(parsed.links) ? parsed.links : [];
@@ -252,6 +314,7 @@ export function loadCatalog() {
       title: String(c.title || id).trim(),
       icon: String(c.icon || "").trim(),
       description: String(c.description || "").trim(),
+      cycle: Boolean(c.cycle),
       footer: typeof c.footer === "string" ? c.footer.trim() : null,
       emptyText: typeof c.emptyText === "string" ? c.emptyText.trim() : "",
     };
@@ -271,13 +334,17 @@ export function loadCatalog() {
         if (byTitle) {
           resolvedId = byTitle.id;
         } else {
-          const autoEntry = { id: tag, title: tag, icon: "", description: "", footer: null, emptyText: "" };
+          const autoEntry = { id: tag, title: tag, icon: "", description: "", cycle: false, footer: null, emptyText: "" };
           categories.push(autoEntry);
           catById.set(tag, autoEntry);
         }
       }
       if (!tagIds.includes(resolvedId)) tagIds.push(resolvedId);
     }
+    const { hooks, hooksByLower } = normalizeGameHooks(g.hooks);
+    const nextId = g.next === null
+      ? null
+      : (typeof g.next === "string" ? g.next.trim() : undefined);
     return {
       ...g,
       id: String(g.id).trim(),
@@ -293,6 +360,9 @@ export function loadCatalog() {
       theme: typeof g.theme === "string" ? g.theme.trim() : "",
       monospace: Boolean(g.monospace),
       features: Array.isArray(g.features) ? g.features.map((f) => String(f || "").trim()).filter(Boolean) : [],
+      next: nextId,
+      hooks,
+      hooksByLower,
     };
   });
 
@@ -646,8 +716,8 @@ export function renderScreenHtml(metaTitle, screen, cfg, showTitle = true) {
     const promptText = fmtText(t.inputPrompt || "Введите ответ сообщением в чат{hint}", { hint });
     const prefix = cfg?.ui?.useEmoji ? "✏️ " : "";
     suffix = `\n\n${prefix}<i>${promptText}</i>`;
-  } else if (screen.state === "quit") {
-    const prefix = cfg?.ui?.useEmoji ? "🏁 " : "";
+  } else if (screen.state === "quit" && !body) {
+    const prefix = cfg?.ui?.useEmoji ? "\u{1F3C1} " : "";
     suffix = `\n\n${prefix}<i>${escapeHtml(t.questFinished || "История завершена.")}</i>`;
   }
 
@@ -667,7 +737,7 @@ export function renderScreenHtml(metaTitle, screen, cfg, showTitle = true) {
 
 const CLOCK_FRAMES = ["🕛", "🕑", "🕓", "🕕", "🕗", "🕙"];
 
-function buildGameKeyboard(screen, hasInventory, turn = 0, clockFrame = "🕛", cfg = getBotConfig()) {
+export function buildGameKeyboard(screen, hasInventory, turn = 0, clockFrame = "🕛", cfg = getBotConfig(), nextGame = null, opts = {}) {
   const t = cfg?.texts || {};
   const useEmoji = Boolean(cfg?.ui?.useEmoji);
   const rows = [];
@@ -715,15 +785,53 @@ function buildGameKeyboard(screen, hasInventory, turn = 0, clockFrame = "🕛", 
     }
   }
 
+  if (opts?.omitNav) {
+    return rows.length > 0 ? { inline_keyboard: rows } : undefined;
+  }
+
   const navRow = [];
   if (hasInventory && state !== "quit" && state !== "menu") {
     navRow.push({ text: sysBtnText("\u{1F392}", t.btnInventory || "Инвентарь", cfg), callback_data: "g:inv" });
   }
-  navRow.push({ text: sysBtnText("\u{1F504}", t.btnRestart || "Заново", cfg), callback_data: "g:restart" });
+  navRow.push({ text: sysBtnText("\u{1F504}", t.btnRestart || "Заново", cfg), callback_data: restartCallbackFor(opts?.restartGameId) });
   navRow.push({ text: sysBtnText("\u{1F4DA}", t.btnGames || "Игры", cfg), callback_data: "g:menu" });
   rows.push(navRow);
 
+  const nextRow = buildNextCycleRow(nextGame, cfg);
+  if (nextRow) rows.push(nextRow);
+
   return { inline_keyboard: rows };
+}
+
+function restartCallbackFor(gameId) {
+  return gameId && `g:urest:${gameId}`.length <= 64 ? `g:urest:${gameId}` : "g:restart";
+}
+
+function buildNextCycleRow(nextGame, cfg) {
+  if (!nextGame) return null;
+  const t = cfg?.texts || {};
+  const nextTitle = getGameDisplayName(nextGame).slice(0, 48);
+  const nextLabel = fmtText(t.btnNextInCycle || "Далее: {title}", { title: nextTitle });
+  return [{ text: sysBtnText("\u27A1", nextLabel, cfg), callback_data: `g:play:${nextGame.id}` }];
+}
+
+export function buildEndingCard(game, ending, nextGame, cfg) {
+  const t = cfg?.texts || {};
+  const titleText = ending?.hook?.message || t.questFinished || "История завершена.";
+  const prefix = cfg?.ui?.useEmoji ? "\u{1F3C1} " : "";
+  const lines = [`${prefix}<b>${escapeHtml(titleText)}</b>`];
+  if (t.endingFeedbackHint) {
+    lines.push("", `<i>${escapeHtml(t.endingFeedbackHint)}</i>`);
+  }
+  const rows = [
+    [
+      { text: sysBtnText("\u{1F504}", t.btnRestart || "Заново", cfg), callback_data: restartCallbackFor(game?.id) },
+      { text: sysBtnText("\u{1F4DA}", t.btnGames || "Игры", cfg), callback_data: "g:menu" },
+    ],
+  ];
+  const nextRow = buildNextCycleRow(nextGame, cfg);
+  if (nextRow) rows.push(nextRow);
+  return { html: lines.join("\n"), replyMarkup: { inline_keyboard: rows } };
 }
 
 function cutHtmlSafeIndex(str, maxLen) {
@@ -872,7 +980,7 @@ async function editOrSendHtmlWithKeyboard(api, chatId, html, replyMarkup, editMs
         text: chunks[0],
         parse_mode: "HTML",
         link_preview_options: previewOpts,
-        reply_markup: replyMarkup,
+        reply_markup: replyMarkup ?? { inline_keyboard: [] },
       });
       return editMsgId;
     } catch (err) {
@@ -900,17 +1008,76 @@ function parseScreenJson(raw) {
   }
 }
 
-function isScreenFinished(screen) {
-  if (!screen) return false;
-  if (screen.state === "quit") return true;
+export function detectScreenEnding(game, screen) {
+  if (!screen) return null;
+  const settled = screen.state === "end" || screen.state === "quit";
+
+  if (settled && game?.hooksByLower instanceof Map && game.hooksByLower.size > 0) {
+    const visited = Array.isArray(screen.visited_locs) ? screen.visited_locs : [];
+    const seen = new Set();
+    for (let i = visited.length - 1; i >= 0; --i) {
+      const low = String(visited[i] || "").trim().toLowerCase();
+      if (!low || seen.has(low)) continue;
+      seen.add(low);
+      const hit = game.hooksByLower.get(low);
+      if (hit && hit.ending) {
+        return { source: "hook", label: hit.label, hook: hit };
+      }
+    }
+    const curLow = String(screen.current_loc || "").trim().toLowerCase();
+    if (curLow && !seen.has(curLow)) {
+      const hit = game.hooksByLower.get(curLow);
+      if (hit && hit.ending) {
+        return { source: "hook", label: hit.label, hook: hit };
+      }
+    }
+  }
+
+  if (screen.state === "quit") {
+    return { source: "quit", label: "", hook: null };
+  }
   if (screen.state === "end") {
     const btns = Array.isArray(screen.buttons) ? screen.buttons.filter((b) => !b.is_phantom) : [];
     const lnks = Array.isArray(screen.links) ? screen.links.filter((l) => !l.is_phantom) : [];
-    if (btns.length === 0 && lnks.length === 0 && !screen.has_inventory) {
-      return true;
+    const hasInvActions = typeof screen.has_inventory_actions === "boolean"
+      ? screen.has_inventory_actions
+      : Boolean(screen.has_inventory);
+    if (btns.length === 0 && lnks.length === 0 && !hasInvActions) {
+      return { source: "deadend", label: "", hook: null };
     }
   }
-  return false;
+  return null;
+}
+
+export function resolveNextCycleGame(game, ending) {
+  if (!game || game.isUserUpload || !ending) return null;
+
+  let nextId;
+  if (ending.hook && ending.hook.next !== undefined) {
+    nextId = ending.hook.next;
+  } else if (game.next !== undefined) {
+    nextId = game.next;
+  } else {
+    const cat = loadCatalog();
+    const gameCats = Array.isArray(game.categories) ? game.categories : [];
+    const cycleCat = cat.categories.find((c) => c.cycle && gameCats.includes(c.id));
+    if (cycleCat) {
+      const cycleGames = cat.games.filter((g) => g.chat && g.categories.includes(cycleCat.id));
+      const idx = cycleGames.findIndex((g) => g.id === game.id);
+      if (idx >= 0 && idx + 1 < cycleGames.length) {
+        nextId = cycleGames[idx + 1].id;
+      }
+    }
+  }
+
+  if (!nextId) return null;
+  const nextGame = findGame(nextId);
+  if (!nextGame || !nextGame.chat || nextGame.id === game.id) return null;
+  return nextGame;
+}
+
+function isScreenFinished(screen, game = null) {
+  return Boolean(detectScreenEnding(game, screen));
 }
 
 function listPlayedGames(chatId) {
@@ -923,8 +1090,9 @@ function listPlayedGames(chatId) {
     if (!game) continue;
     if (!game.isUserUpload && game.chat === false) continue;
     seen.add(r.quest_id);
-    const finished = isScreenFinished(parseScreenJson(r.screen_json));
-    out.push({ game, turn: Number(r.turn) || 0, updatedAt: Number(r.updated_at) || 0, finished });
+    const finished = isScreenFinished(parseScreenJson(r.screen_json), game);
+    const completed = Boolean(r.completed) || finished;
+    out.push({ game, turn: Number(r.turn) || 0, updatedAt: Number(r.updated_at) || 0, finished, completed });
   }
   return out;
 }
@@ -935,7 +1103,7 @@ function getLatestPlayedGame(chatId, playedList = null) {
     const candidate = resolveGame(chatId, activeRow.quest_id);
     if (candidate && (candidate.isUserUpload || candidate.chat !== false)) {
       const saveRow = stGetSave.get(chatId, candidate.id);
-      if (saveRow?.state_blob && !isScreenFinished(parseScreenJson(saveRow.screen_json))) {
+      if (saveRow?.state_blob && !isScreenFinished(parseScreenJson(saveRow.screen_json), candidate)) {
         return candidate;
       }
     }
@@ -945,14 +1113,37 @@ function getLatestPlayedGame(chatId, playedList = null) {
   return activeItem ? activeItem.game : null;
 }
 
+async function sendMenuHtml(api, chatId, lines, rows, editMsgId = 0) {
+  const html = lines.join("\n");
+  const kb = { inline_keyboard: rows };
+  if (editMsgId > 0) {
+    await editOrSendHtmlWithKeyboard(api, chatId, html, kb, editMsgId, { disablePreview: true });
+  } else {
+    await sendHtmlWithKeyboard(api, chatId, html, kb, { disablePreview: true });
+  }
+}
+
+function appendCatalogGamesList(games, completedIds, cfg, lines, rows, sepBeforeFirst = false) {
+  for (let i = 0; i < games.length; ++i) {
+    const g = games[i];
+    const mark = completedIds.has(g.id) ? " \u2713" : "";
+    const author = g.author ? ` <i>(${escapeHtml(g.author)})</i>` : "";
+    if (sepBeforeFirst || i > 0) lines.push("");
+    lines.push(`<b>${escapeHtml(g.title)}</b>${mark}${author}`);
+    if (g.description) lines.push(escapeHtml(g.description));
+    rows.push([{ text: withIcon("\u{1F4D6}", `${g.title}${mark}`, cfg), callback_data: `g:play:${g.id}` }]);
+  }
+}
+
 async function sendMainMenu(api, chatId, editMsgId = 0) {
+  chatInMenu.add(chatId);
   const cat = loadCatalog();
   const cfg = getUserConfig(chatId);
   const t = cfg.texts;
   const chatGames = cat.games.filter((g) => g.chat);
   const userQuests = uploads.listUserQuests(chatId);
   const played = listPlayedGames(chatId);
-  const playedIds = new Set(played.map((p) => p.game.id));
+  const completedIds = new Set(played.filter((p) => p.completed).map((p) => p.game.id));
   const latestGame = getLatestPlayedGame(chatId, played);
 
   const headPrefix = cfg.ui.useEmoji ? "\u{1F4DA} " : "";
@@ -972,7 +1163,7 @@ async function sendMainMenu(api, chatId, editMsgId = 0) {
     lines.push("");
     let catIdx = 0;
     if (played.length > 0) {
-      const pTitle = t.catPlayedTitle || "Пройденное";
+      const pTitle = t.catPlayedTitle || "Недавние";
       lines.push(`<b>${escapeHtml(pTitle)}</b> (${played.length})`);
       if (t.catPlayedDesc) lines.push(escapeHtml(t.catPlayedDesc));
       rows.push([{ text: withIcon("\u{1F552}", `${pTitle} (${played.length})`, cfg), callback_data: "g:played" }]);
@@ -989,31 +1180,14 @@ async function sendMainMenu(api, chatId, editMsgId = 0) {
       catIdx++;
     }
     const uncat = chatGames.filter((g) => g.categories.length === 0);
-    for (const g of uncat) {
-      const mark = playedIds.has(g.id) ? " \u2713" : "";
-      const author = g.author ? ` <i>(${escapeHtml(g.author)})</i>` : "";
-      lines.push("", `<b>${escapeHtml(g.title)}</b>${mark}${author}`);
-      if (g.description) lines.push(escapeHtml(g.description));
-      rows.push([{ text: withIcon("\u{1F4D6}", `${g.title}${mark}`, cfg), callback_data: `g:play:${g.id}` }]);
-    }
+    appendCatalogGamesList(uncat, completedIds, cfg, lines, rows, true);
   } else {
     if (played.length > 0) {
-      const pTitle = t.catPlayedTitle || "Пройденное";
+      const pTitle = t.catPlayedTitle || "Недавние";
       rows.push([{ text: withIcon("\u{1F552}", `${pTitle} (${played.length})`, cfg), callback_data: "g:played" }]);
     }
     lines.push("");
-    for (let i = 0; i < chatGames.length; ++i) {
-      const g = chatGames[i];
-      const mark = playedIds.has(g.id) ? " \u2713" : "";
-      const author = g.author ? ` <i>(${escapeHtml(g.author)})</i>` : "";
-      if (i > 0) lines.push("");
-      lines.push(`<b>${escapeHtml(g.title)}</b>${mark}${author}`);
-      if (g.description) lines.push(escapeHtml(g.description));
-    }
-    for (const g of chatGames) {
-      const mark = playedIds.has(g.id) ? " \u2713" : "";
-      rows.push([{ text: withIcon("\u{1F4D6}", `${g.title}${mark}`, cfg), callback_data: `g:play:${g.id}` }]);
-    }
+    appendCatalogGamesList(chatGames, completedIds, cfg, lines, rows, false);
   }
 
   if (userQuests.length > 0) {
@@ -1036,21 +1210,16 @@ async function sendMainMenu(api, chatId, editMsgId = 0) {
     lines.push(`${lbl}${linkHtml}`);
   }
 
-  const html = lines.join("\n");
-  const kb = { inline_keyboard: rows };
-  if (editMsgId > 0) {
-    await editOrSendHtmlWithKeyboard(api, chatId, html, kb, editMsgId, { disablePreview: true });
-  } else {
-    await sendHtmlWithKeyboard(api, chatId, html, kb, { disablePreview: true });
-  }
+  await sendMenuHtml(api, chatId, lines, rows, editMsgId);
 }
 
 async function sendPlayedMenu(api, chatId, editMsgId = 0) {
+  chatInMenu.add(chatId);
   const cfg = getUserConfig(chatId);
   const t = cfg.texts;
   const played = listPlayedGames(chatId);
-  const pTitle = t.catPlayedTitle || "Пройденное";
-  const headPrefix = cfg.ui.useEmoji ? "🕒 " : "";
+  const pTitle = t.catPlayedTitle || "Недавние";
+  const headPrefix = cfg.ui.useEmoji ? "\u{1F552} " : "";
   const lines = [`${headPrefix}<b>${escapeHtml(pTitle)}</b>`];
   if (t.catPlayedDesc) {
     lines.push("", escapeHtml(t.catPlayedDesc));
@@ -1063,32 +1232,29 @@ async function sendPlayedMenu(api, chatId, editMsgId = 0) {
   } else {
     const doneMark = t.gameFinishedMark || "завершена";
     for (let i = 0; i < played.length; ++i) {
-      const { game, finished } = played[i];
+      const { game, finished, completed } = played[i];
       const disp = getGameDisplayName(game);
+      const mark = completed ? " \u2713" : "";
       const author = game.author ? ` <i>(${escapeHtml(game.author)})</i>` : "";
       const status = finished ? ` — <i>${escapeHtml(doneMark)}</i>` : "";
       if (i > 0) lines.push("");
-      lines.push(`<b>${escapeHtml(disp)}</b>${author}${status}`);
+      lines.push(`<b>${escapeHtml(disp)}</b>${mark}${author}${status}`);
       if (game.description) {
         lines.push(escapeHtml(game.description));
       } else if (game.isUserUpload) {
         lines.push(`<i>${escapeHtml(formatQuestSourceMeta(game))}</i>`);
       }
-      rows.push([{ text: withIcon("📖", disp.slice(0, 52), cfg), callback_data: `g:play:${game.id}` }]);
+      const btnLabel = mark ? `${disp.slice(0, 50)}${mark}` : disp.slice(0, 52);
+      rows.push([{ text: withIcon("\u{1F4D6}", btnLabel, cfg), callback_data: `g:play:${game.id}` }]);
     }
   }
   rows.push([{ text: sysBtnText("\u21A9", t.btnBackToCategories, cfg), callback_data: "g:mback" }]);
 
-  const html = lines.join("\n");
-  const kb = { inline_keyboard: rows };
-  if (editMsgId > 0) {
-    await editOrSendHtmlWithKeyboard(api, chatId, html, kb, editMsgId, { disablePreview: true });
-  } else {
-    await sendHtmlWithKeyboard(api, chatId, html, kb, { disablePreview: true });
-  }
+  await sendMenuHtml(api, chatId, lines, rows, editMsgId);
 }
 
 async function sendSettingsMenu(api, chatId, editMsgId = 0) {
+  chatInMenu.add(chatId);
   const cfg = getUserConfig(chatId);
   const t = cfg.texts;
   const onLbl = t.optOn || "Вкл";
@@ -1112,19 +1278,15 @@ async function sendSettingsMenu(api, chatId, editMsgId = 0) {
     [{ text: `${t.optEditOnCls || "Обновлять экран при очистке"}: ${cfg.ui.editOnCls ? onLbl : offLbl}`, callback_data: "g:set:cls" }],
     [{ text: `${t.optLivePause || "Паузы по таймеру"}: ${cfg.pause.enabled ? onLbl : offLbl}`, callback_data: "g:set:pause" }],
     [{ text: `${t.optSendImages || "Картинки"}: ${cfg.ui.sendImagesFromQsz ? onLbl : offLbl}`, callback_data: "g:set:img" }],
+    [{ text: `${t.optEndingCard || "Сообщение о конце игры"}: ${cfg.ui.endingCard ? onLbl : offLbl}`, callback_data: "g:set:endcard" }],
     [{ text: sysBtnText("\u21A9", t.btnBackToCategories, cfg), callback_data: "g:mback" }],
   ];
 
-  const html = lines.join("\n");
-  const kb = { inline_keyboard: rows };
-  if (editMsgId > 0) {
-    await editOrSendHtmlWithKeyboard(api, chatId, html, kb, editMsgId, { disablePreview: true });
-  } else {
-    await sendHtmlWithKeyboard(api, chatId, html, kb, { disablePreview: true });
-  }
+  await sendMenuHtml(api, chatId, lines, rows, editMsgId);
 }
 
 async function sendCategoryMenu(api, chatId, catId, editMsgId = 0) {
+  chatInMenu.add(chatId);
   const cat = loadCatalog();
   const cfg = getUserConfig(chatId);
   const t = cfg.texts;
@@ -1133,7 +1295,7 @@ async function sendCategoryMenu(api, chatId, catId, editMsgId = 0) {
     await sendMainMenu(api, chatId, editMsgId);
     return;
   }
-  const playedIds = new Set(listPlayedGames(chatId).map((p) => p.game.id));
+  const completedIds = new Set(listPlayedGames(chatId).filter((p) => p.completed).map((p) => p.game.id));
   const list = cat.games.filter((g) => g.chat && g.categories.includes(category.id));
   const headPrefix = cfg.ui.useEmoji ? `${category.icon || "\u{1F4C2}"} ` : "";
   const lines = [`${headPrefix}<b>${escapeHtml(category.title)}</b>`];
@@ -1147,28 +1309,14 @@ async function sendCategoryMenu(api, chatId, catId, editMsgId = 0) {
     const emptyMsg = category.emptyText || t.categoryEmpty;
     lines.push(`<i>${escapeHtml(emptyMsg)}</i>`);
   } else {
-    for (let i = 0; i < list.length; ++i) {
-      const g = list[i];
-      const mark = playedIds.has(g.id) ? " \u2713" : "";
-      const author = g.author ? ` <i>(${escapeHtml(g.author)})</i>` : "";
-      if (i > 0) lines.push("");
-      lines.push(`<b>${escapeHtml(g.title)}</b>${mark}${author}`);
-      if (g.description) lines.push(escapeHtml(g.description));
-      rows.push([{ text: withIcon("\u{1F4D6}", `${g.title}${mark}`, cfg), callback_data: `g:play:${g.id}` }]);
-    }
+    appendCatalogGamesList(list, completedIds, cfg, lines, rows, false);
   }
   if (category.footer) {
     lines.push("", `<i>${escapeHtml(category.footer)}</i>`);
   }
   rows.push([{ text: sysBtnText("\u21A9", t.btnBackToCategories, cfg), callback_data: "g:mback" }]);
 
-  const html = lines.join("\n");
-  const kb = { inline_keyboard: rows };
-  if (editMsgId > 0) {
-    await editOrSendHtmlWithKeyboard(api, chatId, html, kb, editMsgId, { disablePreview: true });
-  } else {
-    await sendHtmlWithKeyboard(api, chatId, html, kb, { disablePreview: true });
-  }
+  await sendMenuHtml(api, chatId, lines, rows, editMsgId);
 }
 
 /* ===================== Выполнение хода квеста ===================== */
@@ -1210,22 +1358,60 @@ function extractTurnPhotos(sess, virtualFile, qBytes, screen, cfg) {
   return photos;
 }
 
-async function runQuestStep(api, chatId, game, op) {
+function primaryScreenLoc(screen) {
+  if (!screen) return "";
+  const v = Array.isArray(screen.visited_locs) ? screen.visited_locs : [];
+  if (v.length > 0 && v[v.length - 1]) return String(v[v.length - 1]);
+  return String(screen.current_loc || "");
+}
+
+function questSourceKind(game) {
+  if (game?.isUserUpload) return game.sourceUrl ? "url" : "upload";
+  return "catalog";
+}
+
+async function runQuestStep(api, chatId, game, op, user = null) {
+  const tStart = Date.now();
   const cfg = getUserConfig(chatId);
   const core = await getCore();
   const pkg = await loadQuestPackageForGame(api, game, cfg);
   const qBytes = pkg.bytes;
   const virtualFile = pkg.virtualFile;
+  const questSha = pkg.sha256 || sha256Hex(qBytes);
   const saveRow = stGetSave.get(chatId, game.id);
   const curTurn = Number(saveRow?.turn) || 0;
+  const prevSavedScreen = parseScreenJson(saveRow?.screen_json);
+  const locFrom = primaryScreenLoc(prevSavedScreen);
+  let runId = Number(saveRow?.audit_run_id) || 0;
   const slots = op.kind === "restart" ? [] : stGetSlots.all(chatId, game.id);
 
+  const stepSeed = (Date.now() ^ (chatId & 0x7fffffff)) >>> 0;
   const wantLivePause = Boolean(cfg.pause.enabled && !cfg.engine.autoSkipPause);
   const sess = core.createSession({
     maxSteps: cfg.engine.maxSteps,
     autoSkipPause: !wantLivePause,
-    seed: (Date.now() ^ (chatId & 0x7fffffff)) >>> 0,
+    seed: stepSeed,
   });
+
+  const recordStale = (reason, arg = "") => {
+    if (runId > 0) {
+      audit.recordStep({
+        chatId,
+        user,
+        game,
+        runId,
+        questSha256: questSha,
+        turn: curTurn,
+        eventType: "stale",
+        locFrom,
+        locTo: locFrom,
+        actionText: reason,
+        actionArg: String(arg || op.kind || ""),
+        vmState: prevSavedScreen?.state || "",
+        latencyMs: Date.now() - tStart,
+      });
+    }
+  };
 
   try {
     const loaded = sess.loadQuest(virtualFile, qBytes);
@@ -1247,10 +1433,14 @@ async function runQuestStep(api, chatId, game, op) {
     const needFreshStart = op.kind === "restart" || !saveRow?.state_blob;
 
     let isFreshStart = false;
+    let evType = op.kind;
+    let actionText = "";
+    let actionArg = "";
     const t = cfg.texts;
 
     if (needFreshStart) {
       isFreshStart = true;
+      evType = op.kind === "restart" ? "restart" : "start";
       if (op.kind === "restart") {
         stDeleteSlots.run(chatId, game.id);
       }
@@ -1260,11 +1450,14 @@ async function runQuestStep(api, chatId, game, op) {
       nextTurn = curTurn + 1;
     } else {
       if (typeof op.turn === "number" && op.turn !== curTurn) {
+        recordStale("stale_turn", `${op.kind}:${op.turn}!=${curTurn}`);
         return { staleAction: true, message: t.staleButton };
       }
       const restored = sess.loadState(saveRow.state_blob, true);
       if (!restored.ok) {
         isFreshStart = true;
+        evType = "restart";
+        actionText = "state_restore_fallback";
         const startRes = sess.start();
         if (!startRes.ok) throw new Error("Не удалось перезапустить квест");
         screen = startRes.screen;
@@ -1273,8 +1466,12 @@ async function runQuestStep(api, chatId, game, op) {
         screen = restored.screen;
         if (op.kind === "a") {
           const hitLnk = (screen?.links || []).find((l) => l.action_id === op.actionId);
-          const actRes = sess.action(op.actionId, hitLnk?.text || "");
+          actionText = hitLnk?.text || "";
+          actionArg = op.actionId || "";
+          evType = "link";
+          const actRes = sess.action(op.actionId, actionText);
           if (!actRes.ok) {
+            recordStale("stale_link", op.actionId);
             return { staleAction: true, message: t.staleLink };
           }
           screen = actRes.screen;
@@ -1282,10 +1479,15 @@ async function runQuestStep(api, chatId, game, op) {
         } else if (op.kind === "b") {
           const btn = screen?.buttons?.[op.idx];
           if (!btn || !btn.action_id) {
+            recordStale("stale_btn", op.idx);
             return { staleAction: true, message: t.staleButton };
           }
+          actionText = btn.text || "";
+          actionArg = String(op.idx);
+          evType = "btn";
           const actRes = sess.action(btn.action_id, btn.text);
           if (!actRes.ok) {
+            recordStale("btn_unavail", op.idx);
             return { staleAction: true, message: t.actionUnavailable };
           }
           screen = actRes.screen;
@@ -1293,10 +1495,15 @@ async function runQuestStep(api, chatId, game, op) {
         } else if (op.kind === "l") {
           const lnk = screen?.links?.[op.idx];
           if (!lnk || !lnk.action_id) {
+            recordStale("stale_link_idx", op.idx);
             return { staleAction: true, message: t.staleLink };
           }
+          actionText = lnk.text || "";
+          actionArg = String(op.idx);
+          evType = "link";
           const actRes = sess.action(lnk.action_id, lnk.text);
           if (!actRes.ok) {
+            recordStale("link_unavail", op.idx);
             return { staleAction: true, message: t.staleLink };
           }
           screen = actRes.screen;
@@ -1304,19 +1511,26 @@ async function runQuestStep(api, chatId, game, op) {
         } else if (op.kind === "m") {
           const item = screen?.menu_items?.[op.idx];
           if (!item || !item.action_id) {
+            recordStale("stale_menu", op.idx);
             return { staleAction: true, message: t.staleMenuItem };
           }
+          actionText = item.text || "";
+          actionArg = String(op.idx);
+          evType = "menu";
           const actRes = sess.action(item.action_id, item.text);
           if (!actRes.ok) {
+            recordStale("menu_unavail", op.idx);
             return { staleAction: true, message: t.menuItemUnavailable };
           }
           screen = actRes.screen;
           nextTurn = curTurn + 1;
         } else if (op.kind === "mcancel") {
+          evType = "mcancel";
           screen = sess.cancelMenu().screen;
           nextTurn = curTurn + 1;
         } else if (op.kind === "continue") {
           if (screen?.state !== "pause") {
+            recordStale("pause_finished");
             return { staleAction: true, message: t.pauseFinished };
           }
           let prevScr = screen;
@@ -1327,20 +1541,32 @@ async function runQuestStep(api, chatId, game, op) {
           }
           const contRes = sess.continuePause();
           if (!contRes.ok || !contRes.screen) {
+            recordStale("pause_finished");
             return { staleAction: true, message: t.pauseFinished };
           }
+          evType = "pause";
           screen = mergeScreenAfterPause(prevScr, contRes.screen);
           nextTurn = curTurn + 1;
         } else if (op.kind === "anykey") {
           const kc = typeof op.keyCode === "number" && op.keyCode > 0 ? op.keyCode : 13;
+          evType = "anykey";
+          actionArg = String(kc);
           screen = sess.anykey(kc).screen;
           nextTurn = curTurn + 1;
         } else if (op.kind === "input") {
-          screen = sess.input(op.text || "", true).screen;
+          evType = "input";
+          const rawIn = String(op.text || "");
+          const logIn = cfg.audit?.logInputText !== false && !game.isUserUpload;
+          actionText = logIn ? rawIn : "";
+          actionArg = logIn ? rawIn : `[len:${rawIn.length}]`;
+          screen = sess.input(rawIn, true).screen;
           nextTurn = curTurn + 1;
         } else if (op.kind === "invuse") {
+          evType = "inv";
+          actionArg = String(op.labelIdx);
           const invRes = sess.invUse(op.labelIdx);
           if (!invRes.ok) {
+            recordStale("inv_unavail", op.labelIdx);
             return { staleAction: true, message: t.invUnavailable };
           }
           screen = invRes.screen;
@@ -1362,8 +1588,27 @@ async function runQuestStep(api, chatId, game, op) {
     const newGss = sess.saveGss();
     const dirtySlots = sess.getDirtySlots();
     const now = Date.now();
+    const screenJsonStr = JSON.stringify(screen || null);
+    const ending = detectScreenEnding(game, screen);
 
-    if (isScreenFinished(screen)) {
+    if (isFreshStart || runId <= 0) {
+      runId = audit.startRun({
+        chatId,
+        user,
+        game,
+        questSha256: questSha,
+        virtualFile,
+        bytes: qBytes,
+        source: questSourceKind(game),
+        engineVer: typeof core.version === "function" ? core.version() : "",
+        seed: stepSeed,
+        ts: now,
+      });
+    } else {
+      audit.ensureVersion(game, questSha, virtualFile, qBytes);
+    }
+
+    if (ending) {
       stClearActive.run(chatId, game.id);
     } else {
       stSetActive.run(chatId, game.id, now);
@@ -1376,12 +1621,45 @@ async function runQuestStep(api, chatId, game, op) {
       game.id,
       newState ? Buffer.from(newState) : null,
       newGss ? Buffer.from(newGss) : (saveRow?.gss_blob || null),
-      JSON.stringify(screen || null),
+      screenJsonStr,
       nextTurn,
-      now
+      now,
+      runId,
+      questSha,
+      ending ? 1 : 0
     );
     for (const ds of dirtySlots) {
       stUpsertSlot.run(chatId, game.id, ds.slot, Buffer.from(ds.data));
+    }
+
+    const vmError = Array.isArray(screen?.errors) && screen.errors.length > 0
+      ? screen.errors.join(" | ").slice(0, 500)
+      : "";
+    const locTo = primaryScreenLoc(screen);
+    if (op.kind !== "resume" || isFreshStart) {
+      audit.recordStep({
+        ts: now,
+        chatId,
+        user,
+        game,
+        runId,
+        questSha256: questSha,
+        turn: nextTurn,
+        eventType: evType,
+        locFrom: isFreshStart ? "" : locFrom,
+        locTo,
+        visitedLocs: Array.isArray(screen?.visited_locs) ? screen.visited_locs : [],
+        actionText,
+        actionArg,
+        vmState: screen?.state || "",
+        vmError,
+        endingKind: ending?.source || "",
+        endingLoc: ending?.label || (ending ? locTo : ""),
+        latencyMs: Date.now() - tStart,
+        snapshot: vmError
+          ? { reason: "vm_error", stateBlob: newState, gssBlob: newGss || saveRow?.gss_blob || null, screenJson: screenJsonStr }
+          : null,
+      });
     }
 
     return {
@@ -1389,6 +1667,7 @@ async function runQuestStep(api, chatId, game, op) {
       inv,
       turn: nextTurn,
       photos,
+      ending,
       prevMsgId: Number(saveRow?.last_msg_id) || 0,
       isFreshStart,
       onlyInventory: false,
@@ -1472,6 +1751,7 @@ async function sendInventoryView(api, chatId, game, inv) {
 }
 
 const activePauses = new Map();
+const pendingEndingCards = new Map();
 
 function cancelChatPause(chatId) {
   const entry = activePauses.get(chatId);
@@ -1479,6 +1759,53 @@ function cancelChatPause(chatId) {
   if (entry.animTimer) clearInterval(entry.animTimer);
   if (entry.endTimer) clearTimeout(entry.endTimer);
   activePauses.delete(chatId);
+}
+
+function cancelChatEndingCard(chatId) {
+  const entry = pendingEndingCards.get(chatId);
+  if (!entry) return;
+  if (entry.timer) clearTimeout(entry.timer);
+  pendingEndingCards.delete(chatId);
+}
+
+async function scheduleEndingCardIfNeeded(api, chatId, game, turn, ending, immediate = false) {
+  cancelChatEndingCard(chatId);
+  if (!game || !ending) return;
+  const cfg = getUserConfig(chatId);
+  if (!cfg?.ui?.endingCard) return;
+
+  const sendCard = async () => {
+    const freshCfg = getUserConfig(chatId);
+    if (!freshCfg?.ui?.endingCard || chatInMenu.has(chatId) || isChatRateLimited(chatId)) return;
+    const saveRow = stGetSave.get(chatId, game.id);
+    if (!saveRow || Number(saveRow.turn) !== turn) return;
+    const nextGame = resolveNextCycleGame(game, ending);
+    const card = buildEndingCard(game, ending, nextGame, freshCfg);
+    await sendHtmlWithKeyboard(api, chatId, card.html, card.replyMarkup, { disablePreview: true });
+  };
+
+  const delayMs = immediate ? 0 : Math.max(0, Number(cfg.ui.endingCardDelayMs) || 0);
+  if (delayMs <= 0) {
+    await sendCard();
+    return;
+  }
+
+  const entry = { questId: game.id, turn, timer: null };
+  pendingEndingCards.set(chatId, entry);
+  entry.timer = setTimeout(() => {
+    withChatLock(chatId, async () => {
+      if (pendingEndingCards.get(chatId) !== entry) return;
+      pendingEndingCards.delete(chatId);
+      try {
+        await sendCard();
+      } catch (err) {
+        if (!isRateLimitErr(err)) {
+          console.error("[playqst-bot] ending card error:", err?.message || err);
+        }
+      }
+    });
+  }, delayMs);
+  if (typeof entry.timer.unref === "function") entry.timer.unref();
 }
 
 function schedulePauseIfNeeded(api, chatId, game, screen, turn, msgId, autoPauseDepth = 0) {
@@ -1568,7 +1895,7 @@ function shouldShowGameTitle(cfg, isStartScreen) {
   return Boolean(isStartScreen);
 }
 
-async function sendScreenOutput(api, chatId, metaTitle, screen, inv, turn, photos = [], editMsgId = 0, showTitle = true) {
+async function sendScreenOutput(api, chatId, metaTitle, screen, inv, turn, photos = [], editMsgId = 0, showTitle = true, game = null, knownEnding = undefined) {
   const cfg = getUserConfig(chatId);
   const hasPhotos = Array.isArray(photos) && photos.length > 0;
   for (const p of photos || []) {
@@ -1580,8 +1907,14 @@ async function sendScreenOutput(api, chatId, metaTitle, screen, inv, turn, photo
       console.warn("[playqst-bot] sendPhotoBytes failed:", err?.message || err);
     }
   }
+  const ending = knownEnding !== undefined ? knownEnding : detectScreenEnding(game, screen);
+  const useEndingCard = Boolean(ending && cfg.ui.endingCard);
+  const nextGame = useEndingCard ? null : resolveNextCycleGame(game, ending);
   const html = renderScreenHtml(metaTitle, screen, cfg, showTitle);
-  const kb = buildGameKeyboard(screen, hasAnyInventory(inv), turn, CLOCK_FRAMES[0], cfg);
+  const kb = buildGameKeyboard(screen, !ending && hasAnyInventory(inv), turn, CLOCK_FRAMES[0], cfg, nextGame, {
+    omitNav: useEndingCard,
+    restartGameId: ending && game?.id ? game.id : "",
+  });
   const hasExtUrl = Array.isArray(screen?.segments) && screen.segments.some((sg) => Boolean(sg?.url));
   const sendOpts = hasExtUrl ? { disablePreview: true } : {};
   if (!hasPhotos && editMsgId > 0) {
@@ -1592,9 +1925,17 @@ async function sendScreenOutput(api, chatId, metaTitle, screen, inv, turn, photo
 
 async function executeAndReply(api, chatId, game, op, opts = {}) {
   const cfg = getUserConfig(chatId);
-  const res = await runQuestStep(api, chatId, game, op);
+  const res = await runQuestStep(api, chatId, game, op, opts.user || null);
   if (res.staleAction) {
+    if (typeof opts.answerCb === "function") {
+      await opts.answerCb(res.message || cfg.texts.staleButton);
+    }
     return res;
+  }
+  chatInMenu.delete(chatId);
+  cancelChatEndingCard(chatId);
+  if (typeof opts.answerCb === "function") {
+    void opts.answerCb();
   }
   if (res.onlyInventory) {
     await sendInventoryView(api, chatId, game, res.inv);
@@ -1617,13 +1958,17 @@ async function executeAndReply(api, chatId, game, op, opts = {}) {
     res.turn,
     res.photos,
     targetMsgId,
-    showTitle
+    showTitle,
+    game,
+    res.ending
   );
   if (sentMsgId > 0) {
     stSetLastMsgId.run(sentMsgId, chatId, game.id);
   }
   if (res.screen?.state === "pause") {
     schedulePauseIfNeeded(api, chatId, game, res.screen, res.turn, sentMsgId, opts.autoPauseDepth || 0);
+  } else if (res.ending) {
+    await scheduleEndingCardIfNeeded(api, chatId, game, res.turn, res.ending, op.kind === "resume");
   }
   return res;
 }
@@ -1665,6 +2010,7 @@ function formatQuestSourceMeta(q) {
 }
 
 async function sendUserUploadsMenu(api, chatId, editMsgId = 0) {
+  chatInMenu.add(chatId);
   const cfg = getUserConfig(chatId);
   const t = cfg.texts;
   const list = uploads.listUserQuests(chatId);
@@ -1690,16 +2036,10 @@ async function sendUserUploadsMenu(api, chatId, editMsgId = 0) {
     lines.push("", `<i>${escapeHtml(t.myGamesFooter)}</i>`);
   }
   rows.push([{ text: sysBtnText("\u21A9", t.btnBackToCategories, cfg), callback_data: "g:mback" }]);
-  const html = lines.join("\n");
-  const kb = { inline_keyboard: rows };
-  if (editMsgId > 0) {
-    await editOrSendHtmlWithKeyboard(api, chatId, html, kb, editMsgId, { disablePreview: true });
-  } else {
-    await sendHtmlWithKeyboard(api, chatId, html, kb, { disablePreview: true });
-  }
+  await sendMenuHtml(api, chatId, lines, rows, editMsgId);
 }
 
-async function importQuestBytes(api, chatId, { origName, ext, rawBytes, tgFileId = "", sourceUrl = "", resumeIfUnchanged = false }) {
+async function importQuestBytes(api, chatId, { origName, ext, rawBytes, tgFileId = "", sourceUrl = "", resumeIfUnchanged = false, user = null }) {
   const cfg = getUserConfig(chatId);
   const t = cfg.texts;
   const cleanName = path.basename(String(origName || "quest.qst"));
@@ -1759,10 +2099,11 @@ async function importQuestBytes(api, chatId, { origName, ext, rawBytes, tgFileId
 
   async function tryDryRun(vName, bytesBuf) {
     const wantLivePause = Boolean(cfg.pause.enabled && !cfg.engine.autoSkipPause);
+    const drySeed = (Date.now() ^ (chatId & 0x7fffffff)) >>> 0;
     const sess = core.createSession({
       maxSteps: cfg.engine.maxSteps,
       autoSkipPause: !wantLivePause,
-      seed: (Date.now() ^ (chatId & 0x7fffffff)) >>> 0,
+      seed: drySeed,
     });
     try {
       const ld = sess.loadQuest(vName, bytesBuf);
@@ -1774,6 +2115,7 @@ async function importQuestBytes(api, chatId, { origName, ext, rawBytes, tgFileId
         : st.screen;
       return {
         ok: true,
+        seed: drySeed,
         screen: scr,
         inv: normalizeInventory(sess.inventory()),
         photos: extractTurnPhotos(sess, vName, bytesBuf, scr, cfg),
@@ -1854,8 +2196,23 @@ async function importQuestBytes(api, chatId, { origName, ext, rawBytes, tgFileId
 
   const now = Date.now();
   const initialTurn = 1;
+  const initScreenJson = JSON.stringify(startScreen || null);
+  const initEnding = detectScreenEnding(savedGame, startScreen);
+  const initRunId = audit.startRun({
+    chatId,
+    user,
+    game: savedGame,
+    questSha256: savedGame.sha256,
+    virtualFile: virtualName,
+    bytes: questBytes,
+    source: sourceUrl ? "url" : "upload",
+    engineVer: typeof core.version === "function" ? core.version() : "",
+    seed: dry.seed || ((now ^ (chatId & 0x7fffffff)) >>> 0),
+    ts: now,
+  });
+  chatInMenu.delete(chatId);
   stDeleteSlots.run(chatId, savedGame.id);
-  if (isScreenFinished(startScreen)) {
+  if (initEnding) {
     stClearActive.run(chatId, savedGame.id);
   } else {
     stSetActive.run(chatId, savedGame.id, now);
@@ -1865,25 +2222,54 @@ async function importQuestBytes(api, chatId, { origName, ext, rawBytes, tgFileId
     savedGame.id,
     initState ? Buffer.from(initState) : null,
     initGss ? Buffer.from(initGss) : null,
-    JSON.stringify(startScreen || null),
+    initScreenJson,
     initialTurn,
-    now
+    now,
+    initRunId,
+    savedGame.sha256 || "",
+    initEnding ? 1 : 0
   );
   for (const ds of initDirtySlots) {
     stUpsertSlot.run(chatId, savedGame.id, ds.slot, Buffer.from(ds.data));
   }
+  const initVmErr = Array.isArray(startScreen?.errors) && startScreen.errors.length > 0
+    ? startScreen.errors.join(" | ").slice(0, 500)
+    : "";
+  const initLoc = primaryScreenLoc(startScreen);
+  audit.recordStep({
+    ts: now,
+    chatId,
+    user,
+    game: savedGame,
+    runId: initRunId,
+    questSha256: savedGame.sha256 || "",
+    turn: initialTurn,
+    eventType: "start",
+    locFrom: "",
+    locTo: initLoc,
+    visitedLocs: Array.isArray(startScreen?.visited_locs) ? startScreen.visited_locs : [],
+    vmState: startScreen?.state || "",
+    vmError: initVmErr,
+    endingKind: initEnding?.source || "",
+    endingLoc: initEnding?.label || (initEnding ? initLoc : ""),
+    snapshot: initVmErr
+      ? { reason: "vm_error", stateBlob: initState, gssBlob: initGss, screenJson: initScreenJson }
+      : null,
+  });
 
   const showTitle = shouldShowGameTitle(cfg, true);
-  const sentMsgId = await sendScreenOutput(api, chatId, metaTitle, startScreen, initInv, initialTurn, initPhotos, 0, showTitle);
+  const sentMsgId = await sendScreenOutput(api, chatId, metaTitle, startScreen, initInv, initialTurn, initPhotos, 0, showTitle, savedGame, initEnding);
   if (sentMsgId > 0) {
     stSetLastMsgId.run(sentMsgId, chatId, savedGame.id);
   }
   if (startScreen?.state === "pause") {
     schedulePauseIfNeeded(api, chatId, savedGame, startScreen, initialTurn, sentMsgId, 0);
+  } else if (initEnding) {
+    await scheduleEndingCardIfNeeded(api, chatId, savedGame, initialTurn, initEnding, false);
   }
 }
 
-async function handleDocumentUpload(api, chatId, doc) {
+async function handleDocumentUpload(api, chatId, doc, user = null) {
   const cfg = getUserConfig(chatId);
   const t = cfg.texts;
   if (!cfg.uploads.enabled) {
@@ -1935,6 +2321,7 @@ async function handleDocumentUpload(api, chatId, doc) {
     rawBytes: dl.bytes,
     tgFileId: doc.file_id,
     sourceUrl: "",
+    user,
   });
 }
 
@@ -2010,6 +2397,7 @@ async function handleUrlImport(api, chatId, rawUrl, allowPageScan = true, opts =
     tgFileId: "",
     sourceUrl: fetched.finalUrl,
     resumeIfUnchanged: Boolean(opts?.resumeIfUnchanged),
+    user: opts?.user || null,
   });
 }
 
@@ -2079,20 +2467,97 @@ export function resolveDeepLink(payload, cfg = getBotConfig()) {
   return null;
 }
 
+/* ===================== Реакции, заметки игроков и /admin /bug ===================== */
+
+async function reactToMessage(api, chatId, messageId, fallbackText = "") {
+  if (messageId > 0) {
+    try {
+      await api.setMessageReaction({
+        chat_id: chatId,
+        message_id: messageId,
+        reaction: [{ type: "emoji", emoji: "\u270D" }],
+      });
+      return true;
+    } catch {
+      /* fallback below if chat does not allow reactions */
+    }
+  }
+  if (fallbackText) {
+    try {
+      await api.sendMessage({ chat_id: chatId, text: fallbackText });
+    } catch {
+      /* ignore */
+    }
+  }
+  return false;
+}
+
+function getContextGameForComment(chatId, cfg) {
+  const activeRow = stGetActive.get(chatId);
+  if (activeRow?.quest_id) {
+    const g = resolveGame(chatId, activeRow.quest_id);
+    if (g) {
+      const saveRow = stGetSave.get(chatId, g.id);
+      return { game: g, saveRow };
+    }
+  }
+  if (chatInMenu.has(chatId)) return null;
+  const windowMs = Number(cfg?.audit?.postEndCommentWindowMs) || 0;
+  if (windowMs <= 0) return null;
+  const recent = stListPlayedSaves.all(chatId)[0];
+  if (!recent?.quest_id) return null;
+  if (Date.now() - (Number(recent.updated_at) || 0) > windowMs) return null;
+  const g = resolveGame(chatId, recent.quest_id);
+  if (!g) return null;
+  const saveRow = stGetSave.get(chatId, g.id);
+  return { game: g, saveRow };
+}
+
+async function notifyAdmins(api, cfg, { id, kind, playerId, chatId, user, game, turn, loc, text }) {
+  const admins = resolveAdminIds(cfg);
+  if (admins.length === 0) return;
+  const tag = kind === "bug" ? "/bug" : "/admin";
+  const whoParts = [`#${playerId || 0}`];
+  if (user?.username) whoParts.push(`@${user.username}`);
+  else if (user?.first_name) whoParts.push(user.first_name);
+  whoParts.push(`chat:${chatId}`);
+  const lines = [
+    `<b>${escapeHtml(tag)} #${id || 0}</b> (${escapeHtml(whoParts.join(" · "))})`,
+  ];
+  if (game) {
+    const locPart = loc ? `, :${loc}` : "";
+    lines.push(`<i>${escapeHtml(getGameDisplayName(game))} (${escapeHtml(game.id)}, ход ${turn || 0}${escapeHtml(locPart)})</i>`);
+  }
+  lines.push("", escapeHtml(text));
+  const html = lines.join("\n");
+  for (const adminId of admins) {
+    try {
+      await api.sendMessage({ chat_id: adminId, text: html, parse_mode: "HTML" });
+    } catch (err) {
+      console.warn(`[playqst-bot] notifyAdmin(${adminId}) failed:`, err?.message || err);
+    }
+  }
+}
+
 /* ===================== Публичные обработчики ===================== */
 
 export async function handleStartOrText(api, message) {
   const chatId = message?.chat?.id;
   if (!chatId) return;
+  const user = message?.from || null;
+  const msgId = Number(message?.message_id) || 0;
 
   if (message.document) {
     await withChatLock(chatId, async () => {
       cancelChatPause(chatId);
+      cancelChatEndingCard(chatId);
+      audit.ensurePlayer(chatId, user);
       try {
-        await handleDocumentUpload(api, chatId, message.document);
+        await handleDocumentUpload(api, chatId, message.document, user);
       } catch (err) {
         const cfg = getBotConfig();
         console.error("[playqst-bot] upload error:", err?.stack || err);
+        if (!err?.userError) audit.recordBotError({ chatId, user, scope: "upload", err });
         const msg = err?.userError
           ? withIcon("⚠️", err.message, cfg)
           : cfg.texts.uploadError;
@@ -2107,15 +2572,18 @@ export async function handleStartOrText(api, message) {
 
   await withChatLock(chatId, async () => {
     cancelChatPause(chatId);
+    audit.ensurePlayer(chatId, user);
     try {
+      const cfg = getUserConfig(chatId);
       const firstToken = txt.split(/\s+/)[0];
       const cmd = firstToken.toLowerCase().replace(/@\w+$/, "");
       if (cmd === "/start") {
+        cancelChatEndingCard(chatId);
         const startPayload = txt.slice(firstToken.length).trim();
         if (startPayload) {
           const target = resolveDeepLink(startPayload, getBotConfig());
           if (target?.kind === "game") {
-            await executeAndReply(api, chatId, target.game, { kind: "resume" }, { editMsgId: 0 });
+            await executeAndReply(api, chatId, target.game, { kind: "resume" }, { editMsgId: 0, user });
             return;
           }
           if (target?.kind === "category") {
@@ -2123,7 +2591,7 @@ export async function handleStartOrText(api, message) {
             return;
           }
           if (target?.kind === "url") {
-            await handleUrlImport(api, chatId, target.url, true, { resumeIfUnchanged: true });
+            await handleUrlImport(api, chatId, target.url, true, { resumeIfUnchanged: true, user });
             return;
           }
         }
@@ -2131,28 +2599,70 @@ export async function handleStartOrText(api, message) {
         return;
       }
       if (cmd === "/games" || cmd === "/menu" || cmd === "/help") {
+        cancelChatEndingCard(chatId);
         await sendMainMenu(api, chatId);
         return;
       }
       if (cmd === "/files" || cmd === "/my") {
+        cancelChatEndingCard(chatId);
         await sendUserUploadsMenu(api, chatId);
         return;
       }
       if (cmd === "/settings") {
+        cancelChatEndingCard(chatId);
         await sendSettingsMenu(api, chatId, 0);
         return;
       }
 
-      if (cmd === "/url") {
-        const argUrl = txt.slice(cmd.length).trim();
-        if (!argUrl) {
+      if (cmd === "/admin" || cmd === "/bug") {
+        const body = txt.slice(firstToken.length).trim();
+        if (!body) {
           await api.sendMessage({
             chat_id: chatId,
-            text: getUserConfig(chatId).texts.urlPrompt,
+            text: cfg.texts.adminPrompt || "Напишите сообщение для администратора после команды, например:\n/bug Нашёл ошибку в игре",
           });
           return;
         }
-        await handleUrlImport(api, chatId, argUrl, true);
+        const ctxGame = getContextGameForComment(chatId, cfg);
+        const ctxScreen = parseScreenJson(ctxGame?.saveRow?.screen_json);
+        const ctxLoc = primaryScreenLoc(ctxScreen);
+        const ctxTurn = Number(ctxGame?.saveRow?.turn) || 0;
+        const kind = cmd === "/bug" ? "bug" : "admin";
+        const saved = audit.recordAdminMessage({
+          chatId,
+          user,
+          kind,
+          questId: ctxGame?.game?.id || "",
+          turn: ctxTurn,
+          loc: ctxLoc,
+          text: body,
+        });
+        await reactToMessage(api, chatId, msgId, cfg.texts.adminSaved || "Сообщение отправлено администратору.");
+        await notifyAdmins(api, cfg, {
+          id: saved.id,
+          kind,
+          playerId: saved.playerId,
+          chatId,
+          user,
+          game: ctxGame?.game || null,
+          turn: ctxTurn,
+          loc: ctxLoc,
+          text: body,
+        });
+        return;
+      }
+
+      if (cmd === "/url") {
+        cancelChatEndingCard(chatId);
+        const argUrl = txt.slice(firstToken.length).trim();
+        if (!argUrl) {
+          await api.sendMessage({
+            chat_id: chatId,
+            text: cfg.texts.urlPrompt,
+          });
+          return;
+        }
+        await handleUrlImport(api, chatId, argUrl, true, { user });
         return;
       }
 
@@ -2160,53 +2670,79 @@ export async function handleStartOrText(api, message) {
       const activeGame = activeRow?.quest_id ? resolveGame(chatId, activeRow.quest_id) : null;
 
       if (cmd === "/restart") {
-        if (!activeGame) {
+        cancelChatEndingCard(chatId);
+        const restartTarget = activeGame || getContextGameForComment(chatId, cfg)?.game || null;
+        if (!restartTarget) {
           await sendMainMenu(api, chatId);
           return;
         }
-        await executeAndReply(api, chatId, activeGame, { kind: "restart" });
+        await executeAndReply(api, chatId, restartTarget, { kind: "restart" }, { user });
         return;
       }
 
       if (cmd === "/inv") {
+        cancelChatEndingCard(chatId);
         if (!activeGame) {
           await sendMainMenu(api, chatId);
           return;
         }
-        await executeAndReply(api, chatId, activeGame, { kind: "inventory" });
+        await executeAndReply(api, chatId, activeGame, { kind: "inventory" }, { user });
         return;
       }
 
       if (activeGame) {
         const saveRow = stGetSave.get(chatId, activeGame.id);
-        let prevScreen = null;
-        try {
-          prevScreen = saveRow?.screen_json ? JSON.parse(saveRow.screen_json) : null;
-        } catch {
-          prevScreen = null;
-        }
+        const prevScreen = parseScreenJson(saveRow?.screen_json);
         if (prevScreen?.state === "input") {
-          await executeAndReply(api, chatId, activeGame, { kind: "input", text: txt });
+          cancelChatEndingCard(chatId);
+          await executeAndReply(api, chatId, activeGame, { kind: "input", text: txt }, { user });
           return;
         }
-        if (prevScreen?.state === "anykey" && !/^https?:\/\//i.test(txt)) {
+        if (prevScreen?.state === "anykey" && !/^https?:\/\//i.test(txt) && [...txt].length === 1) {
+          cancelChatEndingCard(chatId);
           const cp = txt.codePointAt(0) || 13;
-          await executeAndReply(api, chatId, activeGame, { kind: "anykey", keyCode: cp });
+          await executeAndReply(api, chatId, activeGame, { kind: "anykey", keyCode: cp }, { user });
           return;
         }
       }
 
       const urlMatch = /https?:\/\/\S+/i.exec(txt);
       if (urlMatch) {
+        cancelChatEndingCard(chatId);
         const cleanUrl = urlMatch[0].replace(/[),.;!?]+$/, "");
-        await handleUrlImport(api, chatId, cleanUrl, true);
+        await handleUrlImport(api, chatId, cleanUrl, true, { user });
         return;
       }
 
+      if (!txt.startsWith("/")) {
+        const ctxGame = getContextGameForComment(chatId, cfg);
+        if (ctxGame?.game) {
+          const scr = parseScreenJson(ctxGame.saveRow?.screen_json);
+          audit.recordComment({
+            chatId,
+            user,
+            game: ctxGame.game,
+            runId: Number(ctxGame.saveRow?.audit_run_id) || 0,
+            questSha256: String(ctxGame.saveRow?.quest_sha256 || ""),
+            turn: Number(ctxGame.saveRow?.turn) || 0,
+            loc: primaryScreenLoc(scr),
+            visitedLocs: Array.isArray(scr?.visited_locs) ? scr.visited_locs : [],
+            text: txt,
+            stateBlob: ctxGame.saveRow?.state_blob || null,
+            gssBlob: ctxGame.saveRow?.gss_blob || null,
+            screenJson: ctxGame.saveRow?.screen_json || "",
+          });
+          await reactToMessage(api, chatId, msgId, cfg.texts.commentSaved || "Заметка записана.");
+          return;
+        }
+      }
+
+      cancelChatEndingCard(chatId);
       await sendMainMenu(api, chatId);
     } catch (err) {
       const cfg = getUserConfig(chatId);
       console.error("[playqst-bot] message error:", err?.stack || err);
+      if (!err?.userError) audit.recordBotError({ chatId, user, scope: "message", err });
       const msg = err?.userError
         ? withIcon("⚠️", err.message, cfg)
         : cfg.texts.genericError;
@@ -2237,6 +2773,7 @@ export async function handleCallback(api, query) {
     await answerCb();
     return;
   }
+  const user = query?.from || null;
   const data = String(query.data || "");
 
   const cbMsgId = Number(query?.message?.message_id) || 0;
@@ -2249,27 +2786,29 @@ export async function handleCallback(api, query) {
       return;
     }
     cancelChatPause(chatId);
+    cancelChatEndingCard(chatId);
+    audit.ensurePlayer(chatId, user);
     try {
       if (data === "g:menu") {
-        await answerCb();
+        void answerCb();
         await sendMainMenu(api, chatId, 0);
         return;
       }
 
       if (data === "g:mback") {
-        await answerCb();
+        void answerCb();
         await sendMainMenu(api, chatId, cbMsgId);
         return;
       }
 
       if (data === "g:played") {
-        await answerCb();
+        void answerCb();
         await sendPlayedMenu(api, chatId, cbMsgId);
         return;
       }
 
       if (data === "g:settings") {
-        await answerCb();
+        void answerCb();
         await sendSettingsMenu(api, chatId, cbMsgId);
         return;
       }
@@ -2277,20 +2816,20 @@ export async function handleCallback(api, query) {
       if (data.startsWith("g:set:")) {
         const key = data.slice("g:set:".length);
         toggleUserSetting(chatId, key);
-        await answerCb();
+        void answerCb();
         await sendSettingsMenu(api, chatId, cbMsgId);
         return;
       }
 
       if (data.startsWith("g:cat:")) {
         const catId = data.slice("g:cat:".length);
-        await answerCb();
+        void answerCb();
         await sendCategoryMenu(api, chatId, catId, cbMsgId);
         return;
       }
 
       if (data === "g:uploads") {
-        await answerCb();
+        void answerCb();
         await sendUserUploadsMenu(api, chatId, cbMsgId);
         return;
       }
@@ -2304,8 +2843,8 @@ export async function handleCallback(api, query) {
         }
         const chosen = rec.items[idx];
         pendingUrlChoices.delete(chatId);
-        await answerCb(fmtText(t.loadingFile, { name: chosen.filename }));
-        await handleUrlImport(api, chatId, chosen.url, false);
+        void answerCb(fmtText(t.loadingFile, { name: chosen.filename }));
+        await handleUrlImport(api, chatId, chosen.url, false, { user });
         return;
       }
 
@@ -2316,9 +2855,9 @@ export async function handleCallback(api, query) {
           stDeleteSave.run(chatId, questId);
           stDeleteSlots.run(chatId, questId);
           stClearActive.run(chatId, questId);
-          await answerCb(fmtText(t.deletedQuest, { title: getGameDisplayName(removed) }));
+          void answerCb(fmtText(t.deletedQuest, { title: getGameDisplayName(removed) }));
         } else {
-          await answerCb(t.alreadyDeleted);
+          void answerCb(t.alreadyDeleted);
         }
         const rest = uploads.listUserQuests(chatId);
         if (rest.length > 0) {
@@ -2332,24 +2871,24 @@ export async function handleCallback(api, query) {
       if (data.startsWith("g:urest:")) {
         const questId = data.slice("g:urest:".length);
         const game = resolveGame(chatId, questId);
-        await answerCb();
+        void answerCb();
         if (!game) {
           await sendMainMenu(api, chatId);
           return;
         }
-        await executeAndReply(api, chatId, game, { kind: "restart" });
+        await executeAndReply(api, chatId, game, { kind: "restart" }, { user });
         return;
       }
 
       if (data.startsWith("g:play:")) {
         const questId = data.slice("g:play:".length);
         const game = resolveGame(chatId, questId);
-        await answerCb();
+        void answerCb();
         if (!game) {
           await sendMainMenu(api, chatId);
           return;
         }
-        await executeAndReply(api, chatId, game, { kind: "resume" });
+        await executeAndReply(api, chatId, game, { kind: "resume" }, { user });
         return;
       }
 
@@ -2359,7 +2898,7 @@ export async function handleCallback(api, query) {
         activeGame = getLatestPlayedGame(chatId);
       }
       if (!activeGame) {
-        await answerCb();
+        void answerCb();
         await sendMainMenu(api, chatId);
         return;
       }
@@ -2374,17 +2913,17 @@ export async function handleCallback(api, query) {
         return;
       }
 
-      const replyOpts = { editMsgId: cbMsgId };
+      const replyOpts = { editMsgId: cbMsgId, user, answerCb };
       let res = null;
       if (data === "g:cont" || data === "g:back") {
-        await answerCb();
-        res = await executeAndReply(api, chatId, activeGame, { kind: "resume" }, { editMsgId: 0 });
+        void answerCb();
+        res = await executeAndReply(api, chatId, activeGame, { kind: "resume" }, { editMsgId: 0, user });
       } else if (data === "g:restart") {
-        await answerCb();
-        res = await executeAndReply(api, chatId, activeGame, { kind: "restart" }, replyOpts);
+        void answerCb();
+        res = await executeAndReply(api, chatId, activeGame, { kind: "restart" }, { editMsgId: cbMsgId, user });
       } else if (data === "g:inv") {
-        await answerCb();
-        res = await executeAndReply(api, chatId, activeGame, { kind: "inventory" });
+        void answerCb();
+        res = await executeAndReply(api, chatId, activeGame, { kind: "inventory" }, { user });
       } else if (data.startsWith("g:p:")) {
         const turn = Number.parseInt(data.slice("g:p:".length), 10);
         res = await executeAndReply(
@@ -2392,7 +2931,7 @@ export async function handleCallback(api, query) {
           chatId,
           activeGame,
           { kind: "continue", turn: Number.isNaN(turn) ? undefined : turn },
-          { editMsgId: cbMsgId, forceEdit: true, autoPauseDepth: 0 }
+          { editMsgId: cbMsgId, forceEdit: true, autoPauseDepth: 0, user, answerCb }
         );
       } else if (data.startsWith("g:a:")) {
         const actionId = data.slice("g:a:".length);
@@ -2419,7 +2958,7 @@ export async function handleCallback(api, query) {
       } else if (data.startsWith("g:invuse:")) {
         const idx = Number.parseInt(data.slice("g:invuse:".length), 10);
         if (!Number.isNaN(idx) && idx >= 0) {
-          res = await executeAndReply(api, chatId, activeGame, { kind: "invuse", labelIdx: idx }, { editMsgId: 0 });
+          res = await executeAndReply(api, chatId, activeGame, { kind: "invuse", labelIdx: idx }, { editMsgId: 0, user, answerCb });
         }
       } else if (data.startsWith("g:b:") || data.startsWith("g:l:") || data.startsWith("g:m:")) {
         const parts = data.split(":");
@@ -2439,18 +2978,19 @@ export async function handleCallback(api, query) {
           }, replyOpts);
         }
       } else {
-        await answerCb();
+        void answerCb();
         await sendMainMenu(api, chatId);
       }
 
       if (res?.staleAction) {
         await answerCb(res.message || t.staleButton);
       } else {
-        await answerCb();
+        void answerCb();
       }
     } catch (err) {
-      await answerCb();
+      void answerCb();
       console.error("[playqst-bot] callback error:", err?.stack || err);
+      if (!err?.userError) audit.recordBotError({ chatId, user, scope: "callback", err });
       const msg = err?.userError
         ? withIcon("⚠️", err.message, cfg)
         : t.callbackError;

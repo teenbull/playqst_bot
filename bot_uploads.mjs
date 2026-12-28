@@ -59,9 +59,24 @@ export const DEFAULT_CONFIG = Object.freeze({
     maxPhotoBytes: 10 * 1024 * 1024,
     showTitleMode: "start",
     useEmoji: false,
+    endingCard: true,
+    endingCardDelayMs: 1000,
+  },
+  audit: {
+    enabled: true,
+    flushIntervalMs: 2500,
+    flushBatchSize: 50,
+    maxOpenDbs: 20,
+    saveQuestBlobs: true,
+    maxBlobBytes: 2 * 1024 * 1024,
+    logUserUploads: true,
+    logInputText: true,
+    postEndCommentWindowMs: 15 * 60 * 1000,
+    admins: [],
   },
   texts: {
     btnContinue: "Продолжить: {title}",
+    btnNextInCycle: "Далее: {title}",
     btnMyGames: "Мои игры ({count})",
     btnSettings: "Настройки",
     btnInventory: "Инвентарь",
@@ -76,10 +91,13 @@ export const DEFAULT_CONFIG = Object.freeze({
     btnPause: "Подождите...",
     btnContinueSave: "Продолжить с сохранения",
     btnStartOver: "Начать заново",
-    catPlayedTitle: "Пройденное",
-    catPlayedDesc: "Игры, которые вы запускали.",
+    catPlayedTitle: "Недавние",
+    catPlayedDesc: "Игры, в которые вы недавно играли.",
     catPlayedEmpty: "Вы ещё не запускали ни одной игры.",
     gameFinishedMark: "завершена",
+    commentSaved: "Заметка записана.",
+    adminPrompt: "Напишите сообщение для администратора после команды, например:\n/bug Нашёл ошибку в игре",
+    adminSaved: "Сообщение отправлено администратору.",
     settingsTitle: "Настройки",
     settingsDesc: "Нажмите на параметр, чтобы переключить его.",
     optOn: "Вкл",
@@ -92,9 +110,11 @@ export const DEFAULT_CONFIG = Object.freeze({
     optEditOnCls: "Обновлять экран при очистке",
     optLivePause: "Паузы по таймеру",
     optSendImages: "Картинки",
+    optEndingCard: "Сообщение о конце игры",
     emptyScreen: "(пустой экран)",
     inputPrompt: "Введите ответ сообщением в чат{hint}",
     questFinished: "История завершена.",
+    endingFeedbackHint: "Если хотите оставить отзыв или заметили ошибку — просто напишите сообщение в чат.",
     textTruncated: "(Текст хода сокращён из-за большого объёма.)",
     catalogLinksLabel: "Архивы квестов:",
     defaultFooter: "Можно отправить файл квеста (.qst, .qsz, .zip, .rar) или ссылку прямо в чат.",
@@ -172,6 +192,7 @@ export function loadBotConfig(configPath) {
     const e = raw?.engine || {};
     const p = raw?.pause || {};
     const ui = raw?.ui || {};
+    const aud = raw?.audit || {};
     const rawTexts = raw?.texts && typeof raw.texts === "object" && !Array.isArray(raw.texts) ? raw.texts : {};
     const showModeRaw = String(ui.showTitleMode || "").trim().toLowerCase();
     const showTitleMode = (showModeRaw === "always" || showModeRaw === "never" || showModeRaw === "start")
@@ -251,6 +272,20 @@ export function loadBotConfig(configPath) {
         maxPhotoBytes: positiveNum(ui.maxPhotoBytes, DEFAULT_CONFIG.ui.maxPhotoBytes),
         showTitleMode,
         useEmoji: ui.useEmoji !== undefined ? Boolean(ui.useEmoji) : DEFAULT_CONFIG.ui.useEmoji,
+        endingCard: ui.endingCard !== undefined ? Boolean(ui.endingCard) : DEFAULT_CONFIG.ui.endingCard,
+        endingCardDelayMs: nonNegNum(ui.endingCardDelayMs, DEFAULT_CONFIG.ui.endingCardDelayMs),
+      },
+      audit: {
+        enabled: aud.enabled !== undefined ? Boolean(aud.enabled) : DEFAULT_CONFIG.audit.enabled,
+        flushIntervalMs: positiveNum(aud.flushIntervalMs, DEFAULT_CONFIG.audit.flushIntervalMs),
+        flushBatchSize: positiveNum(aud.flushBatchSize, DEFAULT_CONFIG.audit.flushBatchSize),
+        maxOpenDbs: positiveNum(aud.maxOpenDbs, DEFAULT_CONFIG.audit.maxOpenDbs),
+        saveQuestBlobs: aud.saveQuestBlobs !== undefined ? Boolean(aud.saveQuestBlobs) : DEFAULT_CONFIG.audit.saveQuestBlobs,
+        maxBlobBytes: nonNegNum(aud.maxBlobBytes, DEFAULT_CONFIG.audit.maxBlobBytes),
+        logUserUploads: aud.logUserUploads !== undefined ? Boolean(aud.logUserUploads) : DEFAULT_CONFIG.audit.logUserUploads,
+        logInputText: aud.logInputText !== undefined ? Boolean(aud.logInputText) : DEFAULT_CONFIG.audit.logInputText,
+        postEndCommentWindowMs: nonNegNum(aud.postEndCommentWindowMs, DEFAULT_CONFIG.audit.postEndCommentWindowMs),
+        admins: Array.isArray(aud.admins) ? aud.admins : [],
       },
       texts: mergedTexts,
     };

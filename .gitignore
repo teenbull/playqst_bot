@@ -1,4 +1,6 @@
 # Runtime data and secrets (never commit)
+.bridge/
+_archive/
 data/
 deploy/
 *.sqlite
