@@ -162,10 +162,18 @@
     },
     {
       "id": "grunk",
-      "title": "ГРУНК И СЫР",
+      "title": "Грунк и сыр",
       "author": "Admiral Jota",
-      "description": "Короткая юмористическая история про орка Гранка в поисках еды и сыра.",
-      "file": "grunk/grunk.qst",
+      "description": "Короткая юмористическая история про орка Грунка в поисках еды и сыра.",
+      "file": "grunk/grunk_rus.qst",
+      "categories": ["translations"]
+    },
+    {
+      "id": "grunk_eng",
+      "title": "Grunk and Cheese (EN)",
+      "author": "Admiral Jota",
+      "description": "Short humorous interactive fiction about Grunk the orc looking for food and cheese (English original).",
+      "file": "grunk/grunk_eng.qst",
       "categories": ["translations"]
     },
     {
