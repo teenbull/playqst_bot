@@ -67,6 +67,45 @@ describe("renderScreenHtml", () => {
     assert.ok(html.includes("Как зовут?"));
     assert.ok(html.includes("(имя)"));
   });
+
+  it("balances nested HTML tags across split chunks and clamps to maxChunks", () => {
+    const longHtml =
+      '<b><i><a href="https://example.org">' +
+      "Очень длинный абзац текста ".repeat(20) +
+      "</a></i></b>";
+    const chunks = botApp.splitHtmlSafely(longHtml, 120);
+    assert.ok(chunks.length >= 3);
+    assert.ok(chunks[0].endsWith("</a></i></b>"));
+    assert.ok(chunks[1].startsWith('<b><i><a href="https://example.org">'));
+    assert.ok(chunks[chunks.length - 1].endsWith("</a></i></b>"));
+
+    const huge = Array.from({ length: 17 }, (_, i) => `<b>Абзац ${i + 1}:</b> ${"текст ".repeat(600)}`).join("\n\n");
+    const notice = "<i>(обрезано)</i>";
+    const clamped = botApp.splitHtmlSafely(huge, 3850, 3, notice);
+    assert.equal(clamped.length, 3);
+    assert.ok(clamped[2].endsWith("\n\n" + notice));
+    for (const c of clamped) {
+      assert.ok(c.length <= 4096, `chunk too long: ${c.length}`);
+    }
+  });
+
+  it("keeps action buttons and inventory button visible during pause state", () => {
+    const kb = botApp.buildGameKeyboard(
+      {
+        state: "pause",
+        buttons: [{ text: "Начать", is_phantom: false }],
+        links: [],
+      },
+      true,
+      5,
+      undefined,
+      botUploads.DEFAULT_CONFIG
+    );
+    const flat = kb.inline_keyboard.flat().map((b) => b.text);
+    assert.ok(flat.includes("Начать"));
+    assert.ok(flat.some((x) => x.includes("Подождите")));
+    assert.ok(flat.some((x) => x.includes("Инвентарь")));
+  });
 });
 
 describe("detectScreenEnding & resolveNextCycleGame", () => {

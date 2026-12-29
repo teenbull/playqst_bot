@@ -767,9 +767,6 @@ export function buildGameKeyboard(screen, hasInventory, turn = 0, clockFrame = "
       rows.push([{ text: String(items[i].text), callback_data: `g:m:${turn}:${i}` }]);
     }
     rows.push([{ text: sysBtnText("\u21A9", t.btnCancel || "Отмена", cfg), callback_data: `g:mc:${turn}` }]);
-  } else if (state === "pause") {
-    const pauseLabel = useEmoji ? (clockFrame || "\u{1F55B}") : sysBtnText("", t.btnPause || "Подождите...", cfg);
-    rows.push([{ text: pauseLabel, callback_data: `g:p:${turn}` }]);
   } else if (state === "anykey") {
     const anykeyLabel = useEmoji ? "\u2328\uFE0F" : sysBtnText("", t.btnAnykey || "Продолжить", cfg);
     rows.push([{ text: anykeyLabel, callback_data: `g:ak:${turn}` }]);
@@ -799,6 +796,11 @@ export function buildGameKeyboard(screen, hasInventory, turn = 0, clockFrame = "
     for (let i = 0; i < btns.length; ++i) {
       if (btns[i].is_phantom) continue;
       rows.push([{ text: btns[i].text, callback_data: `g:b:${turn}:${i}` }]);
+    }
+
+    if (state === "pause") {
+      const pauseLabel = useEmoji ? (clockFrame || "\u{1F55B}") : sysBtnText("", t.btnPause || "Подождите...", cfg);
+      rows.push([{ text: pauseLabel, callback_data: `g:p:${turn}` }]);
     }
   }
 
@@ -878,21 +880,43 @@ function splitLongLineSafe(line, maxLen) {
   return out;
 }
 
-function splitHtmlSafely(html, maxLen = 3850) {
-  if (html.length <= maxLen) return [html];
-  const parts = [];
-  const paragraphs = html.split("\n\n");
+const HTML_TAG_RE = /<(\/?)(b|i|u|s|code|a)\b[^>]*>/gi;
+
+function updateHtmlTagStack(str, stack) {
+  HTML_TAG_RE.lastIndex = 0;
+  let m;
+  while ((m = HTML_TAG_RE.exec(str)) !== null) {
+    const isClose = m[1] === "/";
+    const name = m[2].toLowerCase();
+    if (!isClose) {
+      stack.push({ name, openTag: m[0] });
+    } else {
+      for (let i = stack.length - 1; i >= 0; --i) {
+        if (stack[i].name === name) {
+          stack.splice(i, 1);
+          break;
+        }
+      }
+    }
+  }
+}
+
+function splitHtmlChunks(html, maxLen = 3850, maxChunks = 0, truncatedSuffix = "") {
+  const src = String(html || "");
+  if (src.length <= maxLen) return { chunks: [src], clamped: false };
+  const sliceMax = maxLen > 320 ? maxLen - 120 : maxLen;
+  const rawParts = [];
+  const paragraphs = src.split("\n\n");
   let current = "";
   for (const para of paragraphs) {
     if (current.length === 0) {
-      if (para.length <= maxLen) {
+      if (para.length <= sliceMax) {
         current = para;
       } else {
-        const lines = para.split("\n");
-        for (const rawLn of lines) {
-          for (const ln of splitLongLineSafe(rawLn, maxLen)) {
-            if (current.length + ln.length + 1 > maxLen && current.length > 0) {
-              parts.push(current);
+        for (const rawLn of para.split("\n")) {
+          for (const ln of splitLongLineSafe(rawLn, sliceMax)) {
+            if (current.length + ln.length + 1 > sliceMax && current.length > 0) {
+              rawParts.push(current);
               current = ln;
             } else {
               current = current ? `${current}\n${ln}` : ln;
@@ -900,18 +924,18 @@ function splitHtmlSafely(html, maxLen = 3850) {
           }
         }
       }
-    } else if (current.length + para.length + 2 <= maxLen) {
+    } else if (current.length + para.length + 2 <= sliceMax) {
       current = `${current}\n\n${para}`;
     } else {
-      parts.push(current);
-      if (para.length <= maxLen) {
+      rawParts.push(current);
+      if (para.length <= sliceMax) {
         current = para;
       } else {
         current = "";
         for (const rawLn of para.split("\n")) {
-          for (const ln of splitLongLineSafe(rawLn, maxLen)) {
-            if (current.length + ln.length + 1 > maxLen && current.length > 0) {
-              parts.push(current);
+          for (const ln of splitLongLineSafe(rawLn, sliceMax)) {
+            if (current.length + ln.length + 1 > sliceMax && current.length > 0) {
+              rawParts.push(current);
               current = ln;
             } else {
               current = current ? `${current}\n${ln}` : ln;
@@ -921,8 +945,39 @@ function splitHtmlSafely(html, maxLen = 3850) {
       }
     }
   }
-  if (current.length > 0) parts.push(current);
-  return parts.length > 0 ? parts : [html.slice(0, maxLen)];
+  if (current.length > 0) rawParts.push(current);
+  if (rawParts.length === 0) rawParts.push(src.slice(0, sliceMax));
+
+  const limit = Number.isInteger(maxChunks) && maxChunks > 0 ? maxChunks : 0;
+  const clamped = limit > 0 && rawParts.length > limit;
+  const kept = clamped ? rawParts.slice(0, limit) : rawParts;
+
+  const stack = [];
+  const chunks = [];
+  for (let i = 0; i < kept.length; ++i) {
+    const prefix = stack.map((t) => t.openTag).join("");
+    let body = kept[i];
+    if (clamped && i === kept.length - 1) {
+      const suffixBlock = truncatedSuffix ? `\n\n${truncatedSuffix}` : "";
+      const closeReserve = stack.length * 8 + 64;
+      const room = Math.max(64, maxLen - prefix.length - suffixBlock.length - closeReserve);
+      if (body.length > room) {
+        body = body.slice(0, cutHtmlSafeIndex(body, room)).trimEnd() + "…";
+      }
+    }
+    updateHtmlTagStack(body, stack);
+    const closing = [...stack].reverse().map((t) => `</${t.name}>`).join("");
+    let chunk = prefix + body + closing;
+    if (clamped && i === kept.length - 1 && truncatedSuffix) {
+      chunk += `\n\n${truncatedSuffix}`;
+    }
+    chunks.push(chunk);
+  }
+  return { chunks, clamped };
+}
+
+export function splitHtmlSafely(html, maxLen = 3850, maxChunks = 0, truncatedSuffix = "") {
+  return splitHtmlChunks(html, maxLen, maxChunks, truncatedSuffix).chunks;
 }
 
 const chatRateLimitUntil = new Map();
@@ -963,7 +1018,10 @@ function isNotModifiedErr(err) {
 
 async function sendHtmlWithKeyboard(api, chatId, html, replyMarkup, opts = {}) {
   const cfg = getUserConfig(chatId);
-  const chunks = splitHtmlSafely(html, cfg.ui.maxMessageChars);
+  const maxMsgs = opts.maxMessages !== undefined ? opts.maxMessages : cfg.ui.maxMessagesPerTurn;
+  const chunks = Array.isArray(opts.chunks)
+    ? opts.chunks
+    : splitHtmlSafely(html, cfg.ui.maxMessageChars, maxMsgs, opts.truncatedSuffix || "");
   const previewOpts = opts.disablePreview ? { is_disabled: true } : undefined;
   let lastMsgId = 0;
   for (let i = 0; i < chunks.length; ++i) {
@@ -987,7 +1045,10 @@ async function sendHtmlWithKeyboard(api, chatId, html, replyMarkup, opts = {}) {
 
 async function editOrSendHtmlWithKeyboard(api, chatId, html, replyMarkup, editMsgId, opts = {}) {
   const cfg = getUserConfig(chatId);
-  const chunks = splitHtmlSafely(html, cfg.ui.maxMessageChars);
+  const maxMsgs = opts.maxMessages !== undefined ? opts.maxMessages : cfg.ui.maxMessagesPerTurn;
+  const chunks = Array.isArray(opts.chunks)
+    ? opts.chunks
+    : splitHtmlSafely(html, cfg.ui.maxMessageChars, maxMsgs, opts.truncatedSuffix || "");
   const previewOpts = opts.disablePreview ? { is_disabled: true } : undefined;
   if (editMsgId > 0 && chunks.length === 1) {
     try {
@@ -1134,9 +1195,9 @@ async function sendMenuHtml(api, chatId, lines, rows, editMsgId = 0) {
   const html = lines.join("\n");
   const kb = { inline_keyboard: rows };
   if (editMsgId > 0) {
-    await editOrSendHtmlWithKeyboard(api, chatId, html, kb, editMsgId, { disablePreview: true });
+    await editOrSendHtmlWithKeyboard(api, chatId, html, kb, editMsgId, { disablePreview: true, maxMessages: 0 });
   } else {
-    await sendHtmlWithKeyboard(api, chatId, html, kb, { disablePreview: true });
+    await sendHtmlWithKeyboard(api, chatId, html, kb, { disablePreview: true, maxMessages: 0 });
   }
 }
 
@@ -1855,7 +1916,7 @@ async function scheduleEndingCardIfNeeded(api, chatId, game, turn, ending, immed
   if (typeof entry.timer.unref === "function") entry.timer.unref();
 }
 
-function schedulePauseIfNeeded(api, chatId, game, screen, turn, msgId, autoPauseDepth = 0) {
+function schedulePauseIfNeeded(api, chatId, game, screen, turn, msgId, autoPauseDepth = 0, hasInventory = false) {
   cancelChatPause(chatId);
   const cfg = getUserConfig(chatId);
   if (!cfg.pause.enabled || cfg.engine.autoSkipPause) return;
@@ -1887,7 +1948,7 @@ function schedulePauseIfNeeded(api, chatId, game, screen, turn, msgId, autoPause
         return;
       }
       entry.frameIdx = (entry.frameIdx + 1) % CLOCK_FRAMES.length;
-      const kb = buildGameKeyboard(screen, false, turn, CLOCK_FRAMES[entry.frameIdx], getUserConfig(chatId));
+      const kb = buildGameKeyboard(screen, hasInventory, turn, CLOCK_FRAMES[entry.frameIdx], getUserConfig(chatId));
       api.editMessageReplyMarkup({
         chat_id: chatId,
         message_id: msgId,
@@ -1958,12 +2019,25 @@ async function sendScreenOutput(api, chatId, metaTitle, screen, inv, turn, photo
   const useEndingCard = Boolean(ending && cfg.ui.endingCard);
   const nextGame = useEndingCard ? null : resolveNextCycleGame(game, ending);
   const html = renderScreenHtml(metaTitle, screen, cfg, showTitle);
-  const kb = buildGameKeyboard(screen, !ending && hasAnyInventory(inv), turn, CLOCK_FRAMES[0], cfg, nextGame, {
+  const truncText = cfg.texts.chatMessagesTruncated || "(Показана часть текста — полный экран доступен в веб-плеере.)";
+  const splitRes = splitHtmlChunks(html, cfg.ui.maxMessageChars, cfg.ui.maxMessagesPerTurn, `<i>${escapeHtml(truncText)}</i>`);
+  let kb = buildGameKeyboard(screen, !ending && hasAnyInventory(inv), turn, CLOCK_FRAMES[0], cfg, nextGame, {
     omitNav: useEndingCard,
     restartGameId: ending && game?.id ? game.id : "",
   });
+  if (splitRes.clamped) {
+    const appUrl = miniAppUrlFor(cfg, game?.id || "");
+    if (appUrl) {
+      const appBtn = [{ text: sysBtnText("\u{1F3AE}", cfg.texts.btnOpenMiniApp || "Веб-плеер", cfg), web_app: { url: appUrl } }];
+      if (kb?.inline_keyboard) kb.inline_keyboard.push(appBtn);
+      else kb = { inline_keyboard: [appBtn] };
+    }
+  }
   const hasExtUrl = Array.isArray(screen?.segments) && screen.segments.some((sg) => Boolean(sg?.url));
-  const sendOpts = hasExtUrl ? { disablePreview: true } : {};
+  const sendOpts = {
+    ...(hasExtUrl ? { disablePreview: true } : {}),
+    chunks: splitRes.chunks,
+  };
   if (!hasPhotos && editMsgId > 0) {
     return editOrSendHtmlWithKeyboard(api, chatId, html, kb, editMsgId, sendOpts);
   }
@@ -2015,7 +2089,7 @@ async function executeAndReply(api, chatId, game, op, opts = {}) {
     stSetLastMsgId.run(sentMsgId, chatId, game.id);
   }
   if (res.screen?.state === "pause") {
-    schedulePauseIfNeeded(api, chatId, game, res.screen, res.turn, sentMsgId, opts.autoPauseDepth || 0);
+    schedulePauseIfNeeded(api, chatId, game, res.screen, res.turn, sentMsgId, opts.autoPauseDepth || 0, hasAnyInventory(res.inv));
   } else if (res.ending) {
     await scheduleEndingCardIfNeeded(api, chatId, game, res.turn, res.ending, op.kind === "resume");
   }
@@ -2312,7 +2386,7 @@ async function importQuestBytes(api, chatId, { origName, ext, rawBytes, tgFileId
     stSetLastMsgId.run(sentMsgId, chatId, savedGame.id);
   }
   if (startScreen?.state === "pause") {
-    schedulePauseIfNeeded(api, chatId, savedGame, startScreen, initialTurn, sentMsgId, 0);
+    schedulePauseIfNeeded(api, chatId, savedGame, startScreen, initialTurn, sentMsgId, 0, hasAnyInventory(initInv));
   } else if (initEnding) {
     await scheduleEndingCardIfNeeded(api, chatId, savedGame, initialTurn, initEnding, false);
   }

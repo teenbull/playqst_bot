@@ -34,7 +34,7 @@
   },
   "pause": {
     "enabled": true,
-    "minPauseMs": 400,
+    "minPauseMs": 1500,
     "maxPauseMs": 15000,
     "maxAutoPausesPerTurn": 3,
     "animateClock": true,
@@ -42,6 +42,7 @@
   },
   "ui": {
     "maxMessageChars": 3850,
+    "maxMessagesPerTurn": 3,
     "editMode": "off",
     "minActionIntervalMs": 350,
     "sendImagesFromQsz": true,
@@ -115,6 +116,7 @@
     "questFinished": "История завершена.",
     "endingFeedbackHint": "Если хотите оставить отзыв или заметили ошибку — просто напишите сообщение в чат.",
     "textTruncated": "(Текст хода сокращён из-за большого объёма.)",
+    "chatMessagesTruncated": "(Показана часть текста — полный экран доступен в веб-плеере.)",
     "catalogLinksLabel": "Архивы квестов:",
     "defaultFooter": "Можно отправить файл квеста (.qst, .qsz, .zip, .rar) или ссылку прямо в чат.",
     "categoryEmpty": "В этом разделе пока нет игр.",

@@ -44,7 +44,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   },
   pause: {
     enabled: true,
-    minPauseMs: 400,
+    minPauseMs: 1500,
     maxPauseMs: 15000,
     maxAutoPausesPerTurn: 3,
     animateClock: true,
@@ -52,6 +52,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   },
   ui: {
     maxMessageChars: 3850,
+    maxMessagesPerTurn: 3,
     editMode: "off",
     minActionIntervalMs: 350,
     sendImagesFromQsz: true,
@@ -125,6 +126,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     questFinished: "История завершена.",
     endingFeedbackHint: "Если хотите оставить отзыв или заметили ошибку — просто напишите сообщение в чат.",
     textTruncated: "(Текст хода сокращён из-за большого объёма.)",
+    chatMessagesTruncated: "(Показана часть текста — полный экран доступен в веб-плеере.)",
     catalogLinksLabel: "Архивы квестов:",
     defaultFooter: "Можно отправить файл квеста (.qst, .qsz, .zip, .rar) или ссылку прямо в чат.",
     categoryEmpty: "В этом разделе пока нет игр.",
@@ -279,6 +281,7 @@ export function loadBotConfig(configPath) {
       },
       ui: {
         maxMessageChars: positiveNum(ui.maxMessageChars, DEFAULT_CONFIG.ui.maxMessageChars),
+        maxMessagesPerTurn: nonNegNum(ui.maxMessagesPerTurn, DEFAULT_CONFIG.ui.maxMessagesPerTurn),
         editMode,
         minActionIntervalMs: nonNegNum(ui.minActionIntervalMs, DEFAULT_CONFIG.ui.minActionIntervalMs),
         sendImagesFromQsz: ui.sendImagesFromQsz !== undefined ? Boolean(ui.sendImagesFromQsz) : DEFAULT_CONFIG.ui.sendImagesFromQsz,
