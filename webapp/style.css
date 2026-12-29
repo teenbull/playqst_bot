@@ -522,12 +522,6 @@ html[data-theme="urq_dos"] .u-input {
     visibility 0ms linear 0ms;
 }
 
-.center-pill.is-shown.is-user-done {
-  opacity: 0.52;
-  border-color: color-mix(in srgb, var(--ok) 32%, transparent);
-  background: color-mix(in srgb, var(--ok) 10%, transparent);
-}
-
 .center-pill.is-shown.is-ending-awake {
   height: 1.74rem;
   padding: 0 0.78rem;
@@ -535,11 +529,6 @@ html[data-theme="urq_dos"] .u-input {
   border-color: color-mix(in srgb, var(--fg) 22%, transparent);
   background: color-mix(in srgb, var(--fg) 13%, transparent);
   animation: pill-awake 400ms cubic-bezier(0.22, 1.24, 0.36, 1) forwards;
-}
-
-.center-pill.is-shown.is-ending-awake.is-user-done {
-  border-color: color-mix(in srgb, var(--ok) 44%, transparent);
-  background: color-mix(in srgb, var(--ok) 16%, transparent);
 }
 
 .center-pill.is-shown.is-nudging {
@@ -582,22 +571,6 @@ html[data-theme="urq_dos"] .u-input {
 
 .center-pill.is-ending-awake .end-btn-dot {
   box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 20%, transparent);
-}
-
-.pill-check {
-  display: none;
-  color: var(--ok);
-  font-size: 0.88rem;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.center-pill.is-user-done .end-btn-dot {
-  display: none;
-}
-
-.center-pill.is-user-done .pill-check {
-  display: inline-block;
 }
 
 .pill-lbl {

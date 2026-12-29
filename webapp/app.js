@@ -192,13 +192,10 @@ function syncGamePillUI() {
 
   if (!visible) {
     endingAwake = false;
-    elEndBtn.classList.remove("is-ending-awake", "is-user-done", "is-nudging");
+    elEndBtn.classList.remove("is-ending-awake", "is-nudging");
     stopEndingNudge();
     return;
   }
-
-  const userDone = !curGame.isUserUpload && getGameDoneState(curGame) === "user";
-  elEndBtn.classList.toggle("is-user-done", userDone);
 
   const shouldAwake = Boolean(curEnding) && isStageAtBottom();
   if (shouldAwake) {
@@ -217,7 +214,7 @@ function syncGamePillUI() {
       elEndBtn.classList.remove("is-ending-awake");
     }
     stopEndingNudge();
-    elEndBtn.title = userDone ? "Игра отмечена пройденной — меню и отзыв" : "Статус игры и отзыв";
+    elEndBtn.title = "Статус игры и отзыв";
     elEndBtn.setAttribute("aria-label", elEndBtn.title);
   }
 }
@@ -835,7 +832,6 @@ function openEndingMenu(ending) {
     doneBtn.addEventListener("click", () => {
       toggleGameDone(curGame);
       syncDoneRow();
-      syncGamePillUI();
     });
     frag.appendChild(doneBtn);
   }
