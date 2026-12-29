@@ -34,6 +34,7 @@ const BENCH = params.get("bench") === "1";
 
 const elStage = document.getElementById("stage");
 const elLog = document.getElementById("log");
+const elLibrary = document.getElementById("library");
 const elFab = document.getElementById("fab");
 const elFabMenu = document.getElementById("fab-menu");
 const elInvBtn = document.getElementById("inv-btn");
@@ -59,6 +60,15 @@ let curInv = { items: [], global_actions: [] };
 let activeTimer = null;
 let activeBlobUrls = [];
 let userPickedTheme = false;
+let curTurnEl = null;
+let curLineEl = null;
+let sheetKind = "";
+let libraryOpen = false;
+let libTab = "recent";
+let libCat = "all";
+let pendingRemoteSave = null;
+let saveDebounceTimer = null;
+const SAVE_DEBOUNCE_MS = 1800;
 
 const prefs = loadPrefs();
 applyPrefs();
@@ -106,40 +116,80 @@ function apiHeaders(extra = {}) {
   return tgInitData ? { "x-telegram-init-data": tgInitData, ...extra } : { ...extra };
 }
 
-function syncRemoteSave(game, session, screen, ending, { resetSlots = false } = {}) {
+function flushRemoteSave({ keepalive = false } = {}) {
+  if (saveDebounceTimer) {
+    clearTimeout(saveDebounceTimer);
+    saveDebounceTimer = null;
+  }
+  if (!pendingRemoteSave) return;
+  const item = pendingRemoteSave;
+  pendingRemoteSave = null;
+  const url = `./api/save/${encodeURIComponent(item.gameId)}`;
+  const bodyStr = JSON.stringify(item.payload);
+  const reqInit = {
+    method: "PUT",
+    headers: apiHeaders({ "content-type": "application/json" }),
+    body: bodyStr,
+  };
+  if (keepalive && bodyStr.length < 60000) {
+    reqInit.keepalive = true;
+  }
+  saveQueue = saveQueue
+    .then(() => fetch(url, reqInit))
+    .catch(() => {
+      /* ignore network hiccups */
+    });
+}
+
+function scheduleRemoteSave(game, session, screen, ending, { resetSlots = false, immediate = false } = {}) {
   if (!apiMode || !tgInitData || !game || !session) return;
   const st = session.saveState("");
   if (!st || !st.length) return;
   const gss = session.saveGss();
   const dirty = session.getDirtySlots();
-  const slots = {};
+  const mergedSlots =
+    pendingRemoteSave && pendingRemoteSave.gameId === game.id && !resetSlots
+      ? { ...(pendingRemoteSave.payload.slots || {}) }
+      : {};
+  let hasDirtySlots = false;
   for (const ds of dirty) {
-    if (ds?.data?.length) slots[String(ds.slot)] = bytesToB64(ds.data);
+    if (ds?.data?.length) {
+      mergedSlots[String(ds.slot)] = bytesToB64(ds.data);
+      hasDirtySlots = true;
+    }
   }
   session.clearDirtySlots();
-  const payload = {
-    state_b64: bytesToB64(st),
-    gss_b64: gss && gss.length ? bytesToB64(gss) : "",
-    screen_json: JSON.stringify(screen || null),
-    turn: curTurn,
-    completed: Boolean(ending),
-    finished: Boolean(ending),
-    quest_sha256: curQuestSha,
-    resetSlots,
-    slots,
+
+  if (pendingRemoteSave && pendingRemoteSave.gameId !== game.id) {
+    flushRemoteSave();
+  }
+  const keepReset = Boolean(
+    resetSlots || (pendingRemoteSave && pendingRemoteSave.gameId === game.id && pendingRemoteSave.payload.resetSlots)
+  );
+  pendingRemoteSave = {
+    gameId: game.id,
+    payload: {
+      state_b64: bytesToB64(st),
+      gss_b64: gss && gss.length ? bytesToB64(gss) : "",
+      screen_json: JSON.stringify(screen || null),
+      turn: curTurn,
+      completed: Boolean(ending),
+      finished: Boolean(ending),
+      quest_sha256: curQuestSha,
+      resetSlots: keepReset,
+      slots: mergedSlots,
+    },
   };
-  const url = `./api/save/${encodeURIComponent(game.id)}`;
-  saveQueue = saveQueue
-    .then(() =>
-      fetch(url, {
-        method: "PUT",
-        headers: apiHeaders({ "content-type": "application/json" }),
-        body: JSON.stringify(payload),
-      })
-    )
-    .catch(() => {
-      /* ignore network hiccups */
-    });
+
+  if (immediate || ending || resetSlots || hasDirtySlots) {
+    flushRemoteSave();
+    return;
+  }
+  if (saveDebounceTimer) clearTimeout(saveDebounceTimer);
+  saveDebounceTimer = setTimeout(() => {
+    saveDebounceTimer = null;
+    flushRemoteSave();
+  }, SAVE_DEBOUNCE_MS);
 }
 
 function clamp(v, lo, hi) {
@@ -322,23 +372,41 @@ function buildStyledSpan(text, fmt, url) {
   return node;
 }
 
-function renderSegmentsInto(container, screen) {
-  const segs = Array.isArray(screen?.segments) && screen.segments.length
-    ? screen.segments
-    : [{ text: String(screen?.text || screen?.location_text || ""), is_link: false, link_index: -1, fmt: 0 }];
+function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
+  const hasSegs = Array.isArray(screen?.segments) && screen.segments.length > 0;
+  let segs = null;
+  if (hasSegs) {
+    segs = screen.segments;
+  } else if (allowFallback) {
+    const txt = String(screen?.text || screen?.location_text || "");
+    if (txt) segs = [{ text: txt, is_link: false, link_index: -1, fmt: 0 }];
+  }
+  if (!segs || !segs.length) return;
 
-  const frag = document.createDocumentFragment();
-  let lineEl = document.createElement("div");
-  lineEl.className = "u-line";
   let curLinkEl = null;
   let curLinkIdx = -1;
 
-  const flushLine = () => {
+  const ensureLine = (align) => {
+    if (!curLineEl || curLineEl.parentNode !== container) {
+      curLineEl = document.createElement("div");
+      curLineEl.className = "u-line";
+      container.appendChild(curLineEl);
+    }
+    if (align && !curLineEl.dataset.align) curLineEl.dataset.align = align;
+    return curLineEl;
+  };
+
+  const emitNewline = () => {
     curLinkEl = null;
     curLinkIdx = -1;
-    frag.appendChild(lineEl);
-    lineEl = document.createElement("div");
-    lineEl.className = "u-line";
+    if (!curLineEl || curLineEl.parentNode !== container) {
+      const blank = document.createElement("div");
+      blank.className = "u-line";
+      blank.appendChild(document.createElement("br"));
+      container.appendChild(blank);
+    } else {
+      curLineEl = null;
+    }
   };
 
   for (const sg of segs) {
@@ -348,23 +416,31 @@ function renderSegmentsInto(container, screen) {
     const lidx = typeof sg.link_index === "number" ? sg.link_index : -1;
 
     for (let p = 0; p < parts.length; ++p) {
-      if (p > 0) flushLine();
-      if (sg.align && !lineEl.dataset.align) lineEl.dataset.align = sg.align;
+      if (p > 0) emitNewline();
       const chunk = parts[p];
-      if (!chunk) continue;
+      if (!chunk) {
+        if (sg.align && curLineEl && !curLineEl.dataset.align) curLineEl.dataset.align = sg.align;
+        continue;
+      }
 
+      const lineEl = ensureLine(sg.align);
       const styled = buildStyledSpan(chunk, Number(sg.fmt) || 0, isLink ? "" : sg.url);
       if (isLink) {
-        if (!curLinkEl || curLinkIdx !== lidx) {
+        if (!curLinkEl || curLinkIdx !== lidx || curLinkEl.parentNode !== lineEl) {
           const linkBtn = document.createElement("button");
           linkBtn.type = "button";
           linkBtn.className = "u-link";
           linkBtn.dataset.aid = sg.action_id;
           linkBtn.dataset.lidx = String(lidx);
           const actionId = sg.action_id;
+          const isMenuLink = Boolean(sg.is_menu);
           linkBtn.addEventListener("click", () => {
             const label = linkBtn.textContent.trim();
-            doStep(() => sess.action(actionId, label), label);
+            doStep(() => sess.action(actionId, label), {
+              echoText: isMenuLink ? "" : label,
+              isUserMove: !isMenuLink,
+              isMenuOp: isMenuLink,
+            });
           });
           curLinkEl = linkBtn;
           lineEl.appendChild(curLinkEl);
@@ -378,14 +454,16 @@ function renderSegmentsInto(container, screen) {
       }
     }
   }
-  frag.appendChild(lineEl);
-  container.appendChild(frag);
+}
+
+function removeActiveControls() {
+  for (const old of elLog.querySelectorAll(".u-choices, .u-input-row, .u-pause, .u-anykey, .u-end-wrap")) {
+    old.remove();
+  }
 }
 
 function freezeOldInteractive() {
-  for (const old of elLog.querySelectorAll(".u-choices, .u-input-row, .u-pause, .u-anykey, .u-ending")) {
-    old.remove();
-  }
+  removeActiveControls();
   for (const lnk of elLog.querySelectorAll(".u-link")) {
     const span = document.createElement("span");
     span.className = "u-link-old";
@@ -415,55 +493,125 @@ function renderImagesInto(container, screen) {
 }
 
 function syncInventoryUI() {
-  curInv = sess ? (sess.inventory() || { items: [], global_actions: [] }) : { items: [], global_actions: [] };
+  if (libraryOpen || !sess) {
+    elInvBtn.classList.add("hidden");
+    elInvCnt.textContent = "";
+    return;
+  }
+  curInv = sess.inventory() || { items: [], global_actions: [] };
   const items = curInv.items || [];
   const globals = curInv.global_actions || [];
   const count = items.length;
   const hasAny = count > 0 || globals.length > 0;
   const isEnd = Boolean(detectEnding(curGame, curScreen));
-  const showInv = hasAny && curScreen?.state === "end" && !isEnd;
+  const canInv = curScreen?.state === "end" || (curScreen?.state === "pause" && curScreen?.inventory_enabled !== false);
+  const showInv = hasAny && canInv && !isEnd;
   elInvBtn.classList.toggle("hidden", !showInv);
   elInvCnt.textContent = count > 0 ? String(count) : "";
 }
 
-function renderScreen(screen, { echoText = "", isInitial = false } = {}) {
+function openEndingMenu(ending) {
+  const frag = document.createDocumentFragment();
+  if (ending?.hook?.message) {
+    const p = document.createElement("p");
+    p.className = "u-end-msg";
+    p.textContent = ending.hook.message;
+    frag.appendChild(p);
+  }
+  const bRest = document.createElement("button");
+  bRest.className = "sys-btn";
+  bRest.type = "button";
+  bRest.textContent = "Заново";
+  bRest.addEventListener("click", () => {
+    closeSheet();
+    if (curGame) startGame(curGame, { fresh: true });
+  });
+  frag.appendChild(bRest);
+
+  const nextGame = resolveNextGame(curGame, ending);
+  if (nextGame && (apiMode || nextGame.file)) {
+    const bNext = document.createElement("button");
+    bNext.className = "sys-btn";
+    bNext.type = "button";
+    bNext.textContent = `Далее: ${nextGame.title}`;
+    bNext.addEventListener("click", () => {
+      closeSheet();
+      startGame(nextGame);
+    });
+    frag.appendChild(bNext);
+  }
+
+  const bLib = document.createElement("button");
+  bLib.className = "sys-btn";
+  bLib.type = "button";
+  bLib.textContent = "Игры";
+  bLib.addEventListener("click", () => {
+    closeSheet();
+    showLibrary();
+  });
+  frag.appendChild(bLib);
+
+  openSheet("Конец игры", frag, null, "endmenu");
+}
+
+function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = false, isMenuOp = false } = {}) {
   const t0 = performance.now();
   clearTimers();
   curScreen = screen;
 
-  if (screen?.cleared || isInitial) {
+  const cleared = Boolean(screen?.cleared);
+  const sameFlow = !isInitial && !cleared && (isPauseTick || isMenuOp) && Boolean(curTurnEl && curTurnEl.parentNode === elLog);
+
+  if (cleared || isInitial) {
     elLog.innerHTML = "";
     revokeBlobs();
+    curTurnEl = null;
+    curLineEl = null;
+  } else if (sameFlow) {
+    removeActiveControls();
   } else {
     freezeOldInteractive();
-  }
-
-  if (echoText && !screen?.cleared && !isInitial) {
-    const prevTurn = elLog.lastElementChild;
-    const echo = document.createElement("div");
-    echo.className = "u-echo";
-    echo.textContent = `▸ ${echoText}`;
-    if (prevTurn) {
-      prevTurn.appendChild(echo);
-    } else {
-      elLog.appendChild(echo);
+    if (echoText) {
+      const prevTurn = elLog.lastElementChild;
+      const echo = document.createElement("div");
+      echo.className = "u-echo";
+      echo.textContent = `▸ ${echoText}`;
+      if (prevTurn) prevTurn.appendChild(echo);
+      else elLog.appendChild(echo);
     }
+    curTurnEl = null;
+    curLineEl = null;
   }
 
-  const turnEl = document.createElement("div");
-  turnEl.className = "u-turn";
+  if (!curTurnEl) {
+    curTurnEl = document.createElement("div");
+    curTurnEl.className = "u-turn";
+    elLog.appendChild(curTurnEl);
+  }
 
-  renderImagesInto(turnEl, screen);
-  renderSegmentsInto(turnEl, screen);
+  const turnEl = curTurnEl;
+  const hasNewText = Boolean(screen?.text);
+  const shouldEmitSegments = !sameFlow || hasNewText;
+
+  if (!isMenuOp) {
+    renderImagesInto(turnEl, screen);
+  }
+  if (shouldEmitSegments) {
+    renderSegmentsInto(turnEl, screen, { allowFallback: !sameFlow });
+  }
 
   for (const err of screen?.errors || []) {
     const e = document.createElement("div");
     e.className = "u-error";
     e.textContent = err;
     turnEl.appendChild(e);
+    curLineEl = null;
   }
 
   const st = screen?.state || "end";
+  const btns = (screen.buttons || []).filter((b) => !b.is_phantom);
+  const lnks = (screen.links || []).filter((l) => !l.is_phantom);
+
   if (st === "menu") {
     openChoiceMenu(screen);
   } else if (st === "input") {
@@ -483,10 +631,14 @@ function renderScreen(screen, { echoText = "", isInitial = false } = {}) {
     row.addEventListener("submit", (ev) => {
       ev.preventDefault();
       const val = inp.value;
-      doStep(() => sess.input(val, true), val || screen.input_default || "");
+      doStep(() => sess.input(val, true), {
+        echoText: val || screen.input_default || "",
+        isUserMove: true,
+      });
     });
     turnEl.appendChild(row);
-    queueMicrotask(() => inp.focus());
+    curLineEl = null;
+    if (!libraryOpen && !sheetKind) queueMicrotask(() => inp.focus());
   } else if (st === "anykey") {
     const wrap = document.createElement("div");
     wrap.className = "u-anykey";
@@ -494,26 +646,17 @@ function renderScreen(screen, { echoText = "", isInitial = false } = {}) {
     btn.className = "u-btn";
     btn.type = "button";
     btn.textContent = "Продолжить…";
-    btn.addEventListener("click", () => doStep(() => sess.anykey(13), ""));
+    btn.addEventListener("click", () => doStep(() => sess.anykey(13), { isPauseTick: false, isUserMove: false }));
     wrap.appendChild(btn);
     turnEl.appendChild(wrap);
+    curLineEl = null;
     if (screen.anykey_timeout_ms > 0) {
-      activeTimer = setTimeout(() => doStep(() => sess.anykey(0), ""), screen.anykey_timeout_ms);
+      activeTimer = setTimeout(
+        () => doStep(() => sess.anykey(0), { isPauseTick: true, isUserMove: false }),
+        screen.anykey_timeout_ms
+      );
     }
-  } else if (st === "pause") {
-    const ms = Math.max(0, Math.min(Number(screen.pause_ms) || 0, 15000));
-    const wrap = document.createElement("div");
-    wrap.className = "u-pause";
-    const btn = document.createElement("button");
-    btn.className = "u-btn";
-    btn.type = "button";
-    btn.textContent = ms >= 1000 ? `Подождите (${Math.ceil(ms / 1000)} с)…` : "…";
-    btn.addEventListener("click", () => doStep(() => sess.continuePause(), ""));
-    wrap.appendChild(btn);
-    turnEl.appendChild(wrap);
-    activeTimer = setTimeout(() => doStep(() => sess.continuePause(), ""), ms);
-  } else if (st === "end" || st === "quit") {
-    const btns = (screen.buttons || []).filter((b) => !b.is_phantom);
+  } else if (st === "pause" || st === "end" || st === "quit") {
     if (btns.length > 0 && st !== "quit") {
       const box = document.createElement("div");
       box.className = "u-choices";
@@ -523,52 +666,64 @@ function renderScreen(screen, { echoText = "", isInitial = false } = {}) {
         el.type = "button";
         el.dataset.idx = String(idx);
         el.textContent = b.text;
-        el.addEventListener("click", () => doStep(() => sess.action(b.action_id, b.text), b.text));
+        const isMenuBtn = Boolean(b.is_menu);
+        el.addEventListener("click", () =>
+          doStep(() => sess.action(b.action_id, b.text), {
+            echoText: isMenuBtn ? "" : b.text,
+            isUserMove: !isMenuBtn,
+            isMenuOp: isMenuBtn,
+          })
+        );
         box.appendChild(el);
       });
       turnEl.appendChild(box);
+      curLineEl = null;
     }
 
-    const ending = detectEnding(curGame, screen);
-    if (ending) {
-      const endBox = document.createElement("div");
-      endBox.className = "u-ending";
-      if (ending.hook?.message) {
-        const msg = document.createElement("div");
-        msg.className = "u-ending-msg";
-        msg.textContent = ending.hook.message;
-        endBox.appendChild(msg);
+    if (st === "pause") {
+      const ms = Math.max(0, Math.min(Number(screen.pause_ms) || 0, 15000));
+      if (!btns.length && !lnks.length && ms >= 1500) {
+        const wrap = document.createElement("div");
+        wrap.className = "u-pause";
+        const btn = document.createElement("button");
+        btn.className = "u-btn";
+        btn.type = "button";
+        btn.textContent = `Подождите (${Math.ceil(ms / 1000)} с)…`;
+        btn.addEventListener("click", () => doStep(() => sess.continuePause(), { isPauseTick: true }));
+        wrap.appendChild(btn);
+        turnEl.appendChild(wrap);
+        curLineEl = null;
       }
-      const row = document.createElement("div");
-      row.className = "u-choices";
-      const bRest = document.createElement("button");
-      bRest.className = "u-btn";
-      bRest.type = "button";
-      bRest.textContent = "Заново";
-      bRest.addEventListener("click", () => startGame(curGame, { fresh: true }));
-      row.appendChild(bRest);
-
-      const nextGame = resolveNextGame(curGame, ending);
-      if (nextGame && (apiMode || nextGame.file)) {
-        const bNext = document.createElement("button");
-        bNext.className = "u-btn";
-        bNext.type = "button";
-        bNext.textContent = `Далее: ${nextGame.title}`;
-        bNext.addEventListener("click", () => startGame(nextGame));
-        row.appendChild(bNext);
+      activeTimer = setTimeout(() => doStep(() => sess.continuePause(), { isPauseTick: true }), ms);
+    } else {
+      const ending = detectEnding(curGame, screen);
+      if (ending) {
+        const endWrap = document.createElement("div");
+        endWrap.className = "u-end-wrap";
+        const dot = document.createElement("button");
+        dot.className = "u-end-dot";
+        dot.type = "button";
+        dot.title = "Конец игры";
+        dot.setAttribute("aria-label", "Конец игры — открыть действия");
+        const coreDot = document.createElement("span");
+        coreDot.className = "u-end-dot-core";
+        dot.appendChild(coreDot);
+        dot.addEventListener("click", () => openEndingMenu(ending));
+        endWrap.appendChild(dot);
+        turnEl.appendChild(endWrap);
+        curLineEl = null;
       }
-      endBox.appendChild(row);
-      turnEl.appendChild(endBox);
     }
   }
 
-  elLog.appendChild(turnEl);
   syncInventoryUI();
 
-  if (screen?.cleared || isInitial) {
-    elStage.scrollTop = 0;
-  } else {
-    turnEl.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (!libraryOpen) {
+    if (cleared || isInitial) {
+      if (!isPauseTick || !sheetKind) elStage.scrollTop = 0;
+    } else if (!sameFlow) {
+      turnEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }
 
   perf.renderMs = performance.now() - t0;
@@ -576,41 +731,67 @@ function renderScreen(screen, { echoText = "", isInitial = false } = {}) {
   updateBench();
 }
 
-function doStep(fn, echoText = "") {
+function doStep(fn, optsOrEcho = "") {
   if (!sess) return;
-  closeSheet();
+  const opts = typeof optsOrEcho === "string" ? { echoText: optsOrEcho, isUserMove: true } : (optsOrEcho || {});
+  const isPauseTick = Boolean(opts.isPauseTick);
+  const isMenuOp = Boolean(opts.isMenuOp);
+  const isUserMove = Boolean(opts.isUserMove);
+
+  // Системные меню/листы не зависят от игровых пауз и cls
+  if (!isPauseTick && (sheetKind === "menu" || sheetKind === "inv")) {
+    closeSheet();
+  }
   clearTimers();
   const t0 = performance.now();
   const res = fn();
   perf.stepMs = performance.now() - t0;
   if (!res || !res.screen) return;
-  curTurn++;
+
   const ending = detectEnding(curGame, res.screen);
-  if (ending && curGame) curGame.completed = true;
-  persistLocalSave(curGame?.id, sess);
-  syncRemoteSave(curGame, sess, res.screen, ending);
-  renderScreen(res.screen, { echoText });
+  const hasDirtySlots = sess.getDirtySlots().length > 0;
+  const shouldSave = !isPauseTick && !isMenuOp && (isUserMove || Boolean(ending) || hasDirtySlots);
+  if (shouldSave) {
+    curTurn++;
+    if (ending && curGame) curGame.completed = true;
+    persistLocalSave(curGame?.id, sess);
+    scheduleRemoteSave(curGame, sess, res.screen, ending, { immediate: Boolean(ending || hasDirtySlots) });
+  }
+  renderScreen(res.screen, {
+    echoText: opts.echoText || "",
+    isPauseTick,
+    isMenuOp,
+  });
 }
 
 /* ===================== Оверлеи (%-меню, инвентарь, игры) ===================== */
 
-function openSheet(title, contentEl, onClose = null) {
+function syncBackButton() {
+  if (!tg || !tgInitData) return;
+  const needBack = Boolean(sheetKind) || (libraryOpen && Boolean(curGame && sess));
+  if (needBack) tg.BackButton?.show?.();
+  else tg.BackButton?.hide?.();
+}
+
+function openSheet(title, contentEl, onClose = null, kind = "sys") {
   closeFabMenu();
+  sheetKind = kind;
   elSheetTitle.textContent = title;
   elSheetBody.innerHTML = "";
   elSheetBody.appendChild(contentEl);
   elSheet._onClose = onClose;
   elBackdrop.classList.remove("hidden");
   elSheet.classList.remove("hidden");
-  if (tg && tgInitData) tg.BackButton?.show?.();
+  syncBackButton();
 }
 
 function closeSheet(invokeHook = false) {
   const cb = elSheet._onClose;
   elSheet._onClose = null;
+  sheetKind = "";
   elBackdrop.classList.add("hidden");
   elSheet.classList.add("hidden");
-  if (tg && tgInitData) tg.BackButton?.hide?.();
+  syncBackButton();
   if (invokeHook && typeof cb === "function") cb();
 }
 
@@ -622,12 +803,24 @@ function openChoiceMenu(screen) {
     btn.className = "u-btn";
     btn.type = "button";
     btn.textContent = it.text;
-    btn.addEventListener("click", () => doStep(() => sess.action(it.action_id, it.text), it.text));
+    const isSub = Boolean(it.is_menu);
+    btn.addEventListener("click", () =>
+      doStep(() => sess.action(it.action_id, it.text), {
+        echoText: isSub ? "" : it.text,
+        isUserMove: !isSub,
+        isMenuOp: isSub,
+      })
+    );
     frag.appendChild(btn);
   }
-  openSheet(screen.menu_title || "Выбор", frag, () => {
-    if (curScreen?.state === "menu") doStep(() => sess.cancelMenu(), "");
-  });
+  openSheet(
+    screen.menu_title || "Выбор",
+    frag,
+    () => {
+      if (curScreen?.state === "menu") doStep(() => sess.cancelMenu(), { isMenuOp: true });
+    },
+    "menu"
+  );
 }
 
 function openInventory() {
@@ -644,7 +837,9 @@ function openInventory() {
       btn.className = "u-btn";
       btn.type = "button";
       btn.textContent = ga.name || "Действие";
-      btn.addEventListener("click", () => doStep(() => sess.invUse(ga.label_idx), ga.name || ""));
+      btn.addEventListener("click", () =>
+        doStep(() => sess.invUse(ga.label_idx), { echoText: ga.name || "", isUserMove: true })
+      );
       frag.appendChild(btn);
     }
     for (const it of items) {
@@ -664,7 +859,9 @@ function openInventory() {
           btn.className = "u-btn";
           btn.type = "button";
           btn.textContent = a.name || "Использовать";
-          btn.addEventListener("click", () => doStep(() => sess.invUse(a.label_idx), `${disp}: ${a.name || ""}`));
+          btn.addEventListener("click", () =>
+            doStep(() => sess.invUse(a.label_idx), { echoText: `${disp}: ${a.name || ""}`, isUserMove: true })
+          );
           acts.appendChild(btn);
         }
         card.appendChild(acts);
@@ -672,46 +869,181 @@ function openInventory() {
       frag.appendChild(card);
     }
   }
-  openSheet("Инвентарь", frag);
+  openSheet("Инвентарь", frag, null, "inv");
 }
 
-function openGamesPicker() {
+function listRecentGames() {
+  const games = (catalog?.games || []).filter((g) => !g.disabled);
+  const userGames = Array.isArray(catalog?.userQuests) ? catalog.userQuests : [];
+  const byId = new Map();
+  for (const g of games) byId.set(g.id, g);
+  for (const u of userGames) byId.set(u.id, u);
+
+  const out = [];
+  const seen = new Set();
+  if (Array.isArray(catalog?.played) && catalog.played.length) {
+    for (const p of catalog.played) {
+      const g = byId.get(p.id);
+      if (g && !seen.has(g.id)) {
+        seen.add(g.id);
+        out.push({ game: g, ts: Number(p.updatedAt) || 0, finished: Boolean(p.finished) });
+      }
+    }
+  }
+  try {
+    for (let i = 0; i < localStorage.length; ++i) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith(SAVE_PREFIX)) continue;
+      const gid = k.slice(SAVE_PREFIX.length);
+      if (seen.has(gid)) continue;
+      const g = byId.get(gid);
+      if (!g) continue;
+      const raw = JSON.parse(localStorage.getItem(k) || "null");
+      seen.add(gid);
+      out.push({ game: g, ts: Number(raw?.ts) || 0, finished: false });
+    }
+  } catch {
+    /* ignore */
+  }
+  out.sort((a, b) => b.ts - a.ts);
+  return out;
+}
+
+function makeGameRow(g, extraSub = "") {
+  const btn = document.createElement("button");
+  btn.className = "game-row";
+  btn.type = "button";
+  const playable = apiMode || Boolean(g.file);
+  btn.disabled = !playable;
+  const t = document.createElement("div");
+  t.className = "game-row-title";
+  const mark = g.completed ? " \u2713" : "";
+  t.textContent = g.title + mark + (curGame?.id === g.id ? " •" : "");
+  const sub = document.createElement("div");
+  sub.className = "game-row-sub";
+  if (g.isUserUpload) {
+    sub.textContent = g.origName || "Загруженная игра";
+  } else if (playable) {
+    sub.textContent = extraSub || g.author || g.description || "";
+  } else {
+    sub.textContent = `${g.author ? g.author + " · " : ""}через API VPS`;
+  }
+  btn.append(t, sub);
+  if (playable) {
+    btn.addEventListener("click", () => {
+      hideLibrary();
+      startGame(g);
+    });
+  }
+  return btn;
+}
+
+function renderLibrary() {
+  elLibrary.innerHTML = "";
   const frag = document.createDocumentFragment();
+  const recent = listRecentGames();
   const userList = Array.isArray(catalog?.userQuests) ? catalog.userQuests : [];
   const games = (catalog?.games || []).filter((g) => !g.disabled);
-  const all = [
-    ...userList,
-    ...(apiMode ? games : [...games].sort((a, b) => Number(Boolean(b.file)) - Number(Boolean(a.file)))),
-  ];
-  for (const g of all) {
-    const btn = document.createElement("button");
-    btn.className = "game-row";
-    btn.type = "button";
-    const playable = apiMode || Boolean(g.file);
-    btn.disabled = !playable;
-    const t = document.createElement("div");
-    t.className = "game-row-title";
-    const mark = g.completed ? " \u2713" : "";
-    t.textContent = g.title + mark + (curGame?.id === g.id ? " •" : "");
-    const sub = document.createElement("div");
-    sub.className = "game-row-sub";
-    if (g.isUserUpload) {
-      sub.textContent = g.origName || "Загруженная игра";
-    } else if (playable) {
-      sub.textContent = g.author || g.description || "";
-    } else {
-      sub.textContent = `${g.author ? g.author + " · " : ""}по URL (через API VPS)`;
-    }
-    btn.append(t, sub);
-    if (playable) {
-      btn.addEventListener("click", () => {
-        closeSheet();
-        startGame(g);
-      });
-    }
-    frag.appendChild(btn);
+  const cats = Array.isArray(catalog?.categories) ? catalog.categories : [];
+
+  if (libTab === "recent" && !recent.length) libTab = "catalog";
+  if (libTab === "uploads" && !userList.length) libTab = "catalog";
+
+  if (curGame && sess) {
+    const back = document.createElement("button");
+    back.className = "lib-resume";
+    back.type = "button";
+    back.textContent = `← ${curGame.title || "Вернуться в игру"}`;
+    back.addEventListener("click", () => hideLibrary());
+    frag.appendChild(back);
   }
-  openSheet("Игры", frag);
+
+  const tabs = document.createElement("div");
+  tabs.className = "lib-tabs";
+  const tabDefs = [];
+  if (recent.length) tabDefs.push({ id: "recent", label: `Недавние (${recent.length})` });
+  tabDefs.push({ id: "catalog", label: `Каталог (${games.length})` });
+  if (userList.length) tabDefs.push({ id: "uploads", label: `Мои (${userList.length})` });
+
+  for (const td of tabDefs) {
+    const b = document.createElement("button");
+    b.className = "lib-tab" + (libTab === td.id ? " active" : "");
+    b.type = "button";
+    b.textContent = td.label;
+    b.addEventListener("click", () => {
+      libTab = td.id;
+      renderLibrary();
+    });
+    tabs.appendChild(b);
+  }
+  frag.appendChild(tabs);
+
+  if (libTab === "catalog" && cats.length) {
+    const catRow = document.createElement("div");
+    catRow.className = "lib-cats";
+    const pills = [{ id: "all", title: "Все" }, ...cats];
+    for (const c of pills) {
+      const p = document.createElement("button");
+      p.className = "cat-pill" + (libCat === c.id ? " active" : "");
+      p.type = "button";
+      p.textContent = c.title;
+      p.addEventListener("click", () => {
+        libCat = c.id;
+        renderLibrary();
+      });
+      catRow.appendChild(p);
+    }
+    frag.appendChild(catRow);
+  }
+
+  const list = document.createElement("div");
+  list.className = "lib-list";
+  if (libTab === "recent") {
+    for (const item of recent) {
+      const extra = item.finished ? "завершена" : (item.game.author || "");
+      list.appendChild(makeGameRow(item.game, extra));
+    }
+  } else if (libTab === "uploads") {
+    for (const g of userList) list.appendChild(makeGameRow(g));
+  } else {
+    const filtered = libCat === "all"
+      ? games
+      : games.filter((g) => Array.isArray(g.categories) && g.categories.includes(libCat));
+    const ordered = apiMode
+      ? filtered
+      : [...filtered].sort((a, b) => Number(Boolean(b.file)) - Number(Boolean(a.file)));
+    if (!ordered.length) {
+      const empty = document.createElement("div");
+      empty.className = "lib-empty";
+      empty.textContent = "В этом разделе пока нет игр.";
+      list.appendChild(empty);
+    } else {
+      for (const g of ordered) list.appendChild(makeGameRow(g));
+    }
+  }
+  frag.appendChild(list);
+  elLibrary.appendChild(frag);
+}
+
+function showLibrary() {
+  closeFabMenu();
+  closeSheet();
+  flushRemoteSave();
+  libraryOpen = true;
+  elLog.classList.add("hidden");
+  elLibrary.classList.remove("hidden");
+  renderLibrary();
+  elStage.scrollTop = 0;
+  syncInventoryUI();
+  syncBackButton();
+}
+
+function hideLibrary() {
+  libraryOpen = false;
+  elLibrary.classList.add("hidden");
+  elLog.classList.remove("hidden");
+  syncInventoryUI();
+  syncBackButton();
 }
 
 /* ===================== Загрузка ядра и запуск игры ===================== */
@@ -754,7 +1086,9 @@ async function fetchInitialSave(gameId) {
 
 async function startGame(game, { fresh = false } = {}) {
   if (!game || (!apiMode && !game.file)) return;
+  flushRemoteSave();
   clearTimers();
+  hideLibrary();
   if (sess) {
     sess.destroy();
     sess = null;
@@ -837,8 +1171,10 @@ async function startGame(game, { fresh = false } = {}) {
   const ending = detectEnding(curGame, screen);
   if (ending) curGame.completed = true;
   persistLocalSave(game.id, sess);
-  if (fresh || !saved?.state) {
-    syncRemoteSave(curGame, sess, screen, ending, { resetSlots: fresh });
+  if (fresh) {
+    scheduleRemoteSave(curGame, sess, screen, ending, { resetSlots: true, immediate: true });
+  } else if (!saved?.state) {
+    scheduleRemoteSave(curGame, sess, screen, ending, { immediate: Boolean(ending) });
   }
   renderScreen(screen, { isInitial: true });
   console.log(
@@ -894,12 +1230,17 @@ elFabMenu.addEventListener("click", (ev) => {
     closeFabMenu();
     if (curGame) startGame(curGame, { fresh: true });
   } else if (act === "games") {
-    openGamesPicker();
+    showLibrary();
   }
 });
 
 elBackdrop.addEventListener("click", () => closeSheet(true));
 elSheetClose.addEventListener("click", () => closeSheet(true));
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") flushRemoteSave({ keepalive: true });
+});
+window.addEventListener("pagehide", () => flushRemoteSave({ keepalive: true }));
 
 document.addEventListener("focusin", (ev) => {
   if (ev.target && (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA")) {
@@ -923,17 +1264,19 @@ document.addEventListener("keydown", (ev) => {
   if (ev.target && (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA")) return;
   if (ev.key === "Escape") {
     if (!elSheet.classList.contains("hidden")) closeSheet(true);
+    else if (libraryOpen && curGame && sess) hideLibrary();
     else closeFabMenu();
     return;
   }
-  if (!elSheet.classList.contains("hidden")) return;
+  if (!elSheet.classList.contains("hidden") || libraryOpen) return;
   if (curScreen?.state === "anykey") {
     ev.preventDefault();
     const kc = ev.key.length === 1 ? ev.key.charCodeAt(0) : (ev.keyCode || 13);
-    doStep(() => sess.anykey(kc), "");
+    doStep(() => sess.anykey(kc), { isUserMove: false });
     return;
   }
-  if (curScreen?.state === "end" && (ev.key === "ArrowDown" || ev.key === "ArrowUp")) {
+  const canAct = curScreen?.state === "end" || curScreen?.state === "pause";
+  if (canAct && (ev.key === "ArrowDown" || ev.key === "ArrowUp")) {
     const items = Array.from(elLog.querySelectorAll(".u-choices .u-btn, .u-link"));
     if (items.length > 0) {
       ev.preventDefault();
@@ -946,7 +1289,7 @@ document.addEventListener("keydown", (ev) => {
     }
     return;
   }
-  if (curScreen?.state === "end" && ev.key >= "1" && ev.key <= "9") {
+  if (canAct && ev.key >= "1" && ev.key <= "9") {
     const idx = Number(ev.key) - 1;
     const btn = elLog.querySelector(`.u-choices .u-btn[data-idx="${idx}"]`);
     if (btn) {
@@ -990,6 +1333,7 @@ async function boot() {
       tg.onEvent?.("fullscreenChanged", syncTelegramSafeArea);
       tg.BackButton?.onClick?.(() => {
         if (!elSheet.classList.contains("hidden")) closeSheet(true);
+        else if (libraryOpen && curGame && sess) hideLibrary();
       });
     } catch {
       /* ignore */
@@ -1019,15 +1363,14 @@ async function boot() {
     const games = (catalog.games || []).filter((g) => !g.disabled);
     const userGames = Array.isArray(catalog.userQuests) ? catalog.userQuests : [];
     const wanted = params.get("game") || tg?.initDataUnsafe?.start_param || "";
-    const target =
-      (wanted && (games.find((g) => g.id === wanted && (apiMode || g.file)) || userGames.find((g) => g.id === wanted))) ||
-      (apiMode && catalog.played?.[0]?.id && (games.find((g) => g.id === catalog.played[0].id) || userGames.find((g) => g.id === catalog.played[0].id))) ||
-      games.find((g) => g.id === "hamster1" && (apiMode || g.file)) ||
-      games.find((g) => apiMode || g.file);
+    const target = wanted
+      ? (games.find((g) => g.id === wanted && (apiMode || g.file)) || userGames.find((g) => g.id === wanted))
+      : null;
     if (target) {
       await startGame(target);
     } else {
-      openGamesPicker();
+      libTab = listRecentGames().length > 0 ? "recent" : "catalog";
+      showLibrary();
     }
   } catch (err) {
     console.error("[playqst-web] boot error:", err);

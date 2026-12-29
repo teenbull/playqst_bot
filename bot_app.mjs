@@ -1217,7 +1217,7 @@ async function sendMainMenu(api, chatId, editMsgId = 0) {
 
   if (userQuests.length > 0) {
     const myText = fmtText(t.btnMyGames, { count: userQuests.length });
-    rows.push([{ text: sysBtnText("\u{1F4C1}", myText, cfg), callback_data: "g:uploads" }]);
+    rows.push([{ text: withIcon("\u{1F4C1}", myText, cfg), callback_data: "g:uploads" }]);
   }
   const mainAppUrl = miniAppUrlFor(cfg);
   if (mainAppUrl) {

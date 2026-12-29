@@ -42,7 +42,7 @@
   },
   "ui": {
     "maxMessageChars": 3850,
-    "editMode": "cls",
+    "editMode": "off",
     "minActionIntervalMs": 350,
     "sendImagesFromQsz": true,
     "maxImagesPerTurn": 3,

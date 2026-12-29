@@ -7,7 +7,7 @@
   --safe-bottom: calc(var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--tg-content-safe-area-inset-bottom, 0px));
   --font-text: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "JetBrains Mono", Consolas, "Liberation Mono", Menlo, monospace;
+  --font-mono: ui-monospace, Consolas, "Liberation Mono", Menlo, monospace;
   --line-h: 1.62;
   --radius: 8px;
   --btn-layout: flex;
@@ -133,20 +133,13 @@ body {
   display: none !important;
 }
 
-/* Тонкие скроллбары под тему */
-.stage, .sheet-body {
-  scrollbar-width: thin;
-  scrollbar-color: var(--panel-border) transparent;
+/* Скрытые скроллбары (чистый экран без полос прокрутки) */
+.stage, .sheet-body, .lib-cats {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
-.stage::-webkit-scrollbar, .sheet-body::-webkit-scrollbar {
-  width: 6px;
-}
-.stage::-webkit-scrollbar-track, .sheet-body::-webkit-scrollbar-track {
-  background: transparent;
-}
-.stage::-webkit-scrollbar-thumb, .sheet-body::-webkit-scrollbar-thumb {
-  background: var(--panel-border);
-  border-radius: 3px;
+.stage::-webkit-scrollbar, .sheet-body::-webkit-scrollbar, .lib-cats::-webkit-scrollbar {
+  display: none;
 }
 
 /* Основная сцена: скроллится строго между верхней маской и нижней панелью */
@@ -171,8 +164,19 @@ body {
   overflow-wrap: break-word;
 }
 
+html[data-theme="urq_dos"] .stage {
+  padding-left: clamp(0.45rem, 2.2vw, 1.5rem);
+  padding-right: clamp(0.45rem, 2.2vw, 1.5rem);
+}
+
 html[data-theme="urq_dos"] .log {
-  font-size: calc(0.96rem * var(--font-scale));
+  font-size: calc(0.92rem * var(--font-scale));
+}
+
+@media (max-width: 480px) {
+  html[data-theme="urq_dos"] .log {
+    font-size: calc(0.8rem * var(--font-scale));
+  }
 }
 
 .u-turn + .u-turn {
@@ -187,7 +191,6 @@ html[data-theme="urq_dos"] .log {
 
 .u-line {
   white-space: pre-wrap;
-  min-height: 1em;
 }
 
 .u-line[data-align="center"] { text-align: center; }
@@ -373,16 +376,105 @@ html[data-theme="urq_dos"] .u-input {
   font-size: 0.82em;
 }
 
-.u-ending {
-  margin-top: 1.4rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--btn-border);
+/* Неброская системная точка концовки по центру (открывает меню действий) */
+.u-end-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 2rem 0 0.75rem;
 }
 
-.u-ending-msg {
+.u-end-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
   color: var(--muted);
-  font-style: italic;
-  margin-bottom: 0.7rem;
+  cursor: pointer;
+  transition: color 0.16s ease, transform 0.16s ease;
+}
+
+.u-end-dot:hover, .u-end-dot:focus-visible {
+  color: var(--fg);
+  outline: none;
+}
+
+.u-end-dot-core {
+  display: block;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: currentColor;
+  box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 18%, transparent);
+  animation: end-dot-nudge 4.6s ease-in-out infinite;
+}
+
+.u-end-dot:hover .u-end-dot-core,
+.u-end-dot:focus-visible .u-end-dot-core {
+  transform: scale(1.22);
+}
+
+@keyframes end-dot-nudge {
+  0%, 74%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.65;
+  }
+  79% {
+    transform: translate3d(0, -2px, 0) scale(1.18);
+    opacity: 1;
+  }
+  83% {
+    transform: translate3d(-1.5px, 0, 0) scale(1.12);
+  }
+  87% {
+    transform: translate3d(1.5px, 0, 0) scale(1.12);
+  }
+  91% {
+    transform: translate3d(0, 0, 0) scale(1.06);
+    opacity: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .u-end-dot-core {
+    animation: none;
+    opacity: 0.78;
+  }
+}
+
+.u-end-msg {
+  margin: 0 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.sys-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  background: var(--btn-bg);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: 0.94rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.sys-btn:hover, .sys-btn:focus-visible {
+  background: var(--btn-h-bg);
+  border-color: var(--btn-h-border);
+  color: var(--btn-h-fg);
+  outline: none;
 }
 
 /* Непрозрачная верхняя маска строго под статус-бар и системные пилюли Telegram */
@@ -497,9 +589,17 @@ body.kb-open .bottombar {
   cursor: pointer;
 }
 
-.fab-item:hover:not(:disabled) {
+.fab-item:hover:not(:disabled),
+.fab-item:focus-visible:not(:disabled) {
   background: var(--btn-h-bg);
   color: var(--btn-h-fg);
+  outline: none;
+}
+
+.fab-item:hover:not(:disabled) .fab-meta,
+.fab-item:focus-visible:not(:disabled) .fab-meta {
+  color: inherit;
+  opacity: 0.78;
 }
 
 .fab-item:disabled {
@@ -630,10 +730,18 @@ body.kb-open .bottombar {
   cursor: pointer;
 }
 
-.game-row:hover:not(:disabled) {
+.game-row:hover:not(:disabled),
+.game-row:focus-visible:not(:disabled) {
   background: var(--btn-h-bg);
   border-color: var(--btn-h-border);
   color: var(--btn-h-fg);
+  outline: none;
+}
+
+.game-row:hover:not(:disabled) .game-row-sub,
+.game-row:focus-visible:not(:disabled) .game-row-sub {
+  color: inherit;
+  opacity: 0.78;
 }
 
 .game-row:disabled {
@@ -649,6 +757,106 @@ body.kb-open .bottombar {
 .game-row-sub {
   font-size: 0.8rem;
   color: var(--muted);
+}
+
+/* Стартовый экран библиотеки (Недавние / Каталог / Мои игры) */
+.library {
+  width: 100%;
+  max-width: var(--col-max);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.lib-resume {
+  align-self: flex-start;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.lib-resume:hover, .lib-resume:focus-visible {
+  background: var(--btn-h-bg);
+  color: var(--btn-h-fg);
+  outline: none;
+}
+
+.lib-tabs {
+  display: flex;
+  gap: 0.4rem;
+  border-bottom: 1px solid var(--panel-border);
+  padding-bottom: 0.5rem;
+}
+
+.lib-tab {
+  padding: 0.42rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lib-tab:hover, .lib-tab:focus-visible {
+  color: var(--fg);
+  outline: none;
+}
+
+.lib-tab.active {
+  background: var(--btn-h-bg);
+  color: var(--btn-h-fg);
+  border-color: var(--panel-border);
+}
+
+.lib-cats {
+  display: flex;
+  gap: 0.35rem;
+  overflow-x: auto;
+  padding-bottom: 0.15rem;
+}
+
+.cat-pill {
+  flex-shrink: 0;
+  padding: 0.28rem 0.62rem;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.cat-pill:hover, .cat-pill:focus-visible {
+  color: var(--fg);
+  outline: none;
+}
+
+.cat-pill.active {
+  background: var(--btn-h-bg);
+  color: var(--btn-h-fg);
+  border-color: var(--btn-h-border);
+}
+
+.lib-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.lib-empty {
+  color: var(--muted);
+  font-size: 0.9rem;
+  padding: 0.8rem 0;
 }
 
 /* HUD замеров скорости (?bench=1) */

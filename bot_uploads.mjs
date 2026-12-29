@@ -52,8 +52,8 @@ export const DEFAULT_CONFIG = Object.freeze({
   },
   ui: {
     maxMessageChars: 3850,
-    editMode: "cls",
-    editOnCls: true,
+    editMode: "off",
+    editOnCls: false,
     minActionIntervalMs: 350,
     sendImagesFromQsz: true,
     maxImagesPerTurn: 3,
