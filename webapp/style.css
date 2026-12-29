@@ -210,19 +210,20 @@ html[data-theme="urq_dos"] .log {
   text-underline-offset: 2px;
 }
 
-/* Инлайн-ссылки [[...]] */
+/* Инлайн-ссылки [[...]] — настоящий inline-элемент <a>, как в jurq */
 .u-link {
   display: inline;
-  padding: 0.04em 0.18em;
+  padding: 0;
   margin: 0;
   border: 0;
-  border-bottom: 1px dotted var(--link);
-  border-radius: 2px;
   background: transparent;
   color: var(--link);
   font: inherit;
   line-height: inherit;
-  text-align: inherit;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
   cursor: pointer;
   transition: background-color 0.12s ease, color 0.12s ease;
 }
@@ -230,13 +231,21 @@ html[data-theme="urq_dos"] .log {
 .u-link:hover, .u-link:focus-visible {
   background: var(--link-h-bg);
   color: var(--link-h);
-  border-bottom-color: transparent;
+  text-decoration: none;
   outline: none;
+}
+
+html[data-theme="urq_dos"] .u-link {
+  text-decoration: none;
+}
+
+html[data-theme="urq_dos"] .u-link:hover,
+html[data-theme="urq_dos"] .u-link:focus-visible {
+  font-weight: 700;
 }
 
 .u-link-old {
   color: var(--echo);
-  border-bottom: 1px dotted transparent;
 }
 
 /* Кнопки действий */

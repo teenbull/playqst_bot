@@ -427,14 +427,15 @@ function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
       const styled = buildStyledSpan(chunk, Number(sg.fmt) || 0, isLink ? "" : sg.url);
       if (isLink) {
         if (!curLinkEl || curLinkIdx !== lidx || curLinkEl.parentNode !== lineEl) {
-          const linkBtn = document.createElement("button");
-          linkBtn.type = "button";
+          const linkBtn = document.createElement("a");
+          linkBtn.href = "#";
           linkBtn.className = "u-link";
           linkBtn.dataset.aid = sg.action_id;
           linkBtn.dataset.lidx = String(lidx);
           const actionId = sg.action_id;
           const isMenuLink = Boolean(sg.is_menu);
-          linkBtn.addEventListener("click", () => {
+          linkBtn.addEventListener("click", (ev) => {
+            ev.preventDefault();
             const label = linkBtn.textContent.trim();
             doStep(() => sess.action(actionId, label), {
               echoText: isMenuLink ? "" : label,
