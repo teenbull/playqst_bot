@@ -135,7 +135,12 @@
       "description": "Третья часть приключений отважного хомяка.",
       "url": "http://rilarhiv.ru/urq/Semen.rar",
       "entry": "hamster3.qst",
-      "categories": ["hamster"]
+      "categories": ["hamster"],
+      "hooks": {
+        "end": {
+          "ending": true
+        }
+      }
     },
     {
       "id": "hamster4",
@@ -144,7 +149,12 @@
       "description": "Четвёртая часть серии о хомяке Семёне.",
       "url": "http://rilarhiv.ru/urq/Semen.rar",
       "entry": "hamster4.qst",
-      "categories": ["hamster"]
+      "categories": ["hamster"],
+      "hooks": {
+        "lezt": {
+          "ending": true
+        }
+      }
     },
     {
       "id": "hamster5",
@@ -163,7 +173,12 @@
       "url": "http://rilarhiv.ru/urq/hamster6.rar",
       "entry": "hamster6.qst",
       "categories": ["hamster"],
-      "next": null
+      "next": null,
+      "hooks": {
+        "final": {
+          "ending": true
+        }
+      }
     },
     {
       "id": "hamster_twilight",
@@ -369,6 +384,7 @@
       "categories": ["classic", "2000s"],
       "theme": "urq_dos",
       "monospace": true,
+      "overflow": ["begin"],
       "features": ["ascii"]
     },
     {

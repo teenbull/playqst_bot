@@ -1,5 +1,27 @@
 /* playqst webapp v0.1 — микс FireURQ-SDL (темы) и jURQ (чистый экран + плавающее меню) */
 
+@font-face {
+  font-family: "JetBrains Mono Local";
+  src: url("./fonts/JetBrainsMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono Local";
+  src: url("./fonts/JetBrainsMono-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono Local";
+  src: url("./fonts/JetBrainsMono-Italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
 :root {
   --font-scale: 1;
   --col-max: 42rem;
@@ -7,7 +29,7 @@
   --safe-bottom: calc(var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--tg-content-safe-area-inset-bottom, 0px));
   --font-text: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, Consolas, "Liberation Mono", Menlo, monospace;
+  --font-mono: "JetBrains Mono Local", ui-monospace, Consolas, "Liberation Mono", Menlo, monospace;
   --line-h: 1.62;
   --radius: 8px;
   --btn-layout: flex;
@@ -33,6 +55,8 @@
   --accent: #1a66cc;
   --danger: #c83232;
   --ok: #1b8a4b;
+  --cycle: #7c3aed;
+  --fav: #d97706;
 }
 
 html[data-theme="paper"] {
@@ -56,6 +80,8 @@ html[data-theme="paper"] {
   --accent: #8c4216;
   --danger: #b02424;
   --ok: #2e7d32;
+  --cycle: #9a3412;
+  --fav: #b45309;
 }
 
 html[data-theme="fireurq"] {
@@ -82,6 +108,8 @@ html[data-theme="fireurq"] {
   --accent: #4a86ff;
   --danger: #d06060;
   --ok: #46c978;
+  --cycle: #7ab8ff;
+  --fav: #eab308;
 }
 
 html[data-theme="urq_dos"] {
@@ -111,6 +139,8 @@ html[data-theme="urq_dos"] {
   --accent: #ffffff;
   --danger: #d06060;
   --ok: #55cc66;
+  --cycle: #7ec8e3;
+  --fav: #e6c25a;
 }
 
 *, *::before, *::after {
@@ -175,6 +205,8 @@ html[data-theme="urq_dos"] .stage {
 
 html[data-theme="urq_dos"] .log {
   font-size: calc(0.92rem * var(--font-scale));
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
 }
 
 @media (max-width: 480px) {
@@ -195,6 +227,32 @@ html[data-theme="urq_dos"] .log {
 
 .u-line {
   white-space: pre-wrap;
+}
+
+.u-overflow-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.u-overflow-wrap::-webkit-scrollbar {
+  display: none;
+}
+
+.u-overflow-wrap.is-fitted {
+  overflow-x: hidden;
+}
+
+.u-overflow-inner {
+  display: inline-block;
+  min-width: 100%;
+  transform-origin: top left;
+}
+
+.u-overflow-inner .u-line {
+  white-space: pre;
 }
 
 .u-line[data-align="center"] { text-align: center; }
@@ -404,10 +462,49 @@ html[data-theme="urq_dos"] .u-input {
   font-size: 0.82em;
 }
 
-/* Неброская системная иконка концовки по центру нижней панели (открывает Заново / Далее / Игры) */
-.end-btn {
+/* Центр нижней панели: временная иконка «Вписать в экран» (overflow) и иконка концовки */
+.bottombar-center {
   grid-column: 2;
   justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.fit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.3rem;
+  height: 2.2rem;
+  padding: 0 0.45rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.82;
+  cursor: pointer;
+  transition: opacity 0.14s ease, color 0.14s ease, transform 0.14s ease;
+}
+
+.fit-btn:hover, .fit-btn:focus-visible {
+  color: var(--fg);
+  opacity: 1;
+  outline: none;
+}
+
+.fit-btn.is-active {
+  color: var(--ok);
+  opacity: 1;
+}
+
+.fit-btn:active {
+  transform: scale(0.92);
+}
+
+/* Неброская системная иконка концовки по центру нижней панели (открывает Заново / Далее / Игры) */
+.end-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -754,34 +851,53 @@ body.kb-open .bottombar {
 
 .game-row {
   display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
+  align-items: center;
+  gap: 0.35rem;
   width: 100%;
-  padding: 0.6rem 0.75rem;
   border: 1px solid var(--panel-border);
   border-radius: var(--radius);
   background: var(--btn-bg);
   color: var(--btn-fg);
-  text-align: left;
-  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
-.game-row:hover:not(:disabled),
-.game-row:focus-visible:not(:disabled) {
+.game-row.is-disabled {
+  opacity: 0.48;
+}
+
+.game-row:not(.is-disabled):hover,
+.game-row:not(.is-disabled):focus-within {
   background: var(--btn-h-bg);
   border-color: var(--btn-h-border);
   color: var(--btn-h-fg);
-  outline: none;
 }
 
-.game-row:hover:not(:disabled) .game-row-sub,
-.game-row:focus-visible:not(:disabled) .game-row-sub {
+.game-row:not(.is-disabled):hover .game-row-sub,
+.game-row:not(.is-disabled):focus-within .game-row-sub {
   color: inherit;
   opacity: 0.78;
 }
 
-.game-row:disabled {
-  opacity: 0.48;
+.game-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+  padding: 0.56rem 0.25rem 0.56rem 0.75rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.game-row-main:focus-visible {
+  outline: none;
+}
+
+.game-row-main:disabled {
   cursor: not-allowed;
 }
 
@@ -790,24 +906,97 @@ body.kb-open .bottombar {
   font-size: 0.95rem;
 }
 
-.game-row-done {
-  color: var(--ok);
-  font-weight: 700;
-}
-
 .game-row-sub {
   font-size: 0.8rem;
   color: var(--muted);
 }
 
-/* Стартовый экран библиотеки (Недавние / Каталог / Мои игры) */
+.game-row-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+  margin-top: 0.08rem;
+}
+
+.game-tag {
+  font-size: 0.72rem;
+  line-height: 1.25;
+  color: var(--muted);
+  opacity: 0.88;
+}
+
+.game-tag.is-cycle {
+  color: var(--cycle);
+  opacity: 0.95;
+}
+
+.game-row-acts {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.05rem;
+  padding-right: 0.35rem;
+}
+
+.row-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius) * 0.6);
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.95rem;
+  line-height: 1;
+  opacity: 0.28;
+  cursor: pointer;
+  transition: opacity 0.12s ease, color 0.12s ease, transform 0.12s ease;
+}
+
+.game-row:hover .row-act,
+.game-row:focus-within .row-act {
+  opacity: 0.56;
+}
+
+.row-act:hover,
+.row-act:focus-visible {
+  opacity: 1 !important;
+  color: var(--fg);
+  outline: none;
+}
+
+.row-act:active {
+  transform: scale(0.88);
+}
+
+.row-act.is-auto {
+  opacity: 0.72;
+  color: var(--muted);
+}
+
+.row-act.is-done {
+  opacity: 1;
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.row-act.is-fav {
+  opacity: 1;
+  color: var(--fav);
+}
+
+/* Стартовый экран библиотеки (Недавние / Каталог / Избранное / Пройденное / Мои) */
 .library {
   width: 100%;
   max-width: var(--col-max);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 0.8rem;
+  gap: 0.7rem;
 }
 
 .lib-resume {
@@ -830,19 +1019,20 @@ body.kb-open .bottombar {
 
 .lib-tabs {
   display: flex;
-  gap: 0.4rem;
+  flex-wrap: wrap;
+  gap: 0.35rem;
   border-bottom: 1px solid var(--panel-border);
-  padding-bottom: 0.5rem;
+  padding-bottom: 0.45rem;
 }
 
 .lib-tab {
-  padding: 0.42rem 0.75rem;
+  padding: 0.38rem 0.68rem;
   border: 1px solid transparent;
   border-radius: var(--radius);
   background: transparent;
   color: var(--muted);
   font-family: var(--font-ui);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -858,34 +1048,60 @@ body.kb-open .bottombar {
   border-color: var(--panel-border);
 }
 
-.lib-cats {
-  display: flex;
-  gap: 0.35rem;
-  overflow-x: auto;
-  padding-bottom: 0.15rem;
-}
-
-.cat-pill {
-  flex-shrink: 0;
-  padding: 0.28rem 0.62rem;
+.lib-search {
+  width: 100%;
+  padding: 0.42rem 0.65rem;
   border: 1px solid var(--panel-border);
   border-radius: var(--radius);
   background: transparent;
-  color: var(--muted);
-  font-family: var(--font-ui);
-  font-size: 0.82rem;
-  cursor: pointer;
-}
-
-.cat-pill:hover, .cat-pill:focus-visible {
   color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: 0.88rem;
   outline: none;
 }
 
-.cat-pill.active {
+.lib-search:focus {
+  border-color: var(--accent);
+}
+
+/* Живое облако тегов с масштабом от числа игр и выделением циклов */
+.tag-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  column-gap: 0.72em;
+  row-gap: 0.28em;
+  padding: 0.25rem 0.2rem 0.35rem;
+}
+
+.cloud-tag {
+  padding: 0.08em 0.34em;
+  border: 0;
+  border-radius: calc(var(--radius) * 0.5);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  line-height: 1.25;
+  cursor: pointer;
+  transition: color 0.12s ease, background-color 0.12s ease, opacity 0.12s ease, transform 0.12s ease;
+}
+
+.cloud-tag.is-cycle {
+  color: var(--cycle);
+}
+
+.cloud-tag:hover, .cloud-tag:focus-visible {
+  color: var(--fg);
+  opacity: 1 !important;
+  outline: none;
+}
+
+.cloud-tag.active {
   background: var(--btn-h-bg);
   color: var(--btn-h-fg);
-  border-color: var(--btn-h-border);
+  font-weight: 700;
+  opacity: 1 !important;
 }
 
 .lib-list {
@@ -940,36 +1156,44 @@ html[data-theme="urq_dos"] .lib-tab.active {
   font-weight: 700;
 }
 
-html[data-theme="urq_dos"] .lib-cats {
-  gap: 0.25rem;
-  padding-bottom: 0;
+html[data-theme="urq_dos"] .lib-search {
+  border: 0;
+  border-bottom: 1px solid var(--muted);
+  border-radius: 0;
+  padding: 0.22rem 0.15rem;
+  font-size: inherit;
 }
 
-html[data-theme="urq_dos"] .cat-pill {
-  border: 0;
-  padding: 0.18em 0.45em;
-  font-size: 0.92em;
+html[data-theme="urq_dos"] .tag-cloud {
+  column-gap: 0.65em;
+  row-gap: 0.2em;
+  padding: 0.15rem 0 0.25rem;
 }
 
-html[data-theme="urq_dos"] .cat-pill.active {
-  border: 0;
-  background: transparent;
-  color: var(--btn-fg);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+html[data-theme="urq_dos"] .cloud-tag {
+  border-radius: 0;
+  padding: 0.05em 0.25em;
+}
+
+html[data-theme="urq_dos"] .cloud-tag.active {
+  background: var(--btn-h-bg);
+  color: var(--btn-h-fg);
 }
 
 html[data-theme="urq_dos"] .lib-list {
-  gap: 0.12rem;
+  gap: 0.1rem;
 }
 
 html[data-theme="urq_dos"] .game-row {
   border: 0;
-  padding: 0.32em 0.45em;
   margin-left: -0.45em;
   width: calc(100% + 0.9em);
-  gap: 0.05em;
   background: transparent;
+}
+
+html[data-theme="urq_dos"] .game-row-main {
+  padding: 0.3em 0.2em 0.3em 0.45em;
+  gap: 0.04em;
 }
 
 html[data-theme="urq_dos"] .game-row-title {
@@ -977,18 +1201,40 @@ html[data-theme="urq_dos"] .game-row-title {
   font-weight: 400;
 }
 
-html[data-theme="urq_dos"] .game-row:hover:not(:disabled) .game-row-title,
-html[data-theme="urq_dos"] .game-row:focus-visible:not(:disabled) .game-row-title {
+html[data-theme="urq_dos"] .game-row:not(.is-disabled):hover .game-row-title,
+html[data-theme="urq_dos"] .game-row:not(.is-disabled):focus-within .game-row-title {
   font-weight: 700;
 }
 
-html[data-theme="urq_dos"] .game-row:hover:not(:disabled) .game-row-done,
-html[data-theme="urq_dos"] .game-row:focus-visible:not(:disabled) .game-row-done {
+html[data-theme="urq_dos"] .game-row:not(.is-disabled):hover .game-tag,
+html[data-theme="urq_dos"] .game-row:not(.is-disabled):focus-within .game-tag {
+  color: var(--btn-h-fg);
+  opacity: 0.72;
+}
+
+html[data-theme="urq_dos"] .game-row:not(.is-disabled):hover .row-act.is-done,
+html[data-theme="urq_dos"] .game-row:not(.is-disabled):focus-within .row-act.is-done {
   color: #134d22;
+}
+
+html[data-theme="urq_dos"] .game-row:not(.is-disabled):hover .row-act.is-fav,
+html[data-theme="urq_dos"] .game-row:not(.is-disabled):focus-within .row-act.is-fav {
+  color: #5c3a00;
+}
+
+html[data-theme="urq_dos"] .game-row:not(.is-disabled):hover .row-act.is-auto,
+html[data-theme="urq_dos"] .game-row:not(.is-disabled):focus-within .row-act.is-auto,
+html[data-theme="urq_dos"] .game-row:not(.is-disabled):hover .row-act:not(.is-done):not(.is-fav),
+html[data-theme="urq_dos"] .game-row:not(.is-disabled):focus-within .row-act:not(.is-done):not(.is-fav) {
+  color: var(--btn-h-fg);
 }
 
 html[data-theme="urq_dos"] .game-row-sub {
   font-size: 0.86em;
+}
+
+html[data-theme="urq_dos"] .game-tag {
+  font-size: 0.78em;
 }
 
 html[data-theme="urq_dos"] .inv-item {
