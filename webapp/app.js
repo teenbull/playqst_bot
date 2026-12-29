@@ -261,14 +261,43 @@ elFitBtn?.addEventListener("click", () => {
   syncOverflowFitUI();
 });
 
+let pendingQuoteText = "";
+
+function readLogSelection() {
+  try {
+    const sel = window.getSelection?.();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return "";
+    const inLog =
+      (sel.anchorNode && elLog.contains(sel.anchorNode)) ||
+      (sel.focusNode && elLog.contains(sel.focusNode));
+    if (!inLog) return "";
+    const raw = String(sel.toString() || "")
+      .replace(/\r\n?/g, "\n")
+      .replace(/[ \t]+\n/g, "\n")
+      .trim();
+    return raw.slice(0, 600);
+  } catch {
+    return "";
+  }
+}
+
+elEndBtn?.addEventListener("pointerdown", () => {
+  pendingQuoteText = readLogSelection();
+});
+
 elEndBtn?.addEventListener("click", () => {
   if (!curGame || !sess || libraryOpen) return;
+  const quote = pendingQuoteText || readLogSelection();
+  pendingQuoteText = "";
+  if (quote) {
+    try { window.getSelection?.()?.removeAllRanges?.(); } catch { /* ignore */ }
+  }
   if (curEnding) {
     endingNudgeDismissed = true;
     stopEndingNudge();
   }
   closeFabMenu();
-  openEndingMenu(curEnding);
+  openEndingMenu(curEnding, { quote });
 });
 
 elStage?.addEventListener("scroll", () => {
@@ -754,8 +783,9 @@ function syncInventoryUI() {
   scheduleOverflowFitCheck();
 }
 
-function openEndingMenu(ending) {
+function openEndingMenu(ending, { quote = "" } = {}) {
   if (!curGame) return;
+  const cleanQuote = String(quote || "").trim();
   const frag = document.createDocumentFragment();
 
   if (ending?.hook?.message) {
@@ -860,7 +890,7 @@ function openEndingMenu(ending) {
     { id: "typo", label: "Опечатка", ph: "Укажите фразу с опечаткой или неточностью…" },
     { id: "bug", label: "Баг", ph: "Опишите, что пошло не так — локация приложится автоматически…" },
   ];
-  let curKind = ending ? "comment" : "bug";
+  let curKind = cleanQuote ? "typo" : (ending ? "comment" : "bug");
 
   const kindsRow = document.createElement("div");
   kindsRow.className = "fb-kinds";
@@ -983,6 +1013,13 @@ function openEndingMenu(ending) {
     }
   });
 
+  if (cleanQuote) {
+    ta.value = `«${cleanQuote}»\n`;
+    sendBtn.disabled = false;
+    fbBox.classList.add("is-open");
+    fbToggle.setAttribute("aria-expanded", "true");
+  }
+
   fbBox.append(fbToggle, fbDrawer);
   frag.appendChild(fbBox);
 
@@ -990,6 +1027,18 @@ function openEndingMenu(ending) {
     ? `Конец игры · ${curGame.title}`
     : (curGame.title || "Игра");
   openSheet(sheetTitle, frag, null, "endmenu");
+
+  if (cleanQuote) {
+    requestAnimationFrame(() => {
+      ta.focus();
+      try {
+        const endPos = ta.value.length;
+        ta.setSelectionRange(endPos, endPos);
+      } catch {
+        /* ignore */
+      }
+    });
+  }
 }
 
 function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = false, isMenuOp = false } = {}) {
@@ -2021,12 +2070,33 @@ document.addEventListener("keydown", (ev) => {
     const items = Array.from(elLog.querySelectorAll(".u-choices .u-btn, .u-link"));
     if (items.length > 0) {
       ev.preventDefault();
-      const curIdx = items.indexOf(document.activeElement);
+      const activeInLog = items.indexOf(document.activeElement);
+      const focusedBtn = elLog.querySelector(".u-choices .u-btn.is-focused");
+      const curIdx = activeInLog >= 0 ? activeInLog : items.indexOf(focusedBtn);
       const delta = ev.key === "ArrowDown" ? 1 : -1;
       const nextIdx = curIdx < 0
         ? (delta > 0 ? 0 : items.length - 1)
         : (curIdx + delta + items.length) % items.length;
+      for (const b of elLog.querySelectorAll(".u-choices .u-btn.is-focused")) {
+        if (b !== items[nextIdx]) b.classList.remove("is-focused");
+      }
+      if (items[nextIdx].classList.contains("u-btn")) {
+        items[nextIdx].classList.add("is-focused");
+      }
       items[nextIdx].focus({ preventScroll: false });
+    }
+    return;
+  }
+  if (canAct && ev.key === "Enter" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+    const ae = document.activeElement;
+    if (ae && typeof ae.closest === "function" && ae.closest("button, a, input, textarea, select")) {
+      return;
+    }
+    const target = elLog.querySelector(".u-choices .u-btn.is-focused")
+      || elLog.querySelector(".u-choices .u-btn");
+    if (target) {
+      ev.preventDefault();
+      target.click();
     }
     return;
   }

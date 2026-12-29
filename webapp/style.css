@@ -35,7 +35,7 @@
   --btn-layout: flex;
 
   /* Тема по умолчанию: jurq (из fireurq-sdl/themes/jurq.xml) */
-  --bg: #ffffff;
+  --bg: #f4f5f7;
   --fg: #22262c;
   --echo: #8c95a2;
   --muted: #687280;
@@ -43,12 +43,16 @@
   --link-h: #0e499e;
   --link-h-bg: #e8f0fc;
   --btn-bg: #ffffff;
-  --btn-border: #e2e6ec;
+  --btn-border: #dce1e8;
   --btn-fg: #1e232a;
-  --btn-h-bg: #f5f7fa;
-  --btn-h-border: #d0d6df;
+  --btn-shadow: 0 2px 5px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --btn-h-bg: #f8fafc;
+  --btn-h-border: #c5cedb;
   --btn-h-fg: #11151b;
-  --btn-shadow-h: 0 3px 10px rgba(0, 0, 0, 0.08);
+  --btn-shadow-h: 0 5px 12px rgba(15, 23, 42, 0.12), 0 2px 4px rgba(15, 23, 42, 0.06);
+  --btn-f-bg: #eef4fc;
+  --btn-f-border: #8ab4ee;
+  --btn-f-shadow: 0 3px 8px rgba(26, 102, 204, 0.14), 0 1px 2px rgba(15, 23, 42, 0.05);
   --panel-bg: #ffffff;
   --panel-border: #d0d6df;
   --panel-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
@@ -72,9 +76,13 @@ html[data-theme="paper"] {
   --btn-bg: #eae2d2;
   --btn-border: #aea08a;
   --btn-fg: #2c2620;
+  --btn-shadow: 0 1px 3px rgba(44, 38, 32, 0.08);
   --btn-h-bg: #e3c8a0;
   --btn-h-border: #a65e2e;
   --btn-h-fg: #2b1606;
+  --btn-f-bg: #e3c8a0;
+  --btn-f-border: #a65e2e;
+  --btn-f-shadow: 0 2px 6px rgba(140, 66, 22, 0.14);
   --panel-bg: #f2ece0;
   --panel-border: #9e8e76;
   --accent: #8c4216;
@@ -98,10 +106,14 @@ html[data-theme="fireurq"] {
   --btn-bg: #161c28;
   --btn-border: #485e82;
   --btn-fg: #b9c6d8;
+  --btn-shadow: none;
   --btn-h-bg: #243c66;
   --btn-h-border: #7eaef2;
   --btn-h-fg: #ffffff;
   --btn-shadow-h: none;
+  --btn-f-bg: #243c66;
+  --btn-f-border: #7eaef2;
+  --btn-f-shadow: none;
   --panel-bg: #10141c;
   --panel-border: #466090;
   --panel-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
@@ -129,10 +141,14 @@ html[data-theme="urq_dos"] {
   --btn-bg: transparent;
   --btn-border: transparent;
   --btn-fg: #ffffff;
+  --btn-shadow: none;
   --btn-h-bg: #a6aaa9;
   --btn-h-border: transparent;
   --btn-h-fg: #1a1d20;
   --btn-shadow-h: none;
+  --btn-f-bg: #a6aaa9;
+  --btn-f-border: transparent;
+  --btn-f-shadow: none;
   --panel-bg: #1c1f24;
   --panel-border: #666c74;
   --panel-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
@@ -326,6 +342,7 @@ html[data-theme="urq_dos"] .u-link:focus-visible {
   background: var(--btn-bg);
   border: 1px solid var(--btn-border);
   border-radius: var(--radius);
+  box-shadow: var(--btn-shadow, none);
   color: var(--btn-fg);
   font-family: var(--font-ui);
   font-size: calc(0.96rem * var(--font-scale));
@@ -334,6 +351,13 @@ html[data-theme="urq_dos"] .u-link:focus-visible {
   text-align: left;
   cursor: pointer;
   transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.u-btn.is-focused {
+  background: var(--btn-f-bg, var(--btn-h-bg));
+  border-color: var(--btn-f-border, var(--btn-h-border));
+  color: var(--btn-h-fg);
+  box-shadow: var(--btn-f-shadow, var(--btn-shadow-h));
 }
 
 .u-btn:hover, .u-btn:focus-visible {
