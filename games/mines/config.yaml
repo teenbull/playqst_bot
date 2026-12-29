@@ -1,0 +1,23 @@
+title: 'Сапёр'
+author: 'Виктор Корянов'
+theme: "../themes/ascii.css"
+autofocus: false
+# hidehotkeys: false
+# autofocus_onlybuttons: true
+# encoding: 'windows-1251'
+enhancements:
+  'win': 
+    - type: fx
+      name: 'blast'
+    - type: sfx
+      src: 'win.mp3'
+  'fail': 
+    - type: fx
+      name: 'boom'
+    - type: sfx
+      src: 'explosion.mp3'
+
+    # - type: audio
+    #   action: play
+    #   channel: sfx
+    #   src: 'explosion.mp3'  

@@ -32,6 +32,7 @@
   --panel-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
   --accent: #1a66cc;
   --danger: #c83232;
+  --ok: #1b8a4b;
 }
 
 html[data-theme="paper"] {
@@ -54,6 +55,7 @@ html[data-theme="paper"] {
   --panel-border: #9e8e76;
   --accent: #8c4216;
   --danger: #b02424;
+  --ok: #2e7d32;
 }
 
 html[data-theme="fireurq"] {
@@ -79,6 +81,7 @@ html[data-theme="fireurq"] {
   --panel-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
   --accent: #4a86ff;
   --danger: #d06060;
+  --ok: #46c978;
 }
 
 html[data-theme="urq_dos"] {
@@ -107,6 +110,7 @@ html[data-theme="urq_dos"] {
   --panel-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
   --accent: #ffffff;
   --danger: #d06060;
+  --ok: #55cc66;
 }
 
 *, *::before, *::after {
@@ -778,6 +782,11 @@ body.kb-open .bottombar {
   font-size: 0.95rem;
 }
 
+.game-row-done {
+  color: var(--ok);
+  font-weight: 700;
+}
+
 .game-row-sub {
   font-size: 0.8rem;
   color: var(--muted);
@@ -963,6 +972,11 @@ html[data-theme="urq_dos"] .game-row-title {
 html[data-theme="urq_dos"] .game-row:hover:not(:disabled) .game-row-title,
 html[data-theme="urq_dos"] .game-row:focus-visible:not(:disabled) .game-row-title {
   font-weight: 700;
+}
+
+html[data-theme="urq_dos"] .game-row:hover:not(:disabled) .game-row-done,
+html[data-theme="urq_dos"] .game-row:focus-visible:not(:disabled) .game-row-done {
+  color: #134d22;
 }
 
 html[data-theme="urq_dos"] .game-row-sub {

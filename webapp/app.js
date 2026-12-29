@@ -934,8 +934,17 @@ function makeGameRow(g, extraSub = "") {
   btn.disabled = !playable;
   const t = document.createElement("div");
   t.className = "game-row-title";
-  const mark = g.completed ? " \u2713" : "";
-  t.textContent = g.title + mark + (curGame?.id === g.id ? " •" : "");
+  t.appendChild(document.createTextNode(g.title));
+  if (g.completed) {
+    const done = document.createElement("span");
+    done.className = "game-row-done";
+    done.setAttribute("aria-label", "Пройдено");
+    done.textContent = " \u2713";
+    t.appendChild(done);
+  }
+  if (curGame?.id === g.id) {
+    t.appendChild(document.createTextNode(" •"));
+  }
   const sub = document.createElement("div");
   sub.className = "game-row-sub";
   if (g.isUserUpload) {

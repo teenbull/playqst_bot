@@ -1,0 +1,403 @@
+/* =============================================== */
+/* ===           ASCII THEME (DOS-STYLE)       === */
+/* =============================================== */
+
+/* === FONTS === */
+@font-face {
+    font-family: 'JetBrains Mono Local';
+    src: url('./fonts/JetBrainsMono-Regular.woff2') format('woff2');
+    font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+    font-family: 'JetBrains Mono Local';
+    src: url('./fonts/JetBrainsMono-Bold.woff2') format('woff2');
+    font-weight: 700; font-style: normal; font-display: swap;
+}
+@font-face {
+    font-family: 'JetBrains Mono Local';
+    src: url('./fonts/JetBrainsMono-Italic.woff2') format('woff2');
+    font-weight: 400; font-style: italic; font-display: swap;
+}
+
+/* === BASE === */
+body[data-custom-theme="ascii"] {
+    --font-family-game: 'JetBrains Mono Local', 'JetBrains Mono', 'Courier New', Courier, monospace;
+    --game-width: 72ch;
+    --color-bg: #212529;
+    --color-text-primary: #c0c0c0;
+    --color-text-secondary: #5A6167;
+    --color-text-bright: #FFFFFF;
+    --color-text-panel: #c0c0c0;
+    --color-panel: #404040;
+    --color-item-name: #8A8F94;
+    --color-item-action: #8A8F94;
+    --color-item-quantity: #5A6167;
+    --color-action-hover-bg: #a9a9a9;
+    --color-action-hover-text: #212529;
+    --color-tree-symbol: #5A6167;
+    --color-input-caret: #c0c0c0;
+    --color-selection-bg: #495057;
+    background: var(--color-bg);
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* === LAYOUT === */
+body[data-custom-theme="ascii"] .main-content { 
+    max-width: 100%; padding: 0; background: var(--color-bg); gap: 0;
+    display: flex; flex-direction: column; height: 100vh;
+    font-family: var(--font-family-game); font-size: var(--font-size-base);
+}
+
+body[data-custom-theme="ascii"] .game-log-container { 
+    max-width: none; width: 100%; display: flex; justify-content: center;
+    flex: 1; min-width: 0; overflow-y: auto; order: 1;
+}
+
+body[data-custom-theme="ascii"] .game-log { 
+    width: 100%; max-width: var(--game-width); padding: 0; box-sizing: border-box;
+}
+
+body[data-custom-theme="ascii"] .game-log-content { 
+    color: var(--color-text-primary); padding: 0 0.5rem;
+    padding-bottom: 1rem; width: 100%; max-width: 100%;
+}
+
+body[data-custom-theme="ascii"] .header { display: none; }
+
+/* === TEXT === */
+body[data-custom-theme="ascii"] .txt {
+    font-family: var(--font-family-game); font-size: var(--font-size-base);
+    white-space: pre-wrap; line-height: 1.3;
+}
+
+/* === ACTIONS === */
+body[data-custom-theme="ascii"] .action-choices { 
+    flex-direction: column; align-items: flex-start; justify-content: flex-start;
+    flex-wrap: nowrap; gap: 0.1em; 
+}
+
+body[data-custom-theme="ascii"] .action-button,
+body[data-custom-theme="ascii"] .action-link {
+    font-family: var(--font-family-game); font-size: var(--font-size-base);
+    font-weight: 400; line-height: 1.3; color: var(--color-text-bright);
+    padding: 0 0.5em; background: transparent; border: none; border-radius: 0;
+    text-align: left; flex-grow: 0; width: auto;
+}
+
+body[data-custom-theme="ascii"] .action-button span:not(.hotkey) {
+    text-align: left; flex-grow: 0;
+}
+
+body[data-custom-theme="ascii"] .action-button:hover:not(:disabled),
+body[data-custom-theme="ascii"] .action-link:hover,
+body[data-custom-theme="ascii"] .action-button.focused,
+body[data-custom-theme="ascii"] .action-link.focused {
+    background: var(--color-action-hover-bg); color: var(--color-action-hover-text);
+    font-weight: 700;
+}
+
+body[data-custom-theme="ascii"] .action-button-broken,
+body[data-custom-theme="ascii"] .action-link-broken { opacity: 0.5; }
+
+/* === HOTKEYS === */
+body[data-custom-theme="ascii"] .hotkey {
+    font-family: var(--font-family-game); font-size: var(--font-size-base);
+    color: inherit; background: transparent; border: none; padding: 0 0.5em;
+    opacity: 0.5;
+}
+
+/* === INPUT === */
+body[data-custom-theme="ascii"] .input-wrap::before {
+    font-family: var(--font-family-game); font-size: var(--font-size-base);
+    color: var(--color-text-secondary);
+}
+
+body[data-custom-theme="ascii"] .input-field {
+    font-family: var(--font-family-game); font-size: var(--font-size-base);
+    color: var(--color-text-primary); caret-color: var(--color-input-caret);
+}
+
+body[data-custom-theme="ascii"] .input-hint { 
+    color: var(--color-text-secondary); opacity: 0.5; 
+}
+
+body[data-custom-theme="ascii"] .input-field::selection { 
+    background-color: var(--color-selection-bg); color: var(--color-text-primary); 
+}
+
+body[data-custom-theme="ascii"] .input-submit { display: none; }
+
+/* === MOBILE KEYBOARD FIX === */
+@media (max-width: 768px) {
+    /* Когда клавиатура активна, делаем input-box фиксированным внизу */
+    body[data-custom-theme="ascii"][data-keyboard-visible="true"] .input-box {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 1000;
+        background: var(--color-bg);
+        padding: 0.5rem;
+        box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.3);
+    }
+    
+    /* Скрываем инвентарь когда клавиатура активна для экономии места */
+    body[data-custom-theme="ascii"][data-keyboard-visible="true"] .inventory-sidebar {
+        display: none;
+    }
+    
+    /* Добавляем отступ для status-bar чтобы не перекрывался input */
+    body[data-custom-theme="ascii"][data-keyboard-visible="true"] .status-bar {
+        padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+/* === HISTORY === */
+body[data-custom-theme="ascii"] .history-action {
+    font-family: var(--font-family-game); font-size: var(--font-size-base);
+    font-style: italic; line-height: 1.3; color: var(--color-text-secondary);
+    opacity: 0.5; margin-top: 0;
+}
+
+/* === STATUS BAR === */
+body[data-custom-theme="ascii"] .status-bar { 
+/*    position:fixed; z-index: 2;*/
+    min-height: 2rem;
+    background: var(--color-bg); border: none; padding: 0; 
+}
+
+body[data-custom-theme="ascii"] .status-container { 
+    max-width: none; width: 100%; padding: 0.5rem; display: block;
+    box-sizing: border-box; overflow-wrap: break-word; word-wrap: break-word;
+    height: auto; min-height: 0.5rem;
+}
+
+body[data-custom-theme="ascii"] .status-container .lucide-icon-small { display: none; }
+
+body[data-custom-theme="ascii"] .status-text {
+    font-family: var(--font-family-game); font-size: var(--font-size-base);
+    color: var(--color-text-secondary); display: block;
+    white-space: pre-wrap; word-wrap: break-word; line-height: 1.3;
+}
+
+body[data-custom-theme="ascii"] .status-text::before { content: " "; }
+
+/* === INVENTORY === */
+body[data-custom-theme="ascii"] .inventory-sidebar {
+    position: static; width: 100%; max-width: 100vw;
+    background-color: var(--color-bg); border: none; border-radius: 0;
+    padding: 0; max-height: none; box-sizing: border-box;
+    order: 2; flex-shrink: 0;
+}
+
+body[data-custom-theme="ascii"] .inventory-sidebar::before {
+    content: "инвентарь"; display: inline-block;
+    background: var(--color-text-secondary); color: var(--color-text-primary);
+    padding: 0.2em 1em;
+}
+
+body[data-custom-theme="ascii"] .inventory-header { display: none; }
+
+body[data-custom-theme="ascii"] .inventory-items {
+    display: flex; flex-wrap: wrap; gap: 0.5em; padding: 0;
+    width: 100%; box-sizing: border-box;
+}
+
+body[data-custom-theme="ascii"] .item-tile {
+    flex: 1 1 auto; min-width: 0;
+}
+
+body[data-custom-theme="ascii"] .empty-inventory { display: none; }
+
+/* === ITEM TILE === */
+body[data-custom-theme="ascii"] .item-tile {
+    width: auto; height: auto; white-space: normal;
+    word-wrap: break-word; overflow-wrap: break-word;
+    padding: 0.3em 0.5em; margin: 0; background-color: #2a2e32;
+    border: none; display: block; font-family: var(--font-family-game);
+    font-size: var(--font-size-base); line-height: 1; cursor: pointer;
+    aspect-ratio: auto; overflow: visible; min-width: 0;
+}
+
+body[data-custom-theme="ascii"] .item-tile:hover {
+    background-color: #2a2e32;
+}
+
+body[data-custom-theme="ascii"] .item-tile__header {
+    display: block; width: 100%; white-space: normal;
+    word-wrap: break-word; overflow-wrap: break-word; line-height: 1.2;
+}
+
+body[data-custom-theme="ascii"] .item-tile__name {
+    display: inline; color: var(--color-item-name); padding: 0;
+    font-size: var(--font-size-base); font-family: var(--font-family-game);
+    font-weight: 400; white-space: normal; word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+body[data-custom-theme="ascii"] .item-tile__quantity {
+    display: inline; color: var(--color-item-quantity);
+    background: none; border: none; position: static;
+    height: auto; min-width: auto; padding: 0; margin: 0;
+}
+
+body[data-custom-theme="ascii"] .item-tile__quantity::before { content: " ["; }
+body[data-custom-theme="ascii"] .item-tile__quantity::after { content: "]"; }
+
+/* === ITEM ACTIONS (ИСПРАВЛЕНО) === */
+body[data-custom-theme="ascii"] .item-tile__actions {
+    display: flex !important; flex-direction: column;
+    padding: 0; margin: 0; gap: 0; line-height: 1.2;
+    align-items: flex-start; min-width: 0; width: 100%;
+}
+
+body[data-custom-theme="ascii"] .item-tile__actions .action-button {
+    padding: 0; margin: 0; text-align: left;
+    color: var(--color-item-action); background: transparent;
+    border: none; position: relative; line-height: 1.2;
+    display: flex; align-items: center; max-width: 100%;
+    min-width: 0; width: 100%; gap: 0;
+}
+
+body[data-custom-theme="ascii"] .item-tile__actions .action-button::before {
+    content: "  ├─"; color: var(--color-tree-symbol); flex-shrink: 0;
+    margin-right: 0;
+}
+
+body[data-custom-theme="ascii"] .item-tile__actions .action-button[data-tree-pos="last"]::before {
+    content: "  └─"; margin-right: 0;
+}
+
+body[data-custom-theme="ascii"] .item-tile__actions .action-button span {
+    padding: 0 0.5ch; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; min-width: 0; flex: 0 1 auto;
+}
+
+body[data-custom-theme="ascii"] .item-tile__actions .action-button:hover {
+    background: transparent; color: var(--color-item-action); font-weight: 400;
+}
+
+body[data-custom-theme="ascii"] .item-tile__actions .action-button:hover span {
+    background: var(--color-action-hover-bg); color: var(--color-action-hover-text);
+    font-weight: 700;
+}
+
+body[data-custom-theme="ascii"] .item-tile__icon-container,
+body[data-custom-theme="ascii"] .item-tile__icon,
+body[data-custom-theme="ascii"] .item-tile__flags { display: none; }
+
+body[data-custom-theme="ascii"] #debug-sidebar { display: none; }
+
+/* === FLOATING MENU === */
+body[data-custom-theme="ascii"] #floating-menu {
+    top: 0.8rem;
+}
+
+body[data-custom-theme="ascii"] .menu-btn[data-id="theme"],
+body[data-custom-theme="ascii"] .menu-btn[data-id="help"] { display: none; }
+
+body[data-custom-theme="ascii"] .menu-morph-container {
+    background-color: #ffffff; border: 1px solid #d1d5db;
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+}
+
+body[data-custom-theme="ascii"] .menu-compact .menu-morph-container {
+    background-color: var(--color-panel); border-color: #4b5563;
+}
+
+body[data-custom-theme="ascii"] .menu-compact .menu-morph-container:hover {
+    background-color: var(--color-action-hover-bg);
+}
+
+body[data-custom-theme="ascii"] .menu-btn {
+    background-color: #f3f4f6; border-color: #e5e7eb; color: #374151;
+}
+
+body[data-custom-theme="ascii"] .menu-btn:hover:not(:disabled) {
+    background-color: #e5e7eb; color: #1f2937; border-color: #d1d5db;
+}
+
+body[data-custom-theme="ascii"] .menu-divider { background-color: #e5e7eb; }
+
+body[data-custom-theme="ascii"] .menu-popup {
+    background-color: #ffffff; border-color: #e5e7eb; color: #111827;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+/* === WIDE SCREENS === */
+@media (min-width: 100ch) {
+    body[data-custom-theme="ascii"] .main-content { flex-direction: row; }
+    body[data-custom-theme="ascii"] .game-log-container { order: 1; overflow-y: auto; }
+    body[data-custom-theme="ascii"] .inventory-sidebar {
+        order: 2; width: auto; flex-shrink: 0; overflow-y: auto; align-self: start;
+    }
+    body[data-custom-theme="ascii"] .inventory-items {
+        display: flex; flex-direction: column; justify-content: flex-start;
+        gap: 0; height: auto;
+    }
+    body[data-custom-theme="ascii"] .item-tile { width: 100%; min-width: 15ch; }
+}
+
+/* === MODAL === */
+body[data-custom-theme="ascii"] .item-detail-modal-backdrop {
+    background-color: rgba(33, 37, 41, 0.9);
+}
+
+body[data-custom-theme="ascii"] .item-detail-modal {
+    width: max-content; min-width: 20ch; max-width: calc(100vw - 2rem);
+    background: #1a1d21; border: 1px solid var(--color-text-secondary);
+    padding: 1em; font-family: var(--font-family-game);
+    border-radius: 0; box-sizing: border-box;
+}
+
+body[data-custom-theme="ascii"] .item-detail-modal__header {
+    padding: 0; gap: 0.5ch; margin-bottom: 1em;
+}
+
+body[data-custom-theme="ascii"] .item-detail-modal__icon-container { display: none; }
+
+body[data-custom-theme="ascii"] .item-detail-modal__name {
+    font-family: var(--font-family-game); font-size: var(--font-size-base);
+    font-weight: 700; color: var(--color-item-name);
+}
+
+body[data-custom-theme="ascii"] .item-detail-modal .item-tile__quantity {
+    font-family: var(--font-family-game) !important;
+    font-size: var(--font-size-base) !important;
+    font-weight: 400 !important; color: var(--color-item-quantity) !important;
+    background: none !important; border: none !important;
+    position: static !important; height: auto !important;
+    min-width: auto !important;
+}
+
+body[data-custom-theme="ascii"] .item-detail-modal__description {
+    padding: 0; margin: 0 0 1em 0; font-family: var(--font-family-game);
+    font-size: var(--font-size-base); color: var(--color-text-primary);
+    line-height: 1.3; white-space: pre-wrap; word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+body[data-custom-theme="ascii"] .item-detail-modal__buttons {
+    padding: 0; margin: 0; border: none; display: flex;
+    flex-direction: column; gap: 0.1em;
+}
+
+body[data-custom-theme="ascii"] .item-detail-modal__buttons .action-button {
+    font-family: var(--font-family-game); font-size: var(--font-size-base);
+    color: var(--color-text-bright); padding: 0 0.5em;
+    background: transparent; border: none; text-align: center;
+    justify-content: center; width: 100%; box-sizing: border-box;
+    white-space: normal; word-wrap: break-word; overflow-wrap: break-word;
+}
+
+body[data-custom-theme="ascii"] .item-detail-modal__buttons .action-button span {
+    text-align: center; white-space: normal; word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+body[data-custom-theme="ascii"] .item-detail-modal__buttons .action-button:hover {
+    background: var(--color-action-hover-bg); color: var(--color-action-hover-text);
+    font-weight: 700;
+}
+
+body[data-custom-theme="ascii"] .item-detail-modal__buttons .action-button i { display: none; }

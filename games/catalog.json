@@ -38,6 +38,24 @@
       "title": "Переводы",
       "icon": "🌐",
       "description": "Переводы зарубежных текстовых игр."
+    },
+    {
+      "id": "modern",
+      "title": "Современные",
+      "icon": "✨",
+      "description": "Новые квесты 2025–2026 годов и работы конкурсов МурКон."
+    },
+    {
+      "id": "puzzles",
+      "title": "Головоломки",
+      "icon": "🧩",
+      "description": "Логические задачи и текстовые мини-игры на URQ."
+    },
+    {
+      "id": "humor",
+      "title": "Юмор и миниатюры",
+      "icon": "🎭",
+      "description": "Шуточные квесты, докучные сказки и короткие миниатюры."
     }
   ],
   "games": [
@@ -46,9 +64,9 @@
       "title": "Mega Quest",
       "author": "RipOs",
       "description": "Самый первый квест в истории URQ: спасите планету от коварного Штора.",
-      "url": "http://rilarhiv.ru/urq/MegaQuest.rar",
-      "entry": "MegaQuest.qst",
-      "categories": ["classic"]
+      "file": "megaquest/megaquest.qst",
+      "categories": ["classic"],
+      "theme": "urq_dos"
     },
     {
       "id": "dagger1",
@@ -312,14 +330,115 @@
       "id": "dvl",
       "title": "Дверь в лето",
       "author": "Demon",
-      "description": "Большая текстовая RPG с ASCII-заставкой (для Mini App).",
-      "url": "http://rilarhiv.ru/urq/doorIntoSun.rar",
-      "entry": "doorIntoSun.qst",
+      "description": "Большая текстовая RPG с ASCII-заставкой и исправленными паузами (для Mini App).",
+      "file": "dvl/dvl.qst",
       "categories": ["classic"],
       "chat": false,
       "theme": "urq_dos",
       "monospace": true,
       "features": ["ascii", "pause_anim", "music", "input"]
+    },
+    {
+      "id": "geroj",
+      "title": "Герой",
+      "author": "Sмерть VoVka",
+      "description": "Классический юмористический квест про деревенского паренька (2002–2003, ред. 1.0+).",
+      "file": "geroj/geroj.qst",
+      "categories": ["classic"],
+      "theme": "urq_dos",
+      "monospace": true,
+      "features": ["ascii"]
+    },
+    {
+      "id": "themagicrill",
+      "title": "Магический родник: Становление",
+      "author": "Олег «сэр Ольгерд» Мушта",
+      "description": "Классическое фэнтези-приключение с параметрами и инвентарём (ред. 1.0.1).",
+      "file": "themagicrill/the_magic_rill.qst",
+      "categories": ["classic"]
+    },
+    {
+      "id": "dungeon",
+      "title": "В зловещем подземелье...",
+      "author": "NecRabbit",
+      "description": "Победитель МурКон 0.5 (2025): побег из зловещего подземелья с загадками и предметами.",
+      "file": "dungeon/dungeon.qst",
+      "categories": ["modern"],
+      "theme": "urq_dos",
+      "hooks": {
+        "fin1": {
+          "ending": true,
+          "effects": [
+            { "type": "fx", "name": "firework" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "murq_team",
+      "title": "Команда MURQ: Последний шанс прокрастинатора",
+      "author": "Мария Лис (Лисмарика)",
+      "description": "Победитель МурКон 0.7 (2026): мета-квест о попытке дописать текстовую игру к бою курантов.",
+      "file": "murq_team_pro/murq_team_1.0.qst",
+      "categories": ["modern"],
+      "theme": "urq_dos",
+      "monospace": true,
+      "features": ["pause_anim", "ascii"],
+      "hooks": {
+        "уровень3": {
+          "effects": [
+            { "type": "fx", "name": "firework" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "lamps",
+      "title": "Лампы Палладина",
+      "author": "Евг",
+      "description": "Победитель МурКон 0.4 (2025): логическая головоломка с тремя цветными лампами в сокровищнице.",
+      "file": "lamps/lamps.qst",
+      "categories": ["modern", "puzzles"]
+    },
+    {
+      "id": "mines",
+      "title": "Сапёр",
+      "author": "Виктор Корянов (редизайн: Евг)",
+      "description": "Классический «Сапёр» на URQ с кликабельным полем и настройкой параметров (для Mini App).",
+      "file": "mines/mines3.qst",
+      "categories": ["puzzles"],
+      "chat": false,
+      "theme": "urq_dos",
+      "monospace": true,
+      "features": ["links_grid", "input"],
+      "hooks": {
+        "win": {
+          "effects": [
+            { "type": "fx", "name": "blast" }
+          ]
+        },
+        "fail": {
+          "effects": [
+            { "type": "fx", "name": "boom" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "nagly",
+      "title": "Самый наглый квест",
+      "author": "Агент 007",
+      "description": "Шуточный квест «20+++» про тигра в зоопарке.",
+      "file": "20/20.qst",
+      "categories": ["humor"]
+    },
+    {
+      "id": "teenbull",
+      "title": "Про белого бычка",
+      "author": "Евгений Бычков",
+      "description": "Первая в URQ докучная сказка.",
+      "file": "teenbull/teenbull.qst",
+      "categories": ["humor"]
     }
   ]
 }

@@ -1,0 +1,206 @@
+; Автор оригинального кода: Виктор Корянов, 2005
+; Редизайн: Евг, 2025
+
+; Значения f#y#_#x#:
+; -1 : Закрыто, пусто
+; 0-8: Открыто, число мин вокруг
+; 9  : Скрытая мина
+; 10 : Мина под флагом (верно)
+; 11 : Пустота под флагом (ошибка)
+
+
+gametitle = "Сапер"
+gameauthor = "Виктор Корянов"
+
+mode_1 = "test"
+mode_2 = "set_mark"
+mode_3 = "clear_mark"
+
+cx=10
+cy=10
+mines_max=30
+prob=0.3
+
+:gen
+mode=1
+mine=0
+mines_placed=0
+i0=0 & i1=cy+1 & j0=0 & j1=cx+1
+instr for_body=gen_fb_clear
+proc forij
+
+i0=1 & i1=cy & j0=1 & j1=cx
+instr for_body=gen_fb
+proc forij
+goto main
+
+:gen_fb_clear
+f#i$.#j$=-1
+end
+
+:gen_fb
+if mines_placed<mines_max and rnd<=prob then f#i$.#j$=9 & mines_placed=mines_placed+1 & end
+f#i$.#j$=-1
+end
+
+:print_opened
+p ##32$##32$##32$##32$; линейку отодвигаем подальше влево
+i=0 & j=1
+:po_loop
+p  #j$ ; раздвигаем цифры
+i=i+1 & j=j+1
+if j=10 then j=0
+if i<cx then goto po_loop
+pln & rj=1
+
+i0=1 & i1=cy & j0=1 & j1=cx
+instr for_body=print_opened_fb
+proc forij
+p #/$
+end
+
+; Вывод поля с клетками
+:print_opened_fb
+if j=1 then pln & p #rj$##32$##32$##32$& rj=rj+1 & if rj=10 then rj=0
+if f#i$.#j$>-1 and f#i$.#j$<9 then p  #f#i$.#j$$ & end
+; mode = 3 - режим снятия пометок, в этом режиме ставим ссылки только на *
+if f#i$.#j$>9 then if mode=2 then p [[#$▼#$|#%mode_#mode$$(#i$, #j$)]]& end else p #$▼#$& end 
+; пустая клетка
+if mode=3 then p #$·#$else p [[#$·#$|#%mode_#mode$$(#i$, #j$)]]
+end
+
+:action ; действия
+;pln #%mode_#mode$$(#action_1$, #action_2$)
+; в зависимости от режима передаем значения x и y в нужную функцию: test/set_mark/clear_mark
+goto #%mode_#mode$$(#action_1$, #action_2$)
+end
+
+:switch_mode
+; переключаем режимы действий тестирование/метка/снять метку
+mode = #switch_mode_1$
+
+:main 
+cls
+proc print_opened
+if not mode then mode = 1
+;pln #mode$ #%mode_#mode$$! mode = '#mode$' mode_#mode$ = '#%mode_#mode$$'
+if mode = 1 then btn switch_mode(1), [Протестировать клетку]else btn switch_mode(1), Протестировать клетку
+if mode = 2 then btn switch_mode(2), [Пометить клетку]else btn switch_mode(2), Пометить клетку 
+;if mode = 3 then btn switch_mode(3), [Снять пометку]else btn switch_mode(3), Снять пометку
+btn open_field, Открыть поле
+btn change_field, Изменить параметры
+end
+
+
+:change_fieldcore
+cf_prev=#%var_tc$
+:cf_input
+p #%tip$ (#cf_prev$): ;
+input #%var_tc$
+if #%var_tc$=0 then #%var_tc$=cf_prev & pln #cf_prev$
+if #%var_tc$<cf_lb then pln Д.б. >=#cf_lb$&goto cf_input
+end
+
+:change_field
+cls ; изменение размеров поля
+instr tip=Размер по x& instr var_tc=cx & cf_lb=1
+input_mask = "*<#cf_lb$..10>" &  input_hint = "#cf_lb$..10" & input_text = "#cx$"
+proc change_fieldcore
+instr tip=Размер по y& instr var_tc=cy
+input_mask = "*<#cf_lb$..10>" &  input_hint = "#cf_lb$..10" & input_text = "#cy$"
+proc change_fieldcore
+instr tip=Max. количество мин& instr var_tc=mines_max & cf_lb=0
+input_mask = "*<#cf_lb$..#cx*cy$>" &  input_hint = "#cf_lb$..#cx*cy$" & input_text = "#mines_max$"
+proc change_fieldcore
+instr tip=Вероятность установки мины& instr var_tc=prob & cf_lb=0
+input_mask = "*<0.0..1.0>" &  input_hint = "0.0 .. 1.0" & input_text = "#prob$"
+prob_prev=prob
+:cf_input_prob
+proc change_fieldcore
+if prob>1 then pln Д.б. в [0##59$ 1]& prob=prob_prev & goto cf_input_prob
+pln Поле           :	#cx$x#cy$
+pln Количество мин :	#mines_max$
+pln Вероятность    :	#prob$
+btn gen, ОК
+btn change_field, Исправить
+end
+
+:test ; проверить метку
+gy = test_1 & gx = test_2 ; вместо ручного ввода по proc getxy
+if f#gy$.#gx$=9 or f#gy$.#gx$=10 then mine=1 & goto open_field
+proc testcore
+goto main
+
+:testcore
+fmines=0
+i0=gy-1 & i1=gy+1 & j0=gx-1 & j1=gx+1
+instr for_body=testcore_fb
+proc forij
+f#gy$.#gx$=fmines
+end
+
+:testcore_fb
+if f#i$.#j$=9 or f#i$.#j$=10 then fmines=fmines+1
+end
+
+:set_mark 
+
+clear_mark = 0 & gy = set_mark_1 & gx = set_mark_2
+
+; Если на клетке нет пометок, устанавливаем ее:
+if f#gy$.#gx$=9 then f#gy$.#gx$=10 & goto main  ; мина
+if f#gy$.#gx$=-1 then f#gy$.#gx$=11 & goto main ; не мина
+
+; Если на этой клетке уже есть пометка:
+if f#gy$.#gx$=10 or f#gy$.#gx$=11 then clear_mark = 1
+
+; Снимаем пометку
+if clear_mark and f#gy$.#gx$=10 then f#gy$.#gx$=9 & goto main
+if clear_mark and f#gy$.#gx$=11 then f#gy$.#gx$=-1 & goto main
+
+goto main
+
+
+:open_field ; показать поле (проверка результата)
+cls
+if not mine then win=1 else win=0
+i0=1 & i1=cy & j0=1 & j1=cx
+instr for_body=open_field_fb
+proc forij
+proc print_opened
+if win=1 then proc win else proc fail
+btn gen, == новое поле ==
+end
+
+:open_field_fb
+if f#i$.#j$=9 or f#i$.#j$=11 then win=0
+if f#i$.#j$>-1 and f#i$.#j$<9 then end
+if f#i$.#j$=9 or f#i$.#j$=10 then f#i$.#j$=10 & end
+i0_back=i0 & i1_back=i1 & j0_back=j0 & j1_back=j1 & i_back=i & j_back=j & for_body_back=for_body
+gy=i & gx=j
+proc testcore
+i0=i0_back & i1=i1_back & j0=j0_back & j1=j1_back & i=i_back & j=j_back & for_body=for_body_back
+end
+
+:forij
+i=i0
+:forloopi
+j=j0
+:forloopj
+proc #%for_body$
+j=j+1
+if j<=j1 then goto forloopj
+i=i+1
+if i<=i1 then goto forloopi
+end
+
+; две локации для красоты
+:fail
+pln
+pln Мина!
+end
+
+:win
+pln 
+pln ==!! Вы верно пометили все мины !!== 
+end

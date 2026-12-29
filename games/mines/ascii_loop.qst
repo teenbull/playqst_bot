@@ -1,0 +1,6 @@
+a_i = 1
+a_max = 255
+:a_loop
+	p #a_i$ ## #a_i$$ | ;
+	a_i = a_i + 1
+	if a_i <= a_max then goto a_loop

@@ -1,0 +1,2632 @@
+gametitle = "Дверь в лето"
+:intro1
+t = 99
+; [От Евга]: В оригинальной игре использовался незадокументированный баг паузы (что-то связанное с неспособностью правильно отмерять паузы менее секунды). 
+; Сейчас этого бага нигде нет, поэтому вместо 999 используется 99.
+cls
+pln 
+pause #t$
+pln
+pln
+pln
+pln                       ___  
+pause #t$
+pln    ___________        | |   
+pause #t$
+pln  / =========  \       | | 
+pause #t$
+pln /==============\______| |_________  
+pause #t$
+pln |               |          ______/
+pause #t$
+pln | |------|      |  ____     |  
+pause #t$
+pln | |      |      |  |  |     |
+pause #t$
+pln | |      |      |  |  |     |
+pause #t$
+pln | |______|      |  |  |     |===
+pause #t$
+pln |_______________|__|__|_____|+++
+proc menu
+pause 1000
+goto start
+end
+
+:menu
+pln
+pln      Дверь в лето v 0.91 
+pln
+pln  Demon  (demongamer@narod.ru) 
+pln     Как умеем, так и пишем
+pln
+btn givename,Начать
+btn startAbout,О создании игры
+btn startDo,Советы и вообще все что можно
+btn startFank,Благодарности
+end
+
+:dom
+urq_delay=0
+pln                       ___
+pln    ___________        | |  
+pln  / =========  \       | | 
+pln /==============\______| |_________ 
+pln |               |          ______/ 
+pln | |------|      |  ____     |   
+pln | |      |      | _|__|_    | 
+pln | |      |      ||+|__|+|   |    
+pln | |______|      | =|==|=    |=== 
+pln |_______________|__|__|_____|+++
+end
+
+
+
+:intro1a
+cls
+pln
+pln                          
+pln                           
+pln                         %%%
+proc dom
+proc menu
+end 
+
+:intro1b
+cls
+urq_delay=0
+pln 
+pln
+pln                          %%%
+pln                         %%%
+proc dom
+proc menu
+end 
+
+:intro1c
+cls
+urq_delay=0
+pln
+pln                            %%%
+pln                          %%%
+pln                         %%%
+proc dom
+proc menu
+end 
+
+:intro1d
+cls
+urq_delay=0
+pln
+pln                          %%%%%
+pln                          %%%
+pln                         %%%
+proc dom
+proc menu
+end 
+
+:intro1e
+cls
+urq_delay=0
+pln                           %%%%%%
+pln                          %%%%%
+pln                          %%%
+pln                         %%%
+proc dom
+proc menu
+end 
+
+:start
+proc intro1a
+pause 1000
+proc intro1b
+pause 1000
+proc intro1c
+pause 1000
+proc intro1d
+pause 1000
+proc intro1e
+pause 1000
+goto start
+end 
+
+:startAbout
+urq_delay=10
+pln Трудно написать хорошую игру меньше чем за месяц. Еще труднее не оставить в ней кучу багов и ляпов. К сожалению, я оказался именно в таком положении. Пришлось урезать сюжет вдвое и приключения в двух храмах просто вырезать... Почти весь последний день ушел на отлов багов и разнообразных глюков. На корректирование текста времени уже не осталось. Зато теперь игра проходится уж четырьмя путями точно. За пятый не ручаюсь - он сложный и его так просто не найти. После конкурса, если народ примет игру, буду редактировать все это и писать продолжение... надеюсь... 
+btn startAbout,О создании игры
+btn startDo,Советы
+btn startFank,Благодарности
+btn intro1,Назад
+end 
+
+:startDo
+urq_delay=10
+pln Игра тестировалась на версии urq_dos 1.35 beta 1 [WCL] и просто urq_dos 1.35. Вроде все работало... ну, почти все. Напомню что музыка програмно запустится лишь в версии wsl, в противном случае запускаете вручную. #/$ ----------------- #/$ Это не совсем квест. Здесь всего несколько смертельных ситуаций и лишь несколько легких квестовых задач школьного уровня. Я пытался создать жизненные ситуации, когда результат действий будет виден позже - в конце приключения. Из-за этого результаты у каждого игрока могут различаться. Так же как и прохождение, как таковое. И если вы один раз прошли игру, это значит, что её можно пройти четырьмя другими путями и они могут быть куда длиннее первого.
+pln Парочка советов: #/$ 1) Ваш персонаж - женщина. Соответственно советую выбирать женские имена. Иначе будут ляпы, портящие всю атмосферу игры. #/$ 2) Если вы не можете пройти какой-то момент, не думайте сразу что это баг. На практическом опыте проходимость игры доказана. #/$ 3) Абсолютно любое действие, либо не действие может повлиять на результат. #/$ 4) Многие вещи в игре зависят от РНД и времени. Например, случайные встречи и происшествия. #/$ 5) Время которое вы видите на экране не точно. В средневековье о точности не могло быть и речи. Поэтому и появляется некоторое примерно значение, которые вы определяется по солнцу или звездам. К сожалению, даже это зачение иногда выглядит странно. Вопрос "почему такое происходит?"-сродни "почему глючит виндоус?". Каждый даст свой ответ. #/$ 6) У вас будет три вида денег. Курс: 10 медных - 1 серебряный, 10 серебряных - 1 золотой. Деньги будут переходить в более крупные монеты по этому курсу автоматически. (Например, 14 серебряных станут 1 золотым и 4 серебряными) #/$ Ну и последний совет "Be Happy!" (c) 
+btn startAbout,О создании игры
+btn startDo,Советы
+btn startFank,Благодарности
+btn intro1,Назад
+end 
+
+:startFank
+urq_delay=10
+pln Самая первая благодарность - Евгу (бревно, превно). Он мужественно корпел над этим текстом, исправляя орфографию и грамматику. Без него, вы растерзали бы меня за такое знание русского языка. Ну и, конечно же, спасибо Вику. Он, вообще-то, не помогал, но все-таки терпел мои реплики в ирке и страдал, ожидая данное творение. А также, всему уркиному сообществу - они меня терпели и почти не издевались надо мной :) #/$ #/$ А еще - благодарность Silent Hill. Он, без разговоров, претерпел некоторое надругательство и отдал два музыкальный файла. :)  #/$ А еще спасибо Роберту Хайнлайну. Его книга задала настроение при написании этой игры. А еще дала ей название (хотя я об этом и не знал).
+btn startAbout,О создании игры
+btn startDo,Советы
+btn startFank,Благодарности
+btn intro1,Назад
+end 
+end
+
+:givename
+urq_delay=10
+timOfMusikStart=time
+musEnMust=time+182
+musNam=1
+p Введите ваше имя.
+input_text = "Ратри" ; jurq fix
+instr name=
+input name
+startgame=1
+timHour = 10
+timMin = 0
+timDay = 1
+timGo = 5
+sellimMust = 1
+GoodStreetInMeeet1Must=1
+homeInSecretMoneyGold = 30
+homeInSecretMoneySil = 80
+homeInSecretMoneyMed = 90
+homeInSecretStone = 1
+homeInSecretKnife = 1 
+p Хотите ли вы всегда узнавать время в игре? (опция может быть изменена в инвентаре). Введите в положительном случае "1" (без кавычек). #/$
+input_text = "1" & input_mask = "#"; jurq fix
+input tim
+pln 
+pln Музыка? Если у вас Wcl urq_dos вы можете её услышать. В противном случае, запускаете из папки с игрой вручную. Нужно ли её запускать, повторять и изменять по замыслу автора? ("1"-да) 
+input_text = "1" & input_mask = "#"; jurq fix
+input musRepeat
+if musRepeat=1 then musNam=1 & play SH_True.mid
+timOfMusikStart=time
+musEnMust=time+182
+musNam=1
+btn market, Вперед...
+end
+
+
+:common
+temp=0 
+test=0
+if musNam=1 and musRepeat=1 and time>musEnMust then play SH_True.mid
+timMin = timMin + timGo
+; [От Евга]: добавлено >= для 60 минут и 24 часов. Было просто > что могло выдавать время вида 10:60.
+if timMin >= 60 then timMin=0 & timHour = timHour +1
+if timHour >= 24 then timHour=0 & timDay = timDay +1
+timGo=5
+if tim = 1 then proc testTim & pln #timYouHour$:#timYouMin$ День #timYouDay$
+if GoodStreetInMeeet1=1 then proc GoodStreetInMeet
+if timDay = 2 and timDayWas = 0 and vollWasMoney=0 then childrenSteelMeet=1 & vollWasMoney=1 & proc Vol1
+if shopWeaponInSellerAboutKniefTakeSeller = 1 and timYouDayMustbe>=timDay and weaponSellerLostWas=0 then weaponSellerAboutNews=1 &  weaponSellerLostWas=1
+temp=0
+test=0
+end
+
+
+:childrenSteel
+if timHour>15 then temp=6
+if timHour<15 then temp=4
+if childrentakeMoney>0 then temp=temp+3
+test=rnd*10
+if test>=temp then goto childrenSteelMeet
+temp=0
+test=0
+end
+
+:testTim
+; [От Евга]: 
+; Здесь масса Демон пытается ввести случайную погрешность при показе времени в (+/- 30 минут) и +/- час. Однако в алгоритме баг - время легко может уйти в минус... А, поскольку это происходит каждый ход - время еще и будет скакать туда-сюда.
+; Думаю, идея была в том, чтоб запутать игрока и ввести неверное чувство времени. В самом коде в условиях событий все равно проверяется только реальное время. Также в коде есть подсказка в виде переменной timKnow, которая приравнивает ваше восприятие времени к реальному времени, но, к сожалению, это нигде не используется в игре. Скорее всего, Демон не успел дописать этот функционал.
+; Решение - пока приравнять восприятие времени к реальном времени.
+
+;timYouHour = timHour
+;timYouMin = timMin
+;timYouDay = timDay
+;temp=RND*10
+;temp2=RND*10
+;if temp > 5 then timYouHour=timYouHour+1
+;if temp < 5 then timYouHour=timYouHour-1
+;if temp2 > 5 then timYouMin=timYouMin+30
+;if temp2 < 5 then timYouMin=timYouMin-30
+;if timYouMin > 60 then timYouMin=0 & timYouHour = timYouHour +1
+;if timYouHour > 24 then timYouHour=0 & timYouDay = timYouDay +1
+;if timKnow = 1 then timYouHour = timHour & timYouMin = timMin & timYouDay = timDay
+
+timYouHour = timHour & timYouMin = timMin & timYouDay = timDay
+temp=1
+end
+
+:testrnd
+testrndvalue = RND * 10
+end
+
+:changemoney
+if moneyMed>10 then a=moneyMed/10 & fp_prec=0 & b=#a$ & moneySil=moneySil+b & fp_prec=1 & c=#a$ & d=b-c & d=d*10 & moneyMed=moneyMed-d
+if moneySil>10 then a=moneySil/10 & fp_prec=0 & b=#a$ & moneyGold=moneyGold+b & fp_prec=1 & c=#a$ & d=b-c & d=d*10 & moneySil=moneySil-d
+inv+ #moneyMed$,Медных
+inv+ #moneySil$,Серебряных
+inv+ #moneyGold$,Золотых
+end
+
+:changemoney1
+if moneyMed>10 then a=moneyMed/10 & fp_prec=0 & b=#a$ & moneySil=moneySil+b & fp_prec=1 & c=#a$ & d=b-c & d=d*10 & moneyMed=moneyMed-d
+if moneySil>10 then a=moneySil/10 & fp_prec=0 & b=#a$ & moneyGold=moneyGold+b & fp_prec=1 & c=#a$ & d=b-c & d=d*10 & moneySil=moneySil-d
+inv- #moneyMed$,Медных
+inv- #moneySil$,Серебряных
+inv- #moneyGold$,Золотых
+end
+
+
+:meetBadGues
+temp=0
+test=rnd*100
+if childrentakeMoney=3 then temp=temp+70
+if childrentakeMoney=2 then temp=temp+50
+if childrentakeMoney=1 then temp=temp+30
+if childrentakeMoney=0 then temp=temp+10
+if clothWear = 1 then temp=temp+40
+if temp>test then goto meetBadGuesMeet
+goto #%локация$
+end
+
+
+
+:selNews
+test=0
+temp=0
+if yougueswin=2 and newAbBadGues=0 then newAbBadGues=1 & temp=1 & newOfSellim="Тут недавно прошел слух, что одна из банд Черного Района охотится за какой-то девчонкой, что магией изуродовала несколько их парней. Вот смех-то! Над ними полгорода смеется!"
+
+if VollMoney>0 and newAbVollMon=0 and temp=0 then newAbVollMon=1 & temp=1 & newOfSellim="Хм, тут я недавно твоего Волграва видел. Он был весьма опечален. К тому же пьян. Говорил что-то о деньгах. Заработает мол... Не знаю как, но вряд ли это было безопасно в его положении. Я пытался отговорить, но..."
+
+if GoodStreetInMeetSteelit=1 and newAbVollStealGoodStreet=0 and temp=0 then newAbVollStealGoodStreet=1 & temp=1 & newOfSellim="Тут, я слышал, какой-то тип ходил, все выспрашивал о тебе. Судя по всему он из Высоких. Ты там что-то наделала, а? Погадала не то?"
+
+test=dansetimeDay-2
+if danserMis=1 and test=timDay and newAbDanserSteal=0 and temp=0 then newAbDanserSteal=1 & temp=1 & newOfSellim="Представляешь, ограбили ювелира на Торговой улице! Ни решетка, ни охрана не спасли. Говорят, это танцор теней поработал! Вот только и ему досталось. Там сюрприз какой-то был... ладно, тебе-то какая разница..."
+
+if weaponSellerAboutNews=1 and newAbWeaponSeller=0 and temp=0 then newAbWeaponSeller=1 & temp=1 & newOfSellim="На Торговой улице опять что-то случилось. Вломились в оружейную лавку и навели там шороху. Стража в это время где-то прохлаждалась. Когда подошли - дом уже был вскрыт, а его хозяину... как его... Криворуку, кишки выпустили. Выгребли все оружие, какое нашли. На кой черт? Как будто оружия не хватает... Эх, куда город катится? Скоро в Высоком квартале дома падать будут..."
+
+if homeForgeWas=1 and newAbForge=0 then newAbForge=1 & temp=1 & newOfSellim="Тут слух идет, что в одной из кузней на Торговой улице наковальня сломалась. Нда, не повезло кому-то... А, стой. Не у тебя ли сломалась? Точно, ты. Вот, глаза, а..." & sellimSayAboutForge=1
+
+if temp=0 and newAb1=0 then temp=1 & newAb1=1 & newOfSellim="Слышал, что вчера в черном квартале спалили несколько домов. Весьма странный огонь был - его никак не могли потушить"
+
+if temp=0 and newAb2=0 then temp=1 & newAb2=1 & newOfSellim="Говорят живодеры их храма войны внезапно активизировались, забегали как муравьи утром. То ли ищут кого, толи пугают. Кой жрец их знает..."
+
+end
+
+
+
+                    ;Встречи с бандитами
+:meetBadGuesMeet
+meetBadGuesNumb1=4
+meetBadGuesNumb2=4
+meetBadGuesMeetWas=1
+badGuesLine=0
+meetBadGuesMeetWas=1
+youLife=3
+pln Смеркалось, #%name$ спокойно шла по улице, когда позади неё послышались быстро приближающиеся шаги. #%name$ быстро отходит в тень и поворачивается. К ней сзади приближаются двое мрачного вида мужчины. Руки их лежат на ножах: #/$ - Эй, малышка, не хочешь поболтать языком?
+btn meetBadGuesMeetRun1,Бежать в переулок
+btn meetBadGuesMeetRun2,Бежать в по улице в сторону площади
+if Красивый кинжал then btn meetBadGuesMeetStay1,Вынуть кинжал
+if Серебряный стилет then btn meetBadGuesMeetStay1a,Вынуть серебряный нож
+btn meetBadGuesMeetStay2,Остановиться
+end 
+
+:meetBadGuesMeetRun2
+meetBadGuesStreetRun=1
+goto meetBadGuesMeetRun1
+end
+
+
+:meetBadGuesMeetRun1
+test=RND*10
+p #%name$ бежит 
+if meetBadGuesStreetRun=1 then pln по улице. Возможно, удастся скрыться от них...
+if meetBadGuesStreetRun=0 then pln в переулок. Возможно, удастся скрыться от них...
+if test>5 then badGuesLine=badGuesLine-1 & pln топот погони удаляется... 
+if test<=5 then badGuesLine=badGuesLine+1 & pln погоня приближается!
+if badGuesLine=3 then goto meetBadGuesMeetFind
+if badGuesLine=-3 then goto meetBadGuesAway
+test=RND*10
+if test>6 then temp=1 & btn meetBadGuesMeetRun1,Вправо
+test=RND*10
+if test>6 then temp=1 & btn meetBadGuesMeetRun1,Влево
+test=RND*10
+if test>6 then temp=1 & btn meetBadGuesMeetRun1,Вперед
+if temp=0 then goto meetBadGuesMeetStop
+end
+
+:meetBadGuesAway
+pln Ха, толстомордые не догнали #%name$!
+goto squard
+end
+
+:meetBadGuesMeetFind
+pln  Они настигли вас! 
+pln А вот и враги. Двое мужчин выскочили из-за поворота, увидели #%name$... Мужчины переглянулись и заулыбались, вытащили свои ножи и подошли ближе.
+goto meetBadGuesMeetSpeak
+end
+
+:meetBadGuesMeetStop
+p Тупик! Дальше бежать некуда. Придется встретиться с противником. 
+pln А вот и враги. Двое мужчин выскочили из-за поворота, увидели #%name$... Мужчины переглянулись и заулыбались, вытащили свои ножи и подошли ближе.
+goto meetBadGuesMeetSpeak
+end
+
+:meetBadGuesKnowKill
+pln - Ты убила наших друзей, ты поплатишься! #/$ Один из мужчин вынул арбалет...
+btn meetBadGuesKnowKilla,Вправо!
+btn meetBadGuesKnowKilla,Влево!
+btn meetBadGuesKnowKillb,Гордо поднять голову!
+end
+
+:meetBadGuesKnowKilla
+pln Вы двигаетесь в сторону, когда мужчина нажимает на курок... Поздно. Болт впивается вам в шею... Боль и теплота сливаются в одно... это конец.
+end 
+
+:meetBadGuesKnowKillb
+pln Вы стоите на месте, когда мужчина нажимает на курок... Поздно. Болт впивается вам в шею... Боль и теплота сливаются в одно... это конец.
+end 
+
+:meetBadGuesMeetSpeak
+temp=0
+meetBadGuesNumb=2
+if yougueswin=2 then goto meetBadGuesKnowKill
+if childrentakeMoney=3 or childrentakeMoney=2 then temp=1 & p - Эй, малышка. Мы слышали, у тебя есть лишние деньги, не поделишься?
+if childrentakeMoney=0 then temp=1 & p - Эй, малышка, не поделишься деньгами? 
+if clothWear = 1 and temp=1 then p Да и наряд у тебя не из бедных... так что деньги давай!
+pln 
+if Красивый кинжал then btn meetBadGuesMeetStay1,Вынуть кинжал
+if Серебряный стилет then btn meetBadGuesMeetStay1a,Вынуть серебряный нож
+btn meetBadGuesMeetStay2,Ждать
+end
+
+
+:meetBadGuesMeetStay1
+pln #%name$ вынула кинжал и приготовилась к бою.
+knifeInHand=1
+goto badguesttestingTempVar
+end
+
+:meetBadGuesMeetStay1a
+pln #%name$ вынула серебряный нож и приготовилась к бою.
+knifeInHand=2
+goto badguesttestingTempVar
+end
+
+:meetBadGuesBattle
+if knifeInHand>0 then btn meetBadGuesBattle1a,Ударить оружием
+btn meetBadGuesBattle1a,Ударить рукой
+if meetBadGuesNumb=2 and knifeInHand>0 then btn meetBadGuesBattle1b,Ударить оружием другого
+if meetBadGuesNumb=2 then btn meetBadGuesBattle1b,Ударить рукой другого
+btn meetBadGuesBattleOutWeapon,Бросить оружие
+end
+
+:meetBadGuesBattle1a
+fight=1
+goto meetBadGuesBattle1
+end
+
+:meetBadGuesBattle1b
+fight=2
+goto meetBadGuesBattle1
+end
+
+
+:meetBadGuesBattle1
+temp=rnd*10 
+test=5
+if knifeInHand>0 then test=3
+if test>temp then temp=1
+if youCanStrikeGues=1 then youCanStrikeGues=0 & temp=1
+test=0
+if knifeInHand=1 and temp=1 and fight=1 then test=1 & pln #%name$ ткнула первого мужчину кинжалом в живот. Он вскрикнул и свалился замертво. & meetBadGuesNumb1=meetBadGuesNumb1-5 & meetBadGuesNumb=meetBadGuesNumb-1
+if knifeInHand=2 and temp=1 and test=0 and fight=1 then test=1 & pln #%name$ ткнула первого мужчину стилетом в живот. Он вскрикнул и схватился за рану. & meetBadGuesNumb1=meetBadGuesNumb1-2
+if knifeInHand=0 and temp=1 and test=0 and fight=1 then test=1 & pln #%name$ ткнула первого мужчину кулаком в живот. Он тяжело выдохнул воздух. & meetBadGuesNumb1=meetBadGuesNumb1-1
+
+if knifeInHand=1 and temp=1 and fight=2 then test=1 & pln #%name$ ткнула первого мужчину кинжалом в живот. Он вскрикнул и свалился замертво. & meetBadGuesNumb2=meetBadGuesNumb2-5 & meetBadGuesNumb=meetBadGuesNumb-1
+if knifeInHand=2 and temp=1 and test=0 and fight=2 then test=1 & pln #%name$ ткнула первого мужчину стилетом в живот. Он вскрикнул и схватился за рану. & meetBadGuesNumb2=meetBadGuesNumb2-2
+if knifeInHand=0 and temp=1 and test=0 and fight=2 then test=1 & pln #%name$ ткнула первого мужчину кулаком в живот. Он тяжело выдохнул воздух. & meetBadGuesNumb2=meetBadGuesNumb2-1
+
+if temp=0 then pln Вы промахнулись
+if meetBadGuesNumb1<1 then pln Первый мужчина мертв
+if meetBadGuesNumb2<1 then pln Второй мужчина мертв
+
+if meetBadGuesNumb<1 then pln #%name$ победила! & youLose=0 & goto meetBadGuesResult
+
+temp=0
+test=5
+temp=RND*10
+if test>temp then temp=1
+test=0
+if temp = 1 and meetBadGuesNumb>0 then guestarget=1 & pln Мужчина ударил вас рукой. & youLife=youLife-1
+if guestarget=0 then pln Мужчина бъет вас рукой. Промах!
+guestarget=0
+temp=0
+test=5
+temp=RND*10
+if test>temp then temp=1
+test=0
+if temp = 1 and meetBadGuesNumb>1 then guestarget=1 & pln Второй мужчина ударил вас. & youLife=youLife-1
+if youLife<1 then pln Они выбили у вас оружи и схватили! & youLose=1 & goto meetBadGuesMeetStay2a
+if guestarget=0 then pln Мужчина пытается скинуть вас на землю толчком. Промах!
+goto meetBadGuesBattle
+end
+
+
+:meetBadGuesBattleOutWeapon
+pln #%name$ бросила оружие.
+meetBadGuesBattleWas=1
+goto meetBadGuesMeetStay2
+end
+
+
+
+:meetBadGuesMeetStay2
+if yougueswin=2 then goto meetBadGuesKnowKill
+if knifeInHand>0 and meetBadGuesBattleWas=0 then pln Мужчины злобно поглядели на вас и разошлись в стороны, окружая. Ножи оказались засунутыми за пояс, а в руках появились дубинки & goto meetBadGuesBattle
+if knifeInHand=0 or meetBadGuesBattleWas=1 then knifenearhead=1 & pln Мужчины приблизились. Один спрятал кинжал и принялся #%name$ ощупывать в поисках денег. Другой приставил нож к горлу.
+btn meetBadGuesMeetStay2a,Стоять спокойно
+if meetBadGuesBattleWas=0 then btn meetBadGuesMeetStay2b,Попробовать ударить
+end
+
+:meetBadGuesMeetStay2b
+pln Вы пытаетесь ударить мужчину, но острая боль в горле прерывает ваше движение. Тепло и холод сливаются... это конец...
+end
+
+:meetBadGuesMeetStay2a
+p Мужчина обследовал ваше тело, достал все деньги, & youLoseGueMoneyG=Inv_Золотых & youLoseGueMoneyS=Inv_Серебряных & youLoseGueMoneyM=Inv_Медных & invkill Золотых & invkill Серебряных & invkill Медных
+
+if Серебряный стилет then p стилет, спрятал его у себя & youLoseGueKnife=1 & invkill Серебряный стилет
+if Красивый кинжал then p но кинжал не обнаружил.
+pln
+pln Усмехнувшись, мужчина полез принялся снимать с вас одежду... 
+if meetBadGuesNumb=2 then pln Второй все еще держал нож возле вашего лица.
+btn meetBadGuesMeetStay2a1,Не бороться
+if meetBadGuesBattleWas=0 and youLose=0 then btn meetBadGuesMeetStay2b,Попробовать ударить
+end
+
+:meetBadGuesMeetStay2a1
+pln Мужчина не стал торопиться. Медленно сняв с #%name$ юбку и порвав платье, он расстегнул ширинку... Секунда и он вошел в #%name$. Грубо, не считаясь с её болью от такого насилия. Он входил и входил в неё.  
+if meetBadGuesNumb=2 then pln Второй спрятал нож и торопливо начал расстегиваться сам.
+youCanStrikeGues=1
+knifeInHand=1
+if youLose=0 then btn meetBadGuesBattle1,Попробовать ударить
+btn meetBadGuesMeetStay2a2,Лежать дальше
+end 
+
+:meetBadGuesMeetStay2a2
+p Мужчина закончил свое дело
+if meetBadGuesNumb=2 then p , но его продолжил другой.
+pln Спустя десять минут, вы остались одна. Без денег и почти без оружия.... 
+meetBadGuesResultWas=meetBadGuesResultWas+1
+goto squard
+end
+
+
+
+
+:badguesttestingTempVar
+if knifeInHand>0 then btn meetBadGuesBattle1a,Ударить оружием
+btn meetBadGuesBattle1a,Ударить рукой
+if meetBadGuesNumb=2 and knifeInHand>0 then btn meetBadGuesBattle1b,Ударить оружием другого
+btn meetBadGuesMeetStay2,Ждать
+end 
+
+
+
+
+:meetBadGuesResult
+youLoseGueMoneyS=youLoseGueMoneyS+40
+youLoseGueMoneyM=youLoseGueMoneyM+20
+p #%name$ осмотрела тела убитых. Шваль. Шакалы. Такие нападают только на детей и женщин с целью добыть лишнюю бутылку и пережить следующую ночь. В их карманах обнаружилось: несколько ножей, #youLoseGueMoneyG$ золотых, #youLoseGueMoneyS$ серебряных, #youLoseGueMoneyM$ медных
+if youLoseGueKnife=1 then inv+ Серебряный стилет & pln и серебряный стилет
+inv+ #youLoseGueMoneyG$,Золотых
+inv+ #youLoseGueMoneyS$,Серебряных
+inv+ #youLoseGueMoneyM$,Медных
+inv+ Ножи
+yougueswin=yougueswin+1
+meetBadGuesResultWas=meetBadGuesResultWas+1
+goto squard
+end
+
+
+
+
+
+
+
+           ;Воровство детей             
+
+:childrenSteelMeet
+pln #%name$ идет по улице, когда к ней подбежала группа ребятишек не старше десяти лет: #/$ - Красавица, дай монетку!
+if Медных or Серебряных or Золотых then btn childrenSteelMeetYes,Дать медную монетку
+btn childrenSteelMeetNo,Не давать
+end
+
+:childrenSteelMeetYes
+temp=0
+if Золотых then inv- 1,Золотых & temp=1
+if Серебряных and temp=0 then inv- 1,Серебряных & temp=1
+if Медных and temp=0 then inv- 1,Медных & temp=1
+pln #%name$ кидает детям монетку. Те бросаются на неё, вырывая друг у друга.
+goto childrenSteelMeetAway
+end
+
+
+:childrenSteelMeetNo
+pln - А ну, кыш отсюда! Нет у меня денег!
+goto childrenSteelMeetAway
+end
+
+:childrenSteelMeetAway
+childrenSteelMeet=1
+p #%name$ провожает взглядом детей, осматривает тайники... 
+if Золотых then pln Так и есть - одного злотого как не бывало. Вот и делай хорошее... & inv- 1,Золотых & childrentakeMoney=3 & goto #%локация$
+if Серебряных then pln Так и есть - одного серебряного как не бывало. Вот и делай хорошее... & inv- 1,Серебряных & childrentakeMoney=2 & goto #%локация$
+if Медных then pln Так и есть - одного медного как не бывало. Вот и делай хорошее... & inv- 1,Медных & childrentakeMoney=1 & goto #%локация$
+pln Нет, все в порядке...
+childrentakeMoney=999
+goto #%локация$
+end
+
+
+
+
+
+              ;Взял деньги из тайника
+:Vol1
+temp=0
+if homeInSecretMoneyGold<1 and homeInSecretMoneySil<10 then volMoneyMustTake=1
+if homeInSecretMoneyGold>2 then a=homeInSecretMoneyGold/2 & fp_prec=0 & b=#a$ & homeInSecretMoneyGold=homeInSecretMoneyGold-b & temp=1 & VollTakeG=b & vollSteal=1
+if homeInSecretMoneySil>0 then VollTakeS=homeInSecretMoneyGold & homeInSecretMoneyGold=0 & temp=1
+timDayWas=1 & vollSteal=1
+if temp=0 then VollMoney=1
+if temp=1 then VollMoney=2
+end
+
+
+
+     ;Встреча в районе высокого квартала
+
+:GoodStreetInMeet1
+локация = ""
+pln #%name$ спокойно идет по улице, как вдруг кто-то хватает её за руку. #/$ - Вы - #%name$, гадалка? Какое счастье что вы здесь! -вскричала молоденькая девушка. По её белой одежде и корзинке в руке можно легко догадаться, что это одна из служанок в каком-то богатом доме. Не дожидаясь вашего ответа, она тянет вас в сторону одного из особняков на этой улице.
+btn GoodStreetInMeet1GoAskNo,Отказаться идти
+btn GoodStreetInMeet1InHouse,Последовать за ней
+GoodStreetInMeeet1test=1
+end
+
+:GoodStreetInMeet1GoAskNo
+pln #%name$ вырывается из рук девушки и отступает: #/$ -Я не пойду вслепую. Что вам нужно? #/$Девушка явно смущена. Она начинает ломать руки: #/$ -Ну пожалуйста, Госпожа вам все объяснит! 
+GoodStreetInMeet1GoAskNo=1
+btn goodstreetIn,Отказаться идти
+btn GoodStreetInMeet1InHouse,Последовать за ней
+end
+
+:GoodStreetInMeet1InHouse
+pln #%name$ пошла вслед за девушкой. Они быстро шли по улицам пока не приблизились к одному из самых внушительных особняков на улице. Девушка остановилась у ворот и открыла ключом небольшую дверцу. Потом она повела #%name$ через кусты к задней части дома. Там она снова открыла ключом черный ход и повела по длинным коридорам вглубь дома, пока не дошла до небольшой темной дверки. Она прошептала: #/$  -Спасибо что согласились, Госпожа ждет вас. #/$ #%name$ открыла дверь и увидела небольшую комнату с затемненными черной материей окнами. Сумрак не давал рассмотреть в комнате практически ничего кроме стола, на котором лежала колода Тарро, и двух стульев. Между двух окон, так, чтобы хуже всего было видно, стояла невысокая фигура. Сделав шаг вперед, она обратилась к #%name$ низким женским голосом: #/$ - Пожалуйста, #%name$, погадайте мне.
+btn GoodStreetInMeet1InHouseWomenAsk1, - Откуда вы знаете мое имя?
+btn GoodStreetInMeet1InHouseWomenAsk2, - Что я с этого получу?
+btn GoodStreetInMeet1InHouseWomenAsk1, - Кто вы и зачем такая секретность?
+btn GoodStreetInMeet1InHouseWomenAskYes, - Согласна
+btn GoodStreetInMeet1InHouseWomenAskNo, - Нет
+end
+
+:GoodStreetInMeet1InHouseWomenAsk1
+pln - Если вы выполните мою просьбу, я отвечу на ваши вопросы. Вы согласны?
+btn GoodStreetInMeet1InHouseWomenAskYes,Согласна
+btn GoodStreetInMeet1InHouseWomenAskNo,Нет
+end
+
+:GoodStreetInMeet1InHouseWomenAsk2
+pln  -Потому что я знаю вашу беду. Думаю я смогу помочь вам в этом случае. Итак?
+btn GoodStreetInMeet1InHouseWomenAskYes,Согласна
+btn GoodStreetInMeet1InHouseWomenAskNo,Нет
+end
+
+:GoodStreetInMeet1InHouseWomenAskNo
+pln -Это ваше дело и вам решать. Вы не измените своего решения?
+btn GoodStreetInMeet1InHouseWomenAskYes,Согласна
+btn GoodStreetInMeet1InHouseWomenAskNo2,Нет
+end
+
+
+:GoodStreetInMeet1InHouseWomenAskNo2
+pln Женщина достает из одежд колокольчик и звонит. Буквально через секунду входит уже знакомая вам девушка. "Проводи её до ворот", - говорит женщина. Та послушно кивает и выводит вас из комнаты. Вы идете вслед за ней по уже знакомому маршруту. Внезапно #%name$ вспоминает, что дальше по коридору будет стоять небольшой серебряный подсвечник. Среди всего этого богатства, вряд ли в ближайшее время кто-то заметит пропажу столь незначительной вещи. Хотите попробовать его украсть?
+btn GoodStreetInMeet1InHouseTakeSik,Взять
+btn GoodStreetInMeet1InHouseTakeSikNo,Пройти мимо
+pause 20000
+goto GoodStreetInMeet1InHouseTakeSikNo
+end
+
+:GoodStreetInMeet1InHouseTakeSik
+pln Следуя за девушкой #%name$ незаметно расстегнула рубашку и, схватив подсвечник со столика, спрятала его под ней. Девушка, кажется, ничего не заметила.
+inv+ Подсвечник
+GoodStreetInMeetSteelit=1
+goto GoodStreetInMeet1InHouseAway
+end
+
+:GoodStreetInMeet1InHouseTakeSikNo
+pln Решив не рисковать, #%name$ проходит мимо.
+goto GoodStreetInMeet1InHouseAway
+end
+
+:GoodStreetInMeet1InHouseAway
+pln Девушка выводит вас из дома тем же маршрутом, открывает калитку и тут же закрывает её за вами.
+goto goodstreetIn
+end
+
+:GoodStreetInMeet1InHouseWomenAskYes
+pln  - Я согласна. #/$ - Что ж, хорошо. #/$ Женщина садится за стол и указывает вам на тарро. #%name$ так же садится за стол.
+if Тарро then btn GoodStreetInMeet1InHouseWomenTarroIs,Взять свою колоду
+btn GoodStreetInMeet1InHouseWomenFuture,Взять со стола колоду и гадать
+end
+
+:GoodStreetInMeet1InHouseWomenTarroIs
+pln #%name$ отрицательно качает головой, - "У меня есть своя" и достает карты Тарро.
+womentarrofuture = 1
+goto GoodStreetInMeet1InHouseWomenFuture
+end
+
+:GoodStreetInMeet1InHouseWomenFuture
+p #%name$ осторожно берет Тарро и начинает раскладывать карты на столе:
+if womentarrofuture = 1 then pln Расцвет, Мужчина, Смерть
+if womentarrofuture = 0 then pln Расцвет, Мужчина, Деньги
+pln Женщина долго смотрит на карты... потом тихо произносит: #/$ - Боюсь, я обманула вас, #%name$. Я не смогу помочь вам. И вы помочь мне тоже не сможете. Вот вам двадцать золотых за труды.
+inv+ 20,Золотых
+goto GoodStreetInMeet1InHouseWomenAskNo2
+end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    ;Селлим
+
+
+:sellim
+if timHour < 18 and timHour > 4 then temp=1
+temp2=RND*10
+if temp2<temp then sellimNow = 1
+if temp2>temp then sellimNow = 0
+if sellimMust=1 then SellimNow = 1
+if sellimMust=2 then SellimNow = 0
+sellimMust=0
+if sellimNow = 1 then cls 
+if sellimNow = 1 then goto sellimTalk
+end
+
+:sellimTalk
+pln Около стены вы видите старого Селлима, что, как обычно, устроился прямо посреди грязи.
+btn sellimSee,Осмотреться
+btn sellimSay,Подойти
+btn sellimAway, Уйти
+sellimNow=0
+end
+
+:sellimSee
+pln Селлим никогда не имел достаточно денег на содержание собственного дома, потому как никогда не работал, предпочитая любые возможности дохода, которые не сопряжены с риском для жизни. Селлим всегда жил в грязи и нищете, спуская все деньги в тавернах и борделях. Однако, не смотря на все это, он отнюдь не глуп и старается вести себя более-менее честно. Он  из тех, кого называют черными бардами или, лучше сказать, сказителями. В свои 40 с лишним лет Селлим немало повидал, но еще больше запомнил и услышал, что тоже не так просто. Он лучший в своем деле и двери таверн всегда раскрыты для него. 
+if startgame =1 then pln Сейчас перед ним носится стайка ребятишек.
+goto sellimTalk
+end
+
+:sellimSay
+if SellimStartGame=1 then goto sellimStandart
+pln  #%name$ неторопливо подходит чуть ближе и останавливается за углом от Селлима. Здесь можно услышать каждое слово, а Селлим не сможет содрать с #%name$ монетку за рассказ, что, несомненно, постарался бы сделать в любом случае.
+btn sellimSayStory1, Слушать
+btn sellimAway, Уйти
+SellimStartGame=1
+timGo = 2
+end
+
+:sellimSayStory1
+pln #%name$ прислушилась и...
+p -...на перекрестье торговых маршрутов всего востока. Какие были времена! Мы купались в роскоши! Город рос с каждым месяцем, караваны прибывали каждый день. Здесь можно было найти ЛЮБОЕ сокровище ЛЮБОЙ страны. Мы были вторым городом империи. И, всего лишь за шесть лет, все это рухнуло. Колдуны говорят,  что чудес  и предзнаменований было достаточно. В том, что мы их не поняли, нам остается обвинять только самих себя... Статуи начали  истекать кровью. Священники нескольких  храмов говорили  о жертвах, которых нашли без сердца  и печени. Одна из них сумела сбежать с уже вскрытыми внутренностями, и ее так и не поймали. В Вилочных Казармах, где  были расквартированы  Городские Отряды, появлялся Дьявол. В течение девяти дней десять черных грифов кружили над Бастионом. Затем один из них изгнал орла, который жил на вершине Бумажной Башни. Астрологи отказывались читать звезды, опасаясь за свою жизнь. Один безумный предсказатель бродил по улицам, возвещая надвигающийся конец света. Плющ на крепостных валах засох, дав дорогу ползучим растениям, которые не казались черными только при самом ярком солнечном свете. #/$ Но такое происходит каждый год. Глупцы потом во всем видят предзнаменования. #/$ Мы были обязаны подготовиться лучше. 
+goto sellimSayStory1a
+end
+
+:sellimSayStory1a
+pln А ведь у нас имелись ученые и колдуны чтобы стоять на страже против разрушительного завтра, а не просто какие-то фальсификации, типа предсказаний по овечьим кишкам. Но лучшие предсказатели все же те, которые опираются на знамения прошлого. А знаете что случилось? Война кончилась! Варваров уничтожили, дороги проложили, соседние государства завоевали... Теперь здесь редко бывает хоть один караван в ГОД!!!... #/$ Берилл вечно лихорадит,  и он готов сорваться в пучину хаоса. Королева Самоцветных Городов  - увядающая безумная старуха, от которой исходит вонь дегенерации и  морального разложения. На ночных улицах нашего города можно найти все, что угодно. И только последний дурак удивился бы этому! #/$ - Ну а теперь довольны? Я свое слово выполнил! #/$ Селлим выхватил из пыли невидимую до этого медную монету и громко цыкнул на детей. Те кинулись врассыпную.
+goto #%локация$
+end
+
+:sellimAway
+sellimStandartWas=0
+pln #%name$ отходит от Селлима
+goto #%локация$
+end
+
+
+:sellimStandart
+if sellimStandartWas=0 then pln #%name$ подходит к Селлиму. Тот поднимает к неё глаза.
+pln Селлим смотрит на #%name$
+btn sellimStandartSayYou, - Как дела, Селлим?
+btn sellimStandartSayNew, - Какие новости, Селлим?
+btn sellimStandartSayAbout, - Не мог бы ты рассказать мне кое-что
+btn sellimAway, - Удачи тебе!
+sellimStandartWas=1
+end
+
+:sellimStandartSayYou
+pln - А, это ты #%name$! Глаза у меня уже не те... #/$- Да брось ты! Ты за километр отличишь хорошую историю от медной монеты! #/$- Это ты шутишь так? Хм... смешно тебе...
+goto sellimStandart
+end
+
+:sellimStandartSayNew
+temp=0
+sellimTakeMon=0
+proc selNews
+if temp=0 then pln - А нету новостей для тебя... & goto sellimStandart
+pln -Новости? Новости денег стоят! По медяку за каждую...
+if inv_Медных then temp=1 & sellimTakeMon=0 & btn sellimStandartSayNewAfterMoney, - Бери медяк
+if inv_Серебряных and temp=0 then temp=1 & sellimTakeMon=1 & btn sellimStandartSayNewAfterMoney, - Бери серебро, других нет!
+if inv_Золотых and temp=0 then temp=1 & sellimTakeMon=2 & btn sellimStandartSayNewAfterMoney, - Бери серебро, других нет!
+btn sellimStandart,Извини
+end
+
+:sellimStandartSayNewAfterMoney
+pln Селлим ловко подхватывает монету: #/$ -#%newOfSellim$
+if sellimTakeMon=0 then inv- Медных 
+if sellimTakeMon=1 then inv- Серебряных 
+if sellimTakeMon=2 then inv- Золотых 
+temp=0
+if sellimSayAboutForge=1 then sellimSayAboutForge=0 & temp=1 & btn sellimStandartSayNewAfterMoneyJoke,Селлим! Плохая новость. Отдавай монету!
+if temp=0 then goto sellimStandart
+end
+
+:sellimStandartSayNewAfterMoneyJoke
+pln - Какую монету? #/$ - Нда... у тебя не только с глазами...
+goto sellimStandart
+end
+
+:sellimStandartSayAbout
+pln - Монетка, и я расскажу все что знаю
+if inv_Медных<1 or inv_Золотых<1 or inv_Серебряных<1 then pln -Я не при деньгах, извини.... & goto sellimStandart
+btn sellimStandartSayAboutMage, - О магах
+if mageMs=1 then btn sellimStandartSayAboutLecarium, - О маге Лекариуме.
+btn sellimStandartSayAboutTempleGod, - О Единого Бога
+btn sellimStandartSayAboutTempleWar, - О Храме Войны
+btn sellimStandartSayAboutTempleSky, - О Храме Далеких Небес
+btn sellimStandartSayAboutTempleHaos, - О Храме Хаоса
+btn sellimStandartSayAboutTempleGood, - О Храме Милосердия
+btn sellimStandartSayAboutLostThings, - Где можно найти украденные вещи?
+btn sellimStandartSayAboutWarHelp, - Где можно найти... помощников в нечистом деле?
+btn sellimStandart,Пожалуй, ничего.
+end
+
+:sellinAboutSaytesting
+temp=0
+if inv_Медных>0 then inv- Медных & temp=1 & pln Селлим берет медную монету и рассказывает:
+if inv_Серебряных>0 and temp=0 then inv- Серебряных & temp=1 & pln Селлим берет серебряную монету и рассказывает:
+if inv_Золотых>0 and temp=0 then inv- Золотых & temp=1 & pln Селлим берет золотую монету и рассказывает:
+end
+
+:sellimStandartSayAboutMage
+proc sellinAboutSaytesting
+pln - Маги? Что я о них знаю... Они редки... и эгоистичны. Вообще, самые могущественные из них почти всесильны. Только боги выше их. Вот только в Берилле ты их не найдешь. Здесь нет тайных волшебных мест или заброшенных древними цивилизациями монументов. Здесь нет ничего полезного. Поэтому и маги здешние бесполезные. Только на фокусы и запугивание способны. Хотя есть и у нас более-менее сильные. Например, Радужный маг и Лекариум. Первый уже давно не показывался, а последний весьма известен у нас своей справедливостью и щедростью. Хотя у нас он недавно и его репутация с уровнем весьма туманна.  Что еще хочешь знать?
+goto sellimStandartSayAbout
+end
+
+:sellimStandartSayAboutLecarium
+proc sellinAboutSaytesting
+pln - Лекариум? Весьма непонятная личность. Он приехал в город не так давно, говорят - сбежал от кого-то. Живет в Высоком квартале и весьма богат. Как и все маги - затворник, но до него можно достучаться. Последнее время им интересуются в храме Воинов, возможно, он чем-то провинился.
+goto sellimStandartSayAbout
+end
+
+:sellimStandartSayAboutTempleGod
+proc sellinAboutSaytesting
+pln - Думаю ты сможешь легко узнать большую часть информации у них же. А так... Весьма сильный Храм, потому как не дураки там сидят. Выдерживают нейтралитет и богатеют на этом. Его не любит ни один другой Храм, кроме Храма Войны. Но ничего сделать не могут.
+goto sellimStandartSayAbout
+end
+
+:sellimStandartSayAboutTempleWar
+proc sellinAboutSaytesting
+pln - Храм Войны? Самый могущественный в Берилле, он является еще и полицией. Справедливость и гармония - вот их цель. Они неподкупны и пользуются полным доверием императрицы и подчиняются только ей. Не советую с ними сталкиваться... Только Храм милосердия воспротивится им. Естественно, из-за этого их отношения отнюдь не дружественные.
+goto sellimStandartSayAbout
+end
+
+:sellimStandartSayAboutTempleSky
+proc sellinAboutSaytesting
+pln - Ха, группа недоумков пытается открыть врата в другой мир и призвать тамошнего бога к нам. Не знаю, почему их еще терпят. Естественно, ни одному храму не выгоден их успех.
+goto sellimStandartSayAbout
+end
+
+:sellimStandartSayAboutTempleHaos
+proc sellinAboutSaytesting
+pln - Опасные люди. На них нельзя рассчитывать, с ними нельзя знакомится. Удар в спину и предательство у них в обычае. Этот храм появился недавно и живет лишь за счет города. Кокой город, таковы и Храмы.
+goto sellimStandartSayAbout
+end
+
+:sellimStandartSayAboutTempleGood
+proc sellinAboutSaytesting
+pln - Храм милосердия? Там служат женщины, которые поклялись помогать страждущим. Живут на милосердие и благодаря реальной помощи их богини. Любой может придти и попросить помощи. Пожалуй, они могут отказать лишь только отъявленным негодяям.
+goto sellimStandartSayAbout
+end
+
+:sellimStandartSayAboutLostThings
+proc sellinAboutSaytesting
+pln - Хм... думаю это нетрудно. В Черном квартале есть магазинчик, куда отправляются большинство украденных вещей. Тогда прежний собственник может получить их обратно, за деньги конечно. Это нейтральный магазин и большинство банд соблюдает неприкосновенность на его территории. 
+youKnowBSShop=1
+goto sellimStandartSayAbout
+end
+
+:sellimStandartSayAboutWarHelp
+proc sellinAboutSaytesting
+pln - Эээ.. #%name$? ты не больна? Это же таверна в Черном квартале - "Имеющий да возымеет"! Там крутится большинство таких типов. Грязное место... и опасное. Поэтому его и любим все мы. 
+goto sellimStandartSayAbout
+end
+
+
+
+
+
+          ;Начало 
+
+
+:market
+локация = "market"
+if startgame=1 then pln - Эй, #%name$, давай, давай, поторапливайся! Не занимай место! #/$ #%name$ встряхнула головой, прогоняя прочь незримый и неизбежный символ притаившейся беды. Не в первый раз кровь её матери-вистане позволяла заглянуть на секунду в будущее. Это давало деньги на жизнь, но и ставило порой в неприятные ситуации вроде этой. Вокруг толпились вспотевшие люди с красными лицами, они нетерпеливо толкались и кричали друг на друга. Все как обычно - таким рынок был каждый день. #%name$ быстро подхватила сумку с пищей и поспешила выбраться из этой толпы на более-менее спокойные улицы Самоцветного города. Быстро ощупав карманы, она убедилась - сдачи, как и предполагалось, на месте не оказалось. Видимо, за секунду её приступа, кто-то уже успел залезть в карман. Нет, #%name$ не такая дура чтобы носить посреди дня деньги в карманах, но... она легко могла их выронить за эту секунду, либо не туда сунуть. Этого вполне хватило бы для самого бездарного вора... Конечно, одной медной монеты  хватит лишь на тарелку похлебки, но даже за неё в Черном районе тебе без раздумий перережут глотку... В любом случае теперь ничего не вернуть и пора возвращаться домой, в Торговые ряды.
+if startgame=1 then inv+ сумка с пищей
+p Перед вами базар
+if timYouHour > 5 and timYouHour <18 then pln , как всегда полный народа и грязи. 
+if timYouHour > 18 and timYouHour <5 then pln , но в столь поздний час здесь вряд ли есть кто-то кроме воров и убийц.
+btn undersquard,На Главную улицу
+end
+
+:undersquard
+pln #%name$ идет на главную улицу, оглядывая дорогу. Говорят, иногда надо взглянуть на старые вещи по новому, вспомнить детство. И тогда фея махнет волшебной палочкой и все изменится. Пойдет дождь и смоет с домов всю серость, мир засияет красками, а ночь будет светлой и радостной. Дети будут бегать под дождем весь день, а родители не будут следить за ними. Ночью никто не будет запирать окна и двери, а закат перестанет светится красным. Но этого нет. Мы все - улитки. Каждый носит свой дом в себе и редко пускает к себе кого-то другого. Пусть это и твой любимый человек. #%name$ повезло. Она жила с Волгравом в одном домике - маленьком, уютном и холодном. Домик, дверь и окна которого была всегда на запоре. Нет, они не закрывали её. Наоборот - каждый день они стучались в неё, они молили богов, но дверь никогда не открывалась. Все что они могли, это смотреть в окно, туда, где было лето. Там всегда было лето. Там росла трава, там всегда светило солнце. Там дети носились среди цветов и подбрасывали в воздух опавшие листья... И еще они видели другие домики. Маленькие, разбросанные средь деревьев. Там тоже жили люди, они тоже жадно припадали к окнам и смотрели на резвящихся детей. Но не все. Некоторые окна были плотно занавешены, и лишь смутные силуэты говорили о таящихся там людях. Были и другие дома, где окна и двери открыты настежь. Люди могли выйти, но... некоторые жались по углам и обходили открытые настежь двери как можно дальше - свет слепил их, а тепло обжигало их тела. Другие стояли у порога и смотрели на свет, не решаясь выйти. Третьи спокойно выходили из домов, они пытались помочь тем, кто закрыт в своей раковине. Но двери не хотели открываться. Лишь очень редко и лишь по своему желанию могли они приоткрыться, пропуская тепло в дом. Но #%name$ никогда не видела, чтобы открывалась их дверь. Никогда. Они с Волгравов были теми, кто мог лишь наблюдать лето через толстое стекло.
+pln 
+pln 
+goto squard
+end
+
+
+
+:squard
+pln Вы находитесь на главной улице города, откуда ведут дороги в любую часть города. В любой час здесь ходит масса народу, а значит здесь следует бояться лишь воров и миссионеров. 
+sellimNow = 1 
+timGo = 30
+btn badstreet,Черный квартал
+btn goodstreetGate,Высокий квартал
+btn templestreet,Дорога Богов
+btn marketstreet,Торговые ряды
+локация = "squard"
+place = 2
+end
+
+
+
+
+
+
+
+
+
+
+
+
+                  ;Чёрный квартал
+
+:badstreet
+локация = "badstreet"
+if локация = "badstreet" and childrenSteelMeet=0 and meetBadGuesMeetWas=0 then goto childrenSteelMeet
+if timHour>18 and локация = "badstreet" and meetBadGuesMeetWas=0 then goto meetBadGues
+if youUseTal=1 and misCompl=1 then pln #%name$ идет в сторону черного квартала, но внезапно падает на землю - что-то огненное и узкое охватило шею. Она пытается ползти вперед, но боль становится все сильнее. Лишь сделав движение назад #%name$ почувствовала некоторое облегчение. Что-то явно не хочет пускать #%name$ сюда. Придется возвращаться... & goto squard
+if place < 3 then pln Чем дальше #%name$ шла по городу, тем хуже становились дома, тем больше нищих ютилось под стенами домов, тем чаще встречались люди с недобрыми лицами.
+if clothWear = 1 then p Бродяги и убийцы смотрят на вас со смешанным чувством ехидства и алчности. & temp=1
+if clothBadSmell=1 and temp=1 then pln , но, почувствовав ваш запах, стараются не подходить.
+if clothBadSmell=1 and temp=0 then pln Бродяги и убийцы смотрят на вас со смешанным чувством, но, почувствовав ваш запах, стараются не подходить.
+pln Вы стоите на перечении нескольких улиц. 
+btn badstreetInn,В таверну
+if youKnowBSShop=1 then btn badstreetShop,Магазин скупщика 
+btn squard,На площадь
+badstreet_loc = 1
+place=3
+end
+
+:badstreetInn
+локация = ""
+pln #%name$ вошла в самую популярную среди этого проклятого богами района таверну "Имеющий да возымеет". Собирающая в свое нутро всех насильников и бандитов, таверна не является безопасным местом для одинокой #%name$. 
+temp=2
+if timHour > 5 and timYouHour <18 then pln Сейчас день и посетителей почти нет. & temp=3
+if temp=2 then pln Множество народа пропивает свои медяки здесь. Некоторые из них явно заинтересовались вашей персоной. & innPeople=1
+if badstreetInMon=3 then pln Трактирщик с уважением смотрит на вас.
+if badstreetInMon=0 then pln Трактирщик вожидательно смотрит на вас. 
+if homeForgeWas=1 and timDay>1 then pln За одним из столиков лежит мертвецки пьяный Волграв. & temp=1
+if innPeople=1 and rostHaveStone=1 then pln За одни из столов сидит один ваш знакомый. Вор...
+if temp=1 then btn badstreetInnVoll,Подойти к нему
+if innPeople=1 and rostHaveStone=1 and danserMis=0 and danserout=0 then btn badstreetInnMan,Подойти к парню. 
+if dansetimeDay<timDay and danserMis=1 then btn badstreetInnManAfter,Подойти к парню
+btn badstreet,Выйти 
+end
+
+
+
+:badstreetInnVoll
+pln Вы подходите к Волграву. Судя по всему, он здесь отдыхает уже не один час. Слава богам, что его не убили в таком состоянии, а просто обчистили до нитки. #/$ #%name$ не унести его домой, придется оставить здесь... 
+youCanTalkBarmen=1
+goto badstreetInnBar
+end
+
+:badstreetInnbar
+btn badstreetInnbarSpeek,Поговорить с трактирщиком
+btn badstreet,Выйти 
+end
+
+:badstreetInnbarSpeek
+pln Трактирщик внимательно смотрит на вас
+if inv_Золотых and badstreetInMon=0 then btn badstreetInnbarSpeek1,Вот золотая, приглядите за ним!
+if inv_Серебряных and badstreetInMon=0 then btn badstreetInnbarSpeek2,Вот серебряная монета, приглядите за ним!
+if inv_Медных and badstreetInMon=0 then btn badstreetInnbarSpeek3,Вот медная монета, приглядите за ним!
+btn badstreetInn,Извини, спутала...
+end
+
+:badstreetInnbarSpeek1
+pln Вы кидаете трактирщику золотую монету, тот мигом прячет её в одежде... Долго смотрит на вас... Потом ухмыляется и кивает. Вероятно, действительно не обманет.
+badstreetInMon=3
+goto badstreetInn
+end
+
+:badstreetInnbarSpeek2
+pln Вы кидаете трактирщику серебряную монету, тот косо смотрит на неё, пробует на зуб... Потом ухмыляется и кивает. Вероятно, действительно не обманет. 
+badstreetInMon=2
+goto badstreetInn
+end
+
+:badstreetInnbarSpeek3
+pln Вы кидаете трактирщику медную монету, тот косо смотрит на неё, вздыхает, теребя монету... Потом ухмыляется и кивает. Вероятно, действительно не обманет. 
+badstreetInMon=1
+goto badstreetInn
+end
+
+:badstreetInnMan
+pln Вы подходите к одному из столиков. За ним сидит неприметный в этом окружении мужчина. Низкий капюшон, длинный плащ и два ножа, чьи рукоятки  вызывающе торчат из под пояса. #%name$ знала этого человека - Теневой танцор. Один из лучших воров во всем Берилле. Человек принципа и некоторой чести, уважаем среди всего "черного" города. Возможно, он сможет помочь с камнем.
+btn badstreetInnManSpeek, - Как жизнь, танцор?
+btn badstreetInnManSpeek, - Не хочешь вина?
+btn badstreetInnManSpeek, - Не поставишь мне вина?
+btn badstreetInnManSpeek, - Есть дело...
+end
+
+:badstreetInnManSpeek
+pln Парень поднимает голову и смотрит вам в глаза. Взгляд его пуст и печален: #/$- У тебя есть дело, #%name$? #/$- Да, на Торговых рядах есть ювелирный магазин, где управляет Ростовщик. Он имеет один камень который нужен мне, - #%name$ описала камень, - Рост не знает его ценности и будет хранить не за замками. Вероятно нас столе в рабочем кабинете... Ты согласен? Сколько это будет стоить? #/$ теневой танцор не отрываясь смотрит вам в глаза. потом медленно говорит: #/$ 20 золотых #/$ -20? #/$ Да, 10 сейчас. Ты же понимаешь, что Ряды хорошо охраняются, тем более ювелир.
+if inv_Золотых>10 then btn badstreetInnManSpeekYes,Да
+btn badstreetInnManSpeekNo,Нет
+end
+
+:badstreetInnManSpeekNo
+pln - Как хочешь, -Танцор отвернулся
+goto badstreetInn
+end
+
+:badstreetInnManSpeekYes
+pln - Хорошо, - глаза вора нехорошо сверкнули. Зайди завтра или послезавтра сюда. Если получится - камень будет твой. #/$ Вор не торопясь встал и вышел.
+danserMis=1
+danseEndMis=0
+dansetimeDay=timDay+2
+dansetimeHour = 21
+goto badstreetInn
+end
+
+:badstreetInnManAfter
+pln Теневой танцор поднимает голову и смотрит вам в глаза, нехорошо улыбается... Потом кивает головой в сторону одной из комнат в трактире: #/$- Идем.
+btn badstreetInnManAfterRoom, - Идем
+btn badstreetInn,Извини
+end
+
+:badstreetInnManAfterRoom
+pln #%name$ идет в комнату вслед за Танцором. Тот пропускает её вперед и прикрывает дверь, потом достает маленький черный мешочек, вытаскивает камень. Тот самый: #/$- Деньги? 
+if inv_Золотых>9 then btn badstreetInnManAfterRoomMoneyYes, - Бери
+btn badstreetInnManAfterRoomMoneyNo, - У меня нет при себе столько...
+end
+
+:badstreetInnManAfterRoomMoneyYes
+pln Танцор берет деньги, перекидывает вам камень: #/$- Держи... Ты не сказала мне про магию, не сказала про охрану. Не знаю, специально это было или нет, но я больше не желаю иметь с тобой дела. Никакого.
+inv- 10,Золотых
+inv+ Камень
+danserout=1
+goto badstreetInn
+end
+
+
+:badstreetInnManAfterRoomMoneyNo
+pln - Как знаешь. Приходи, когда будут...
+goto badstreetInn
+end
+
+
+
+
+:badstreetShop
+локация = ""
+timGo = 1
+if badstreetShopWas=0 then pln Вы входите в приземистое деревянное строение. Живущий здесь Продавец готов купить и продать что угодно. Тут можно обнаружить большинство пропавших вещей.
+pln Продавец внимательно глядит на вас. Лицо весьма задумчиво.
+btn badstreetShopSellerFind,Спросить о пропавшей вещи
+btn badstreetShopSellerSell,Продать
+btn badstreet,Уйти
+badstreetShopWas=1
+end 
+
+:badstreetShopSellerFind
+pln Продавец задумчиво оглядывает вас...
+if shopWeaponDie=1 and shopSellerNoKnife=0 then btn badstreetShopSellerFindKnief,Спросить о кинжале
+btn badstreetShop,Назад
+end
+
+:badstreetShopSellerFindKnief
+if shopSellerMoney=50 then goto badstreetShopSellerFindKniefAsk1
+if shopSellerMoney=30 then goto badstreetShopSellerFindKniefAsk2
+pln #%name$ описывает кинжал. Продавец хмурится, задумчиво поглядывает на вас... #/$- Как, говоришь, тебя зовут?
+btn badstreetShopSellerFindKniefAsk1, - #%name$.
+btn badstreetShopSellerFindKniefAsk2, - Вистане.
+btn badstreetShopSellerFindKniefAsk1, - Я от Селлима
+end 
+
+:badstreetShopSellerFindKniefAsk1
+if badstreetShopSellerFindKniefAsk1Was=0 then pln Продавец опять поглядел на вас и произнес: 
+pln - Понимаешь, кинжал великолепен. Я подобное не встречал, и наверняка за него отдадут немало. Так что и цена соответствующая - 20 Золотых. Не меньше. 	
+shopSellerMoney=20
+badstreetShopSellerFindKniefAsk1Was=1
+goto badstreetShopSellerFindKniefDoing
+end
+
+:badstreetShopSellerFindKniefAsk2
+if badstreetShopSellerFindKniefAsk2Was=1 then p Продавец морщит лоб, вспоминает что-то... потом вдруг испугано шепчет: #/$- Вис... вис, вистане? Давайте обойдемся без проклятий! #/$ -
+pln Понимаете, кинжал великолепен. Я подобное не встречал, и наверняка за него отдадут немало. Так что и цена соответствующая - 10 Золотых. Больше просто не могу сбавить! 
+shopSellerMoney=10
+shopSellerKnow=1
+badstreetShopSellerFindKniefAsk2Was=1
+goto badstreetShopSellerFindKniefDoing
+end
+
+:badstreetShopSellerFindKniefDoing
+if shopSellerMoney=20 and inv_Золотых>20 then btn badstreetShopSellerFindKniefYes, - Согласная я
+if shopSellerMoney=10 and inv_Золотых>10 then btn badstreetShopSellerFindKniefYes, - Согласная я
+btn badstreetShop, - Зайду, когда денег будет больше
+end
+
+:badstreetShopSellerFindKniefYes
+pln -Отлично! Вот твой кинжал, успехов вам, #%name$!
+if shopSellerMoney=20 and inv_Золотых>49 then inv- 20,Золотых
+if shopSellerMoney=10 and inv_Золотых>29 then Inv- 10,золотых
+inv+ Красивый кинжал
+if shopSellerKnow=0 then knifeIsBad=1 
+shopSellerNoKnife=1
+goto badstreetShop
+end
+
+:badstreetShopSellerSell
+pln Продавец задумчиво оглядывает вас...
+if inv_Подсвечник then btn badstreetShopSellerSellSteel, -  Вот этот подсвечник...
+if inv_Ножи then btn badstreetShopSellerSellSteelKnife, - Вот эти ножи
+btn badstreetShop,Извини, я имела в виду...
+end
+
+:badstreetShopSellerSellSteelKnife
+pln - Ножи? На бутылку не хватает? На 10 серебряников!
+inv+ 10,Серебряных
+inv- Ножи
+goto badstreetShop
+end
+
+:badstreetShopSellerSellSteel
+pln - Хм... где же ты его достала... Ладно, думаю ты получишь за него 50 серебряных. #/$ - Почему так мало?! #/$ Если ты найдешь дурака что купит у тебя вещь с Холма дороже!
+btn badstreetShopSellerSellSteelYes, - Согласна
+btn badstreetShopSellerSellSteelNo, - Лучше заберу с собой
+end
+
+:badstreetShopSellerSellSteelYes
+pln - Ну и отлично, вот твои 45 серебряников... #/$ - 45?! #/$ - Ты отняла у меня время, - ухмыльнулся Продавец.
+inv- Подсвечник
+inv+ 4,Золотых
+inv+ 5,Серебряных
+goto badstreetShop
+end
+
+:badstreetShopSellerSellSteelNo
+if shopSellerKnow=1 then goto badstreetShopSellerSellSteelNoAway
+pln - Ты понимаешь, #%name$, думаю подсвечник так или иначе останется у меня. Забирай 40 золотых и можешь быть свободна...
+btn badstreetShopSellerSellSteelNoYes, - Попробуй! -выхватить кинжал
+btn badstreetShopSellerSellSteelNoNo1, - Нет!
+end
+
+:badstreetShopSellerSellSteelNoAway
+pln - Ладно, твое дело...
+goto badstreetShop
+end
+
+:badstreetShopSellerSellSteelNoYes
+pln - Ну и отлично, вот твои 35 серебряников... #/$- 35?! #/$- Ты отняла у меня время, - ухмыльнулся Продавец.
+inv- Подсвечник
+inv+ 3,Золотых
+inv+ 5,Серебряных
+goto badstreetShop
+end
+
+:badstreetShopSellerSellSteelNoNo1
+pln - Ну как скажешь... #/$ Он развел руками... Резкий удар по голове и #%name$ канула в беспамятсво. Последняя мысль была6 "кто это? ведь Продавец был один..."
+pln Очнулась #%name$ не скоро. Адская боль в голове... тяжелый воздух... #%name$ поняла, что лежит в сточной канаве возле магазина Продавца... Какая гадость, какой запах... 
+pln Подсвечника нет, зато есть шишка. И, что странно, деньги остались нетронутыми.
+clothBadSmell=1
+goto badstreet
+end
+
+
+
+
+
+
+                ;Высокий квартал
+:goodstreetGate
+локация = "goodstreetGate"
+timGo = 20
+p #%name$ подходит к холму, на котором расположен самый богатый и престижный район города. Аристократия и вся верхушка управления сосредоточены здесь. Здесь же располагаются казармы, суд и тюрьма. Для пущей безопасности этот район отгорожен высокой стеной. На ее содержание и охрану уходит немалая часть казны. 
+if timHour > 5 and timHour <18 then pln ворота приветливо открыты, однако их сторожат трое совсем неприветливых солдат, придирчиво всматриваясь в каждого входящего и выходящего. & temp=1
+if timHour > 18 and timHour <5 then pln ворота закрыты. Вряд ли что-то способно заставить солдат открыть их. & temp=0
+if temp=0 then pln Слишком поздно-ворота закрыты
+if clothBadSmell=1 then pln Стражники заметили вас и демонстративно положили руки на оружие.
+if temp=1 then btn goodstreetIn,Пройти в квартал
+btn squard,На площадь
+place=0
+temp=1
+end
+
+:goodstreetIn
+place = 1
+локация = "goodstreetIn"
+if clothBadSmell=1 then pln #%name$ хочет пройти через ворота, но стражники перекрывают путь. Придется возвращаться... & goto squard
+if GoodStreetInMeeet1test=0 then goto GoodStreetInMeet1
+if GoodStreetInMeet1GoAskNo=1 then pln Несмотря на возражения #%name$ быстро отбегает от девушки и теряется в толпе. 
+if temp=1 then p #%name$ прошла через ворота и огляделась.
+if goodstreetIn_loc = 0 then pln Здесь #%name$ была всего пару раз и, казалось, за прошедшие годы ничего не изменилось. Огромные чистые дома с посаженными вокруг деревьями здесь не были в диковинку, чистые улицы подметали снова и снова. Здесь никто не мог окатить сверху помоями, потому что помоев здесь, кажется, просто никогда не было. Здесь сразу можно было отличить тех, кого стража пропустила сквозь ворота он коренных жителей квартала. До того они были чистые, красивые и молодые. Но только снаружи. Они, #%name$ знала, таятся под масками и прячут свой разврат.  Старая поговорка "рыба тухнет с головы" давала им полное описание. Отравления и смертельные интриги стали обычными здесь. Да и внимательный глаз разглядел бы за напускной красотой пустоту. Дома были чистые, но новая краска почти нигде не блестела. Уборщики ходили по улицам теперь и днем, и в их корзинах не было больше тех отбросов, за которые нищие готовы были удавить собственную мать. Единственное, что за прошедшие годы стало лучше - это стена и суд. Подняв первую они пытались отгородиться от грязи мира, а расширив второй - держать пролезающую грязь от себя подальше. #/$ Однако это все не уменьшало красоту и чистоту этого места. #%name$с грустью оглядела себя. Само присутствие её здесь, казалось, приносило грязь и пошлость черных людей...  
+pln #%name$ стоит посреди шумной улицы.
+if clothWear = 0 then pln Богато одетые девушки стараются обходить #%name$ подальше. Юноши же, наоборот, кажется, явно заинтересованы.
+temp=RND*10
+if a>5 then pln Мимо прошла группа стражников
+btn goodstreetCastle,В замок к мэру
+btn goodstreetCourt,В суд
+btn goodstreetKaz,К казармам
+btn goodstreetMage,К магу
+btn goodstreetGate,К воротам
+goodstreetIn_loc = 1
+if GoodStreetInMeeet1Must=1 then GoodStreetInMeeet1=1
+end
+
+:goodstreetCastle
+pln Вы подходите к воротам замка. Неудивительно, что они закрыты для вас.
+btn goodstreetIn,Назад
+end
+
+:goodstreetCourt
+pln Невысокое плоское серое здание, кажется, создано для страха оказаться в нем. 
+btn goodstreetIn,Назад
+end
+
+:goodstreetKaz
+pln Двухэтажное здание полностью отдано на нужды военных. 
+btn goodstreetIn,Назад
+end
+
+
+
+
+
+
+
+
+
+
+
+
+        ;Дорога Богов
+
+:templestreet
+локация = "templestreet"
+proc sellim
+timGo = 20
+p Перед вами открывается огромная площадь вымощенная гранитными плитами. Выстроенная и растущая вместе с городом, она обзавелась стоящими друг напротив друга храмами четырех различных религий. Сзади них, уже после постройки основных храмов кругом добавилась цепочка бедных часовень и просто алтарей. 
+if timYouHour > 5 and timYouHour <18 then pln Сейчас здесь множество народу. От криков и ритуальных песнопений начинает болеть голова.
+if timYouHour > 18 and timYouHour <5 then pln Сейчас уже поздно, но людей все еще много. По большей части это нищие и бродяги, что ищут пристанища в храмах ночью. Обычно утром в храмах недостает чешуек позолоты или парочки орнаментов.
+btn templeOneGod,В Храм Единого Бога
+btn templeWar,Храм Войны
+btn templeSky,Храм Далеких Небес
+btn templeChaos,Храм Хаоса
+btn templeGood,Храм Милосердия
+btn squard,На площадь
+if mageMs=1 then mayUseTalisman = 1
+wastemple=0
+templestreet_loc=1
+end
+
+:templeOneGod
+wastemple=1
+goto templeAllView
+end
+
+:templeWar
+wastemple=2
+goto templeAllView
+end
+
+:templeSky
+wastemple=3
+goto templeAllView
+end
+
+:templeChaos
+wastemple=4
+goto templeAllView
+end
+
+:templeGood
+wastemple=5
+goto templeAllView
+end
+
+:templeAllView
+if wastemple=1 then pln #%name$ стоит перед большим храмом в виде шара. Сюда входит множество людей.
+if wastemple=2 then pln #%name$ стоит перед большим храмом больше всего напоминающим маленький бастион. 
+if wastemple=3 then pln #%name$ стоит перед большим храмом с двумя высокими башнями и множеством балконов
+if wastemple=4 then pln #%name$ стоит перед большим храмом словно вылепленными их разных неровных прямых.
+if wastemple=5 then pln #%name$ стоит перед большим храмом где могут найти приют большинство страждущих.
+btn templeAllSee,Посмотреть на герб
+goto templeAllIn
+end
+
+:templeAllSee
+локация = ""
+if youUseTal=1 and misCompl=1 then pln #%name$ входит в храм, но внезапно падает на землю - что-то огненное и узкое охватила шею. Она пытается ползти вперед, но боль становится все сильнее, лишь сделав движение назад #%name$ почувствовала некоторое облегчение... Что-то явно не хочет пускать #%name$ сюда. Придется возвращаться... & goto squard
+if clothBadSmell=1 then pln #%name$ входит в храм, но какой-то жрец останавливает вас рукой. #/$ - Не оскверняй Храм своим запахом, женщина! & goto templestreet
+if wastemple = 1 then pln Вы смотрите на герб и припоминаете кое-что о храме. Эти люди утверждают, что великие и могучие Силы-Лжецы! Те кто объявили себя богами, так же смертны как и все другие. Да, они невообразимо сильны, но они не боги. Они умирают, они должны приносить счастье своим последователям, а они часто дерутся между собой как малые дети. Тор, Зевс и другие - просто самозванцы. Существует единственный истинный бог и его силы за пределами понимания. Смертные не могут видеть, говорить с ним. Они могут лишь пытаться понять его и пытаться передать ему свои мысли и желания. Но приверженцы этой религии не глупцы. "Пусть Силы называют себя Богами", говорят они. "Не стоит над этим смеяться, чтобы не раздражать Силы". Со всей своей мощью разгневанные Силы могут быть опасными врагами. Все приверженцы Единого Бога хотят сорвать вуаль, открыть секрет лежащий за видимой вселенной и взглянуть в лицо непознаваемого.
+if wastemple = 2 then pln Вы смотрите на герб и припоминаете кое-что о храме: Секрет вселенной? Он прост и каждый член ордена Войны его знает" Орден всегда прав". Цель каждого просвещенного существа во вселенной жить в гармонии со всеми остальными. Оглянитесь вокруг: мир и война - вот два единственных истинных состояний вселенной. Орден поклоняется Богу войны и говорит что есть только один путь к миру - его, а значит и их путь. Война или мир - ссориться друг с другом или вступить в орден - вот и все варианты. Орден верит, что есть абсолютная цель вселенной это всеобщая гармония, и они готовы распространить свою веру на все существа всего мира. Конечно, мир не может быть достигнут в ближайшее время, но каждый раз когда Орден избавляется от врага, вселенная делает шаг приближающий её к всеобщей гармонии добра и справедливости.
+if wastemple = 3 then pln Вы смотрите на герб и припоминаете кое-что о храме. Наш Бог умер и мы все мертвы.  Просто никто не знает об этом. Весь наш мир лишь тень прошлой жизни. Если бы все было живым, существовали бы боль и несчастье в этой вселеной? Конечно нет! Жизнь должна быть радостной и полной положительных чувств. Существование беззвучно, пусто, полно боли и печали. Разве это радость? Это пародия на истинную жизнь. Надо сделать Бога или привести его из другого мира. Тогда мы все будем жить.
+if wastemple = 4 then pln Вы смотрите на герб и припоминаете кое-что о храме: вселенная не была рождена из хаоса - вселенная и есть хаос. Ни в чем нет, ни порядка, ни системы. Во вселенной нет смысла - великий секрет, который остальные боятся понять. Посмотрите вокруг. Есть система в бытие? Есть порядок, дающий смысл всему? Нет, нет и нет. Так зачем бороться с этим, ведь хаос и есть суть всего? Он имеет чудеса и красоты сам по себе. Наблюдая Хаос, учась понимать его случайность и величие запутанности, последователи изучают вселенную. Они хотят поклоняться ему и быть его частью.
+if wastemple = 5 then pln Вы смотрите на герб и припоминаете кое-что об этом храме: лишь добро и милосердие может помочь этой вселенной выйти из мира зла и ненависти. Физического Бога нет, мы сами должны стать богами. Ведь Бог - это совершенство, а добродетель - это путь к нему.  
+goto templeAllIn
+end
+
+:templeAllIn
+temp=inv_Зoлотых
+invkill Зoлотых
+inv+ #temp$,Золотых
+canTakeMoneyForSisters=0
+pln Вы стоите посреди храма.
+if mageMs=1 and wastemple=5 then p Сейчас в храме почти пусто. Лишь одинокая жрица преклонила колени перед огромным образом женщины с протянутыми руками.
+if mageMs=1 and wastemple=5 then btn templeOfSisIn,Подойти к жрице
+if mageMs=1 and wastemple = 2 and canEnterTempleOfWar = 0 and templeofWarKnowmage=0 then goto templeOfWarIn
+if wastemple = 2 and canEnterTempleOfWar = 1 then btn templeOfWarInBigStart,Зайти в комнату
+btn templestreet,Выйти из Храма
+end
+
+
+
+                            ;Торговые ряды
+
+:marketstreet
+локация = "marketstreet"
+proc sellim
+timGo = 15
+p Перед вами торговые ряды: несколько уходящих вперед улиц. Если на рынке можно купить еду и нужные в хозяйстве вещи, то здесь можно найти как оружие так весьма специфические вещи.
+if timYouHour > 5 and timYouHour <18 then pln Сейчас здесь множество народу. Отовсюду разносятся крики продавцов.
+if timYouHour > 18 and timYouHour <5 then pln Однако сейчас уже довольно поздно и многие лавки закрыты, хотя покупатели все же встречаются.
+pln Здесь находится ваш дом. 
+if startgame=1 or marketstreet_loc = 0 then pln В отличие от большей части города, в Торговых рядах всегда чисто и опрятно. Пожалуй, лишь здесь и на Дороге богов не только живут, но и развиваются. Даже высшее общество не может похвастаться подобным - оно медленно умирает, пожирая богатство предков. 
+btn marketStreetShop,Пройтись по рядам
+btn home,Домой
+btn squard,На площадь
+end
+
+
+
+             ;Магазин
+
+:marketStreetShop
+локация = "marketStreetShop"
+if youUseTal=1 and misCompl=1 then pln #%name$ идет по торговым рядам, но внезапно падает на землю - что-то огненное и узкое охватила шею. Она пытается ползти вперед, но боль становится все сильнее, лишь сделав движение назад #%name$ почувствовала некоторое облегчение... Что-то явно не хочет пускать #%name$ сюда. Придется возвращаться... & goto squard 
+proc sellim
+shopJewelereCustomer=0
+p #%name$ прогуливается по торговым рядам.
+if timYouHour > 5 and timYouHour <18 then pln Одни продавцы приветливо кивают, другие отворачиваются.
+if timYouHour > 18 and timYouHour <5 then pln Многие лавки уже закрыты.
+btn shopJewelere,К ювелиру
+btn shopWeapon,К оружейнику
+btn shopCloth,К продавцу тканей
+btn marketstreet,К началу торговых рядов
+here = 0
+end
+
+
+
+   ;ювелир
+:shopJewelere
+локация = ""
+p Красивый и действительно большой каменный дом. Стеклянные окна защищены железными решетками, которые в ночное время прикрываются тяжелыми ставнями. Дубовая дверь с хитрым замком способна, кажется, выдержать таран. 
+if shopJewelereDesc = 0 then pln Здесь живет ювелир известный в городе как Ростовщик. Высокий, худой и надушенный дорогими благовониями, он ужасно любит деньги. По городу уже давно ходил слушок о его связях с преступностью. Однако, несмотря ни на что, он был прекрастным ювелиром и гравировщиком, да и честность не была ему безразлична. К тому же он просто хороший знакомый #%name$.
+if timYouHour > 21 and timYouHour <8 then pln Дверь закрыта на замок, ставни прячут собой свет - лавка закрыта. & shopJewelereClose = 1
+if shopJewelereClose = 1 then goto marketStreetShop
+shopJewelereClose=0
+shopJewelereDesc=1
+here = 0
+goto shopJewelereIn
+end
+
+:shopJewelereIn
+if here = 0 then pln Вы входите в лавку. Тут чисто и красиво. В нескольких метрах от входа, за деревянной стойкой, сидит Ростовщик и задумчиво читает книжку. Он всегда читает эту книжку, когда бы #%name$ не пришла. Может быть у него где-то тихий колокольчик, который чует потенциальных покупателей за милю и он тут же кидается выставлять из себя павшего аристократа?
+if here = 1 then pln Ростовщик смотрит на вас с ожиданием.
+p Рядом с ним стоит здоровенный детина с мечом и кинжалом. Его работа - оберегать хозяина от неприятностей. 
+proc testrnd
+if testrndvalue > 5 then p Сейчас здесь находится один покупатель & shopJewelereCustomer = 1
+if stoneSee=1 then btn shopJewelereRostStone,Спросить о камне
+btn shopJewelereRostSpeek,Поговорить с Ростовщиком
+if RostTakeMoney=0 then btn shopJewelereRostMoney,Попросить денег
+if rostHaveStone=1 then btn shopJewelereRostReturnStone,Купить камень обратно
+btn marketStreetShop,Выйти
+here = 1
+end
+
+:shopJewelereRostStone
+pln #%name$ заводит разговор и описывает камень что нашла. Ростовщик лишь пожимает плечами: #/$ - Покажи, возможно я смогу тебе сказать хоть что-то
+if Камень then btn shopJewelereRostStoneSee,Показать камень
+goto shopJewelereIn
+end
+
+:shopJewelereRostStoneSee
+pln #%name$ показывает камень Ростовщику. Тот задумчиво берет его, вертит в руках... Потом как-то безразлично пожимает плечами, берет лупу. Спустя пять минут он возвращает камень #%name$. #/$ - Понятия не имею что это, #%name$, однако, явно не драгоценность. Хотя камень сам по себе довольно своеобразный... Так что могу предложить тебе за него где-то 15 золотых, если ты поклянешься что не украла его. Ну как, согласна?
+btn shopJewelereRostStoneSell,Продать
+btn shopJewelereIn,Отказаться
+end
+
+:shopJewelereRostStoneSell
+pln Вы отдаете Ростовщику камень. Тот улыбается. прячет его в карман и выдает 15 золотых монет.
+invkill Камень
+rostHaveStone=1
+goto shopJewelereIn
+end
+
+:shopJewelereRostSpeek
+if shopJewelereRostSpeekWas=1 then goto shopJewelereIn
+pln - Привет, Ростовщик, как жизнь? #/$- Да ничего, #%name$, торгуем потихоньку. А у тебя, я слышал, беда приключилась? #/$- Не без этого, Рост. Наковальня сломалась. Другой ближайшее время не найти... #/$- Хм, да. Не повезло вам. А починить что, нельзя никак? Или к магу там какому сходить? Они ведь, говорят, умные. Да и умеет что-то кроме шаманских предсказаний *он ухмыльнулся*. #/$ - Спасибо тебе, Ростовщик, я тебя тоже люблю.
+shopJewelereRostSpeekWas=1
+goto shopJewelereIn
+end
+
+:shopJewelereRostMoney
+pln - Как дела идут, Рост? #/$ - Тебе деньги нужны, #%name$? #/$- Ну вобщем... #/$ Сколько?
+input pleaseMoney
+if pleaseMoney > 10 and pleaseMoney < 30 then goto shopJewelereRostMoney1
+if pleaseMoney > 30 then pln Рост сдвинул брови: #/$ - Извини, столько нет & goto shopJewelereIn
+if pleaseMoney = 0 then pln Рост ухмыльнулся & goto shopJewelereIn
+MoneyDept = pleaseMoney +2
+pln Ну, столько я еще тебе могу дать. Но через месяц вернешь #MoneyDept$.
+inv+ #pleaseMoney$,Золотых
+RostTakeMoneySum=MoneyDept
+RostTakeMoney = 1
+shopJewelereRostMoneyYet=1
+goto shopJewelereIn
+end
+
+:shopJewelereRostMoney1
+pln Ростовщик нахмурил брови #/$ - Как ты понимаешь, такую крупную сумму мне выделить не так просто. Давай так, я даю тебе сумму без процентов, но с тебя одна услуга. Не та, не та, не расчитывай, ничего такого. Тебе не повредит! Договорились?
+btn shopJewelereRostMoneyTake,Согласна
+btn shopJewelereIn,Нет
+end
+
+:shopJewelereRostMoneyTake
+pln Ростовщик улыбается и протягивает тебе #pleaseMoney$ золотых. #/$ Незабудь, с тебя услуга!
+RostTakeMoneySum=pleaseMoney
+RostTakeMoney = 1
+inv+ #pleaseMoney$,Золотых
+rostPlease=1
+goto shopJewelereIn
+end
+
+:shopJewelereRostReturnStone
+pln - Ростовщик, мне нужен камень, который я продала тебе... #/$ - Камень? Понимаешь... Он мне самому нужен. Он меня заинтересовал.
+btn shopJewelereRostReturnStonePlease, - Пожалуйста!
+btn shopJewelereRostReturnStonePlease, - Если я его не отдам камень - мне смерть! 
+btn shopJewelereRostReturnStonePlease3, - Или ты пожалеешь...
+end
+
+:shopJewelereRostReturnStonePlease3
+RostReturnStone=1
+goto shopJewelereRostReturnStonePlease
+end
+
+:shopJewelereRostReturnStonePlease
+if RostReturnStone=1 then pln Охранник напрягся и вытащил кинжал, начал поигрывать им...
+pln Рост тяжело вздохнул: #/$ - Ты же понимаешь... Просьбы и угрозы тебе не помогут. Уж тебе ли не знать, что сделка есть сделка. У тебя деньги - у меня камень. Могу быть еще чем-то полезен?
+goto shopJewelereIn
+end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+           ;Оружейник
+
+:shopWeapon
+локация = ""
+pln Вы видите большой кирпичный дом с огромной вывеской в виде двух скрещенных сабель. Этот дом в силу вида своих товаров открыт и днем и ночью. 
+if shopWeaponDie=1 then pln Странно, но двери дома закрыты... & goto marketStreetShop
+if shopWeaponInSellerAboutKniefTakeSeller = 1 and timYouDayMustbe = timYouDay and timYouHourMustBe > timYouHour then shopWeaponInSellerAboutKniefTakeSellerWait=1 & pln Однако сейчас дверь заколочена. СТавни закрыты... Cтранно... Придется зайти позже...
+if shopWeaponInSellerAboutKniefTakeSellerWait=0 then pln Вы заходите в него.
+if shopWeaponInSellerAboutKniefTakeSellerWait=1 then goto marketStreetShop
+goto shopWeaponIn
+end
+
+:shopWeaponIn
+p #%name$ стоит посреди грязноватого помещения заваленного стендами с оружием и броней. За аккуратным столом сидит полноватый мужчина известный как Кривобок. 
+if here = 0 then pln Когда он встает, то представляет собой забавное зрелище. Зато его левая рука поистине обладает чудовищной силой.
+pln Рядом храпит волосатый мужик выполняя функцию отпугивания нежелательных клиентов.
+pln На стенде можно увидеть несколько хороших вещей, что вполне может носить с собой девушка.
+btn shopWeaponInSellerAsk,Попросить показать что-нибудь
+if Красивый кинжал and silverKnifeWeaponSellerSee = 0 then btn shopWeaponInSellerAboutKnief,Спросить о красивом кинжале
+if shopWeaponInSellerAboutKniefTake = 1 then btn shopWeaponInSellerAboutKniefNew,Спросить что нового о кинжале
+btn marketStreetShop,Уйти
+end
+
+:shopWeaponInSellerAsk
+pln - Скажи, Кривобок, что мне можно подобрать из твоего добра? #/$ - Наконец-то, #%name$ решила обзавестись оружием? Давно пора. На магию надейся да сам не плошай!
+pln - Вот есть серебряный стилет... маленький и смертельный при ловком ударе. Всего 3 золотых! Тем более даже не знаю что еще можно предложить. Может, сама скажешь?
+if inv_золотых>=3 then btn shopWeaponInBuyStil,Купить стилет
+btn shopWeaponIn,Да нет, спасибо
+end
+
+:shopWeaponInBuyStil
+pln #%name$ купила стилет.
+inv- 3,Золотых
+inv+ Серебряный стилет
+goto shopWeaponIn
+end
+
+:shopWeaponInSellerAboutKnief
+silverKnifeWeaponSellerSee = 1
+if Серебряный стилет then pln #%name$ показывает Кривобоку красивый кинжал, что взяла из тайника. Тот внимательно осматривает кинжал и явно удивляется: #/$ -Откуда у тебя этот кинжал, #%name$? #/$ #%name$? замечает что охранник перестал храпеть и словно не дышит.
+btn shopWeaponInSellerAboutKnief1,Нашла
+btn shopWeaponInSellerAboutKnief2,Купила у бродячего торговца
+btn shopWeaponInSellerAboutKnief3,Достался от родственников
+btn shopWeaponInSellerAboutKnief4,Дал незнакомец
+btn shopWeaponIn,Какая разница? Счастливо!
+end
+
+:shopWeaponInSellerAboutKnief1
+silverKnifeWeaponSellerKnow=1
+pln - Просто нашла. #/$ - Нашла, говоришь? Что ж, может быть..
+goto shopWeaponInSellerAboutKnief5
+end
+
+:shopWeaponInSellerAboutKnief2
+pln -Купила у одного из бродячих торговцев за бесценок. #/$ -Купила, говоришь? Глянул бы я на этого продавца... Случайно не высокий, с длинными волосами и шрамом по правой щеке?
+btn shopWeaponInSellerAboutKnief2a,Да
+btn shopWeaponInSellerAboutKnief2b,Нет
+end
+
+:shopWeaponInSellerAboutKnief2a
+if silverKnifeWeaponSellerKnow=0 then silverKnifeWeaponSellerKnow=2
+silverKnifeWeaponSelleкYouDes=1
+p  - Да, он самый! А что такое? #/$ Кривобок как-то странно посмотрел на #%name$, подумал... #/$  - Может быть ты и права. Я поступил бы так же... 
+goto shopWeaponInSellerAboutKnief5
+end
+
+:shopWeaponInSellerAboutKnief2b
+silverKnifeWeaponSellerKnow=2
+p  - Нет, совсем другой! А что такое? #/$ Кривобок как-то странно посмотрел на #%name$, подумал... #/$  - Может быть ты и права. Я поступил бы так же... 
+goto shopWeaponInSellerAboutKnief5
+end
+
+:shopWeaponInSellerAboutKnief2с
+silverKnifeWeaponSellerKnow=2
+p  - Я не помню точно, Кривобок. А что такое? #/$ Кривобок как-то странно посмотрел на #%name$, подумал... #/$  - Другого ответа я от тебя как-то не ожидал... Ладно. 
+goto shopWeaponInSellerAboutKnief5
+end
+
+:shopWeaponInSellerAboutKnief3
+silverKnifeWeaponSellerKnow=3
+pln - Это семейная реликвия. Вот решила узнать что же я храню.  А что такое? #/$ Кривобок как-то странно посмотрел на #%name$, подумал... #/$- У тебя очень странные родственники. Очень! Хотя у вистане без сомнения есть свои тайны...
+goto shopWeaponInSellerAboutKnief5
+end
+
+:shopWeaponInSellerAboutKnief4
+silverKnifeWeaponSellerKnow=4
+goto shopWeaponInSellerAboutKnief2
+end
+
+:shopWeaponInSellerAboutKnief5
+pln Понимаешь, подобные кинжалы я видел когда-то в молодости. Это кинжал ордена ассасинов. Никто не знает, где они живут, и кто они такие. Известно только их превосходное умение проникать и убивать. Бойся их... Кстати, кинжал уж больно странный. Оставь его мне до вечера завтрашнего дня - я тебе расскажу о нем подробней, хорошо?
+btn shopWeaponInSellerAboutKnief5Yes,Согласна
+btn shopWeaponInSellerAboutKnief5No,Нет
+end
+
+:shopWeaponInSellerAboutKnief5Yes
+timYouHourMustBe = timYouHour
+timYouDayMustbe=timYouDay+1
+shopWeaponInSellerAboutKniefTakeSeller = 1
+shopWeaponDie=1
+inv- Красивый кинжал
+pln Отлично! Приходи завтра #timYouDayMustbe$ к #timYouDayMustbe$. Если опоздаешь, я подожду пару часов... но мне тоже спать нужно, так что лучше не опаздывай!
+goto shopWeaponIn
+end  
+
+:shopWeaponInSellerAboutKnief5No
+pln  - Ну как хочешь. Хочу человеку помочь, а она...
+goto shopWeaponIn
+end  
+
+:shopWeaponInSellerAboutKniefNew
+temp=timYouHour+3
+if timYouDayMustbe = timYouDay and timYouHourMustBe > timYouHour and timYouHour<temp then goto shopWeaponInSellerAboutKniefNewYes
+pln  - #%name$, я же говорю, зайди позже! 
+goto shopWeaponIn
+end
+
+
+
+
+
+
+
+                 ;Портной
+
+
+:shopCloth
+локация = ""
+pln Вы видите небольшой, но аккуратный домик. Над дверью большая и весело раскрашенная вывеска изображающая ножницы. #%name$ заходит в него.
+goto shopClothIn
+end
+
+:shopClothIn
+if here = 0 then pln Толстенький добродушный старичок встречает вас в дверях. У него нет одного пальца на левой руке, за что его прозвали "Резаный". Резаный всегда злился, когда его так называли и переставал быть добродушным. К сожалению, настоящего его имени никто не помнил и нового прозвища никто давать не собирался.
+pln #%name$ стоит посреди небольшой приемной. Здесь выставлены несколько платьев. Снятие размеров и примерочная, так же как и сама работа, находится в других помещениях.
+if pleseMadeMeCloth = 1 then btn shopClothInSellerClothAsk,Спросить одежду
+if giveMoneySellerCloth=0 then btn shopClothInSellerCloth,Заказать одежду
+if giveMoneySellerCloth=1 then btn shopClothInSellerCloth1,Заказать одежду
+btn marketStreetShop,Уйти
+here=1
+end
+
+:shopClothInSellerClothAsk
+pln #%name$ подходит к Резаному и спрашивает: #/$ - Мое платье еще не готово?
+if timMadeClothDay > timDay then pln - Еще рано, #%name$. & goto shopClothIn
+if timMadeClothHour > timHour then pln - Еще рано, #%name$. & goto shopClothIn
+if pleseMadeMeClothMoneyIs = 1 then pln - Готово-то готово, а деньги на сей раз есть?
+if pleseMadeMeClothMoneyIs = 0 then pln - Ты как раз вовремя. Только закончил! Держи, с тебя золотой...
+if inv_Золотых<1 then pln - Прости, денег нет... Приду позже. & pleseMadeMeClothMoneyIs = 1 & goto shopClothIn
+pln - Эх, будь это кто-нибудь другой, я сперва бы товар проверила... Вот, лови и неси платье #/$ #%name$ отдала один золотой.
+inv- 1,Золотых
+goto shopClothInSellerCloth1Bue
+end
+
+:shopClothInSellerCloth
+pln - Слушай, можно у тебя заказать одежду? Давно хотела принарядиться...  #/$- Куда, на похороны? #/$#%name$ только сейчас вспомнила, что занимала у Резаного деньги - 2 серебряных. Отдать забыла, а он явно не собирался напоминать. Видимо замыслил какую-то подлость.
+if inv_Серебряных>=2 or inv_Золотых>0 then btn shopClothInSellerMoney,Отдать деньги
+btn shopClothIn,Отвернуться
+end 
+
+
+:shopClothInSellerMoney
+if inv_Серебряных>1 then pln Вы достате из кармана 2 серебряных и отдаете их Резаному. Все таки он добрый малый - другой содрал бы три шкуры, а этот даже проценты не попросил... Вот и сейчас он снова улыбается и, кажется, снова готов дать в долг. & inv- 2,Серебряных & giveMoneySellerCloth=1 & goto shopClothIn
+pln Вы долго рыскаете по карманам пока не находите и не протягиваете ему золотую монету. У Резаного глаза чуть не лезут на лоб: #/$  - Малышка. ты разбогатела? Кто сдох у тебя в спальне!? Э...э..! Ты не волнуйся! сейчас... #/$ Он подходит к столу и начинает копаться в нем. Через пару минут он протягивает вам кучу медяков и несколько серебряных.
+inv- 1,Золотых
+inv+ 5,Серебряных
+pln #%name$ пересчитывает деньги: ровно 5 серебряных вместо 8 сдачи. Резаный криво ухмыляется:#/$- Прости, проценты! Надо было раньше отдавать.
+giveMoneySellerCloth=1
+goto shopClothIn
+end
+
+:shopClothInSellerCloth1
+timGo = 22
+pln - Слушай, можно у тебя заказать одежду? Давно хотела принарядиться...  #/$- Конечно, конечно, #%name$. Давно хотел снять с тебя мерку. А ты все не приходила. Идем, идем... #/$ Меньше чем за полчаса снятие размеров было закончено. К вящему сожалению Резаного, #%name$ для этого раздеваться не пришлось...
+pln Резаный задумчиво посмотрел на размеры и произнес. Знаешь, а у меня ведь есть одно хорошее платье как раз по размеру. Правда оно дорогое, так как досталось от одной леди. Зато и выглядеть ты будешь не хуже чем та самая леди. Если хочешь - я продам тебе его за 2 золотых. Так как?
+if inv_Золотых>2 then btn shopClothInSellerCloth1Bue,Купить
+btn shopClothIn,Знаешь, я раздумала
+end
+
+:shopClothInSellerCloth1Please
+timMadeClothDay = timDay +1
+timMadeClothHour = timHour+1 
+p - Хорошо! Приходи #timMadeClothDay$, в #timMadeClothHour$
+clothHaveCloth=1
+goto shopClothIn
+end
+
+
+
+:shopClothInSellerCloth1Bue
+pln Резаный убегает, потирая руки, и возвращается через пару минут с платьем. Он осторожно кладет его на стол и разглаживает. Действительно чудо: отличная ткань весьма прочна, серый с желтым цвет вполне подойдет чтобы сойти за "свою"  в Высоком квартале и не вызывать особо удивленные взгляды в Нижнем. #/$ #%name$ примерила платье и удивилась - точно впору. #%name$ без раздумий заплатила 2 золотых #/$- Ты пойдешь так, или переоденешься в старое? - спросил Резаный.
+cloth=1
+clothWear = 1
+giveMoneySellerCloth=3
+btn shopClothInSellerCloth1New, - Останусь в новом
+btn shopClothInSellerCloth1Old, - В старом привычнее
+end
+
+:shopClothInSellerCloth1New
+pln - Ну и хорошо. Рад за тебя. Только ходи с оглядкой, тебя могут принять за человека, у которого есть деньги!
+clothWear = 1
+goto shopClothIn
+end
+
+:shopClothInSellerCloth1Old
+pln - Ладно, иди переодевайся. А я пока отмечу покупку в книге... #/$ #%name$ идет переодеваться. Уже снимая  наряд, она замечает маленькое отверстие в доске. Где-то на уровне груди.
+btn shopClothInSellerCloth1OldSee1,Засунуть в него щепку
+btn shopClothInSellerCloth1OldSee1,Медленно раздеться и одеться
+btn shopClothInSellerCloth1OldSee2,Поругать Резаного
+btn shopClothInSellerCloth1OldAfter,Переодеваться дальше
+clothWear = 0
+end
+
+:shopClothInSellerCloth1OldSee1
+temp=1
+goto shopClothInSellerCloth1OldAfter
+end
+
+:shopClothInSellerCloth1OldSee2
+pln Во время переодевания #%name$ негромко разговаривает сама с собой. В разговоре упоминается так же несколько самых интригующих и самых глупых на взгляд женщины мужчин. Так получилось, что Резаный занимает в нем почетное последнее место.
+temp=2
+goto shopClothInSellerCloth1OldAfter
+end
+
+:shopClothInSellerCloth1OldAfter
+p Когда вы закончили переодеваться и вышли в приемную, Резаный уже был там.
+if temp=1 then pln Вид у него был какой-то... смущенный...
+if temp=2 then pln Интересно, почему его лицо багровое, а выражение лица перестало быть добродушным?
+if temp=2 then p #/$ 
+here=1
+goto shopCloth
+end
+
+
+
+
+
+
+
+
+                        ;храм Милосердия
+
+:templeOfSisIn
+temp=inv_Золотых
+invkill Золотых
+inv+ #temp$,Зoлотых
+pln Помещение уставлено скамейками, посередине зала идет проход утыкающийся в алтарь. На алатаре стоит корзина с цветами. Рядом -  маленький ящичек для пожертвований.
+btn templeOfSisInEnterAsk,Подойти к жрице
+btn templeAllIn,Уйти... 
+canTakeMoneyForSisters=1
+end 
+
+:templeOfSisInEnterAsk
+pln #%name$ подходит к жрице. Та как раз закончила восхвалять свою святую и вопросительно посмотрела на вас.
+if stoneFull=1 or youBurn=1 then pln Были рады помочь вам... #/$ жрица опять склонилась перед образом.
+btn templeOfSisInEnterAsk1,Я ищу помощи и благословения
+btn templeOfSisIn,Извините...
+canTakeMoneyForSisters=0 
+end 
+
+:templeOfSisInEnterAsk1
+pln #%name$ склоняет голову: #/$- Прошу прощения, сестры. Меня мучает недуг - я не могу зачать ребенка уже несколько лет. Прошу вас, помогите!
+if youTakeMoneyForSisters=0 then pln - Прошу простить нас, но мы вряд ли сможем помочь вашим болезням... #/$ Жрица опять склоняется перед образом & goto templeOfSisIn
+pln - Мы всегда рады помочь страждущим. Идем со мною, сестра... #/$ Вы проходите в светлую комнату сквозь небольшую дверцу. Женщина показывает на закрытый материей угол, - "раздевайтесь донага и ждите верховную".
+btn templeOfSisInEnterAsk2,Раздеться и ждать
+btn templeOfSisInEnterAsk3,Раздеться и спрятать камень
+end
+
+:templeOfSisInEnterAsk3
+stoneInMe=1
+goto templeOfSisInEnterAsk2
+end
+
+:templeOfSisInEnterAsk2
+p Вы раздеваетесь и на всякий случай оглядываете стены - дырочек для подглядывания нет. 
+if stoneInMe=1 then pln  Вы прячете камень в себе.
+pln Через пару минут вас зовет мягкий женский голос.  #%name$ выходит из-за занавески: жрица преклонного возраста стоит перед вами. Она взяла вас за руку и повела в другие двери. Вы оказались в большой круглой комнате. В середине возвышается статуя женщины. Её руки протянуты к столу, что у неё около стоп. Вокруг, вдоль стен, расположилось около двух десятков жриц. Женщина, что держала вас руку, указала на стол - "ложись и молчи". Вы ложитесь на стол и закрывайте глаза. Кажется, руки статуи протянуты именно к вам... #/$ Главная жрица встает на колени около статуи и начинает петь на непонятном языке. Другие женщины подхватывают её песнь. Внезапно вас охватывает легкость... Тело словно погружается во что-то мягкое, податливое. Сквозь туман в глазах, #%name$ видит две протянутые руки статуи. Они приближаются... От них исходит теплота, мягкость... Песнь становится сильнее, она приближается... Обволакивает мягким одеялом... Глаза закрываются...  #/$ #%name$ открывает глаза: пустая белая комната... её одежда... постель на которой она лежит... Все тело горит огнем, мышцы напряжены, но внутри какая-то... теплота?
+temp=inv_Зoлотых
+invkill Зoлотых
+inv+ #temp$,Золотых
+canTakeMoneyForSisters=0
+btn templeOfSisInAfter1,Одеться
+end
+
+:templeOfSisInAfter1
+p #%name$ одевается в свои старые одежды. 
+if stoneInMe=0 then pln Камень обнаруживается в потайном кармане. Правильно ли #%name$ поступила не воспользовавшись им?..
+pln #%name$ оделась и вышла через небольшую дверь. здесь же оказалась уже знакомая жрица. Она улыбнулась #%name$: #/$- Теперь у тебя будет ребенок, возрадуйся и отдай должное богине милосердия! #/$ #%name$ вышла через главный вход на улицу.
+if stoneInMe=1 then stoneFull=1
+if stoneInMe=0 then youBurn=1
+misCompl=1
+goto templestreet
+end
+
+
+
+
+
+
+
+
+                                   ;Храм Войны
+:templeOfWarIn
+pln Внезапно кто-то хватает вас за руку и утягивает в тень колонн. Легкий толчок и #%name$ прижата к холодному камню храма. Мужчина, что прижал вас в стене, одет в боевой кожаный доспех, на поясе меч. Волевое лицо, на щеке косой храм, на лбу татуировка Храма Войны: #/$- Шпион, что ты тут делаешь! 
+btn templeOfWarIn1Ask1, - Мне нужно поговорить с главным
+if storeOfWizard = 1 then btn templeOfWarIn1Ask2, - У меня есть важная информация о Лекариуме
+btn templeOfWarIn1Ask3, - Возьми золотой и ты меня не видел
+end
+
+:templeOfWarIn1Ask1
+pln -Пойдем со мной... #/$ Мужчина провел вас через малозаметную дверь в небольшое темное помещение. #%name$ неуспела пикнуть, как сильные руки принялись ощупывать и мять её...
+btn templeOfWarIn1Ask1a,Нет, пожалуйста!
+btn templeOfWarIn1Ask1a,Да, сделай это!
+end
+
+:templeOfWarIn1Ask1a
+p Внезапно руки перестали к вам прикасаться: #/$-Дура, я не собираюсь тебя насиловать! 
+if CanGoTemple=1 then pln Это всего лишь проверка на всяки неожиданности. Еще придется завязать тебе глаза... Идем... & goto templeOfWarInBigStart
+p Вали отсюда и не появляйся, воровка! #/$ Вас вытолкнули через черный ход на улицу. #%name$ поспешно привела себя в порядок. Но... похоже, тот воин не шутил и что-то действительно оставил себе:
+temp=1
+if Камень then inv- Камень & p  камень, & temp=temp+1 & canBuyStone=1
+if Красивый кинжал then inv- Красивый кинжал & p  красивый кинжал, & temp=temp+1 & canBuyMKnife=1
+if Серебряный стилет then invkill Серебряный стилет & p  камень, & temp=temp+1 & canBuyKnife=1
+if temp = 1 then pln нет, показалось
+if temp > 1 then pln . Зато деньги и прочее остались неприкосновенны.
+goto templestreet
+end
+
+:templeOfWarIn1Ask3
+pln - Хочешь купить меня? А это уже интереснее...
+goto templeOfWarIn1Ask1
+end
+
+:templeOfWarIn1Ask2
+pln - Ты сказала Лекариум? Это уже интереснее... 
+CanGoTemple=1
+goto templeOfWarIn1Ask1
+end
+
+:templeOfWarInBigStart
+if canEnterTempleOfWar = 1 then p Вы заходите в темную комнату и звоните. Через секунду раздается шум открываемой двери, и знакомый воин подходит к вам. 
+pln Мужчина завязывает вам глаза черной повязкой, сквозь которую невозможно ничего различить. Вы блуждаете по коридорам, пару раз чуть не падаете на ступеньках, но твердые руки всегда поддерживают. Спустя несколько минут вас останавливают и снимают повязку: небольшое помещение оббитое деревом, без окон. Толстый ковер идет от дверей до большого деревянного стола устланного свитками. Посередине стола - карта, прибитая с двух сторон кинжалами. Карту внимательно изучает уже седеющий мужчина. Сзади вас, с кинжалом в руке стоит знакомый воин с татуировкой. Оторвавшись от карты, мужчина внимательно оглядел вас: 
+if wasTempleOfWar = 0 then pln - Я - Висельник, глава Храма. Что за информацию принесла?
+if wasTempleOfWar = 1 then pln - Снова ты? Что нового?
+if stoneFull=1 or youBurn=1 then goto templeOfWarInBigAfterStone
+btn templeOfWarInBigStart1,Рассказать о наковальне
+btn templeOfWarInBigStart2,Рассказать о Лекариуме
+if kniefSee=1 then btn templeOfWarInBigStart3,Рассказать о найденном кинжале
+wasTempleOfWar = 1
+end
+
+:templeOfWarInBigStart1
+pln #%name$ рассказывает о сломанной наковальне. Мужчина внимательно слушает вас и произносит: "А я тут причем?"
+btn templeOfWarInBigStart1,Рассказать о наковальне
+btn templeOfWarInBigStart2,Рассказать о Лекариуме
+if kniefSee=1 then btn templeOfWarInBigStart3,Рассказать о найденном кинжале
+end
+
+:templeOfWarInBigStart3
+if warManKniefSee=1 then pln Висельник долго смотрел на вас, а потом сказал: "Мы уже говорили об этом, нет?" 
+pln #%name$ рассказывает о сломанной наковальне. Мужчина внимательно слушает вас и произносит: "Покажи"
+if Красивый кинжал then goto templeOfWarInBigKnife
+pln - Я... найду и покажу...
+canEnterTempleOfWar = 1
+goto templeOfWarExit
+end
+
+:templeOfWarInBigKnife
+pln #%name$ показывает Висельнику нож. Тот аккуратно берет его и рассматривает. Потом кладет его на стол, берет книгу и начинает сравнивать кинжал с рисунком. Спустя несколько минут он спрашивает: #/$- Откуда он у тебя? 
+btn templeOfWarInBigKnifeAsk1,Нашла
+btn templeOfWarInBigKnifeAsk2,Клиент потерял
+end
+
+:templeOfWarInBigKnifeAsk1
+pln - Нашла? Просто нашла? Хорошо, проверим...
+resultKnifeWar=1
+goto templeOfWarInBigKnifeStory
+end
+
+:templeOfWarInBigKnifeAsk2
+pln - Просто потерял? Клиент потерял? Хорошо, проверим...
+resultKnifeWar=1
+goto templeOfWarInBigKnifeStory
+end
+
+:templeOfWarInBigKnifeStory
+pln Висельник еще раз оглядел кинжал. Потом отложил его и кинул перед #%name$ маленький мешочек. Внутри что-то звякнуло: #/$- Это тебе 20 золотых за него. Что-то еще хотела сказать?
+inv+ 20,Золотых
+invkill Красивый кинжал
+warManKniefSee=1 
+btn templeOfWarInBigStart1,Рассказать о наковальне
+btn templeOfWarInBigStart2,Рассказать о Лекариуме
+wasTempleOfWar = 1
+end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+:templeOfWarInBigStart2
+if youUseTal=1 then pln #%name$ начинает рассказывать Висельнику историю про камень и Лекариума. Когда она доходит до описания жилища мага, словно чья-то рука сдавливает её горло. Хриплый кашель пытается вырваться на ружу, но замирает в глубине. Чувствуется мягкое, словно ангельское прикосновение война к руке #%name$. Руки поддерживают её, но не в силах поддержать душу... миг... и наступает чернота... & youDieBigman=1 & goto enOfStory
+pln #%name$ рассказывает Висельнику всю историю с наковальней и просьбой Лекариума. Тот долго сидит раздумывая. Потом задумчиво поднимает голову и произносит: #/$- Лекариум - маг. Причем не слабый. И его репутация не такая уж и чистая. Вероятно камень ему нужен вовсе не для этого... Дай-ка взглянуть на камень....
+btn templeOfWarInBigStart2TakeYes,Дать
+btn templeOfWarInBigStart2Take,Не дать
+end
+
+:templeOfWarInBigStart2TakeYes
+youtakeBigMan=1
+goto templeOfWarInBigStart2Take
+end
+
+:templeOfWarInBigStart2TakeSee1
+youtakeBigMan=1
+goto templeOfWarInBigStart2Take
+end
+
+:templeOfWarInBigStart2Take
+if youtakeBigMan=0 then pln #%name$ смотрит Висельнику прямо в глаза и говорит "нет". Однако это не мешает войну провести тщательный досмотр и найти камень.
+pln Он берет камень и внимательно рассматривает его. Потом уходит в дверь. #%name$ делает попытку остановить его, но стоящий сзади воин крепко держит её за руки и не дает вырваться. #/$ Спустя полчаса воин возвращается и вручает #%name$ камень. Он все такой же, только стал чуть теплее. Воин устало садится и внимательно оглядывает #%name$:
+pln - Обязательно зайди к нам после церемонии в Храме - наш колдун постарается изучить его подробнее. Как ты понимаешь, Лекариум вряд ли доверит хранить тебе свою тайну. Все, свободна!
+canEnterTempleOfWar = 1
+templeofWarKnowmage=1
+goto templeOfWarExit
+end
+
+
+:templeOfWarInBigAfterStone
+btn templeOfWarInBigAfterStone1,Вот камень
+btn templeOfWarInBigAfterStoneTest,Ритуал сорвался
+end 
+
+:templeOfWarInBigAfterStone1
+p Висельник берет камень и снова исчезает за дверью. На этот раз он появляется спустя какую-то минуту и возвращает камень вам с улыбкой: #/$-Ритуал не получился, 
+if BigmanNoRit=1 then p ты права, 
+pln верни этот камень магу!
+goto templeOfWarExit
+end 
+
+:templeOfWarInBigAfterStoneTest
+pln Нда? Покажи камень...
+BigmanNoRit=1
+goto templeOfWarInBigAfterStone1
+end
+
+:templeOfWarExit
+pln Воин одевает на #%name$ черную повязку, потом мягко берет её за руку и выводит тем же маршрутом в ту же темную комнату. Там повязка снимается и воин говорит: #/$- Зайди в комнату и позвони в колокольчик. Тебя проведут.
+goto templestreet
+end
+ 
+
+
+
+
+
+
+
+                                        ;Дом
+
+:home
+локация = "home"
+meetBadGuesMeetWas=0
+pln Перед #%name$ большой каменной дом. С одной стороны кузница, где работает Волграв, а с другой "Салон магии", где вы занимаетесь предсказаниями.
+if startgame = 1 then pln Странно, но звуки молота не слышны...
+btn homeMy,В Салон
+btn homeIn,Внутрь дома
+btn homeForge,В кузницу
+btn marketstreet,К торговым рядам
+end
+
+:homeMy
+pln Перед #%name$ находится комната, разделенная на две части большим куском бархатной ткани. На самом деле бархата здесь, конечно же, нет. Лишь искусная подделка, обманывающая посетителей кажущимся преуспеванием.
+pln Первая часть комнаты является прихожей и складом всевозможных вещей, которые должны убедить потенциальных покупателей, что здесь всюду царит магия. Настоящего колдуна все эти баночки и листики удивили бы, но они сюда не заглядывали, а остальных одурачить было довольно просто. За тканью находилось полутемное помещение с огромным столом посередине, стулом и креслом. Под столом прятался невидимый посетителю маленький арбалет с отравленной стрелой на случай непредвиденных обстоятельств. Вошедшей же увидел бы только чуть светившийся шар из мутного стекла на столе, который должен предсказывать будущее, а рядом с ним - колоду Тарро. Во всем доме лишь эта колода хоть как-то относилась к магии. Доставшияся от матери, она исправно служила #%name$ в предсказаниях. И ни разу не ошиблась.
+btn tarro,Погадать
+btn home,Выйти
+end
+
+:tarro
+if startgame = 1 then pln #%name$ в течении получаса раскладывала карты на столе. Три раза они тщательно мешались и перераздавались, но всегда выходило одно: Страх, Грех, Смерть.
+timGo = 30
+goto homeMy
+end
+
+:homeIn
+if slotSave=1 then pln #%loadGameText$
+p Перед #%name$ пара аккуратных и чистых комнат. Спальня и гостиная, а рядом кухня. Совсем неплохо для Берилла, где одна комната на троих не является чем-то удивительным. К тому же Волграв, в отличие от остальных, никогда не был любителем вина и большую часть времени проводил дома, а потому в доме не было ни одной сломанной или плохо закрепленной (естественно только  из того, что следовало крепить) вещи. Ну а #%name$ всегда содержала все в чистоте и порядке - на кухне еда никогда не переводилась.
+pln Волграв также сделал небольшой тайничок в полу, где они хранили свои главные сбережения на последний день. И хотя сбережения были общие, Волграв и #%name$ имели право взять часть денег без спроса другого, если это было действительно нужно. 
+if сумка с пищей then invkill сумка с пищей & pln #%name$ осторожно достает из сумки еду и кладет на стол. Слава богам, сегодня готовить не нужно: лепешка хлеба, яблоки и жареное мясо её не требуют.
+p В гостиной, на столе, лежит чистый листок бумаги и перо с чернилами.
+if startgame = 1 then p Странно, ведь Волграв не умеет писать, да и сама #%name$ умеет едва-едва выводить буквы
+btn homeInSecret,Осмотреть тайник
+btn slotToSave,Осмотреть бумагу
+if cloth=1 then btn homeInClot,Переодеться
+if clothBadSmell=1 then btn homeInCleen,Почистить одежду 
+btn homeInSleep,Отдохнуть 
+btn home,Выйти
+slotSave=0
+end
+
+:homeInClot
+p #%name$ посмотрела на платье. Возможно, нужно переодеться в
+if clothWear = 1 then pln  в старое?
+if clothWear = 0 then pln  в новое?
+btn homeInClot1,Да
+btn homeIn,Вероятно нет
+end
+
+:homeInClot1
+temp=0 
+if clothWear = 1 then clothWear = 0 & temp=1
+if clothWear = 0 and temp=0 then clothWear = 1
+pln Вы переоделись
+temp=0 
+goto homeIn
+end
+
+:homeInCleen
+pln #%name$ чистит одежду.
+clothBadSmell=0
+goto homeIn
+end
+
+:homeInSleep
+if temp=0 then pln Вы легли на кровать. 
+if temp=1 then pln Слишком долго!
+pln Сколько часов хотите отдохнуть (0-24)?
+input a
+if a > 24 then temp=1 goto homeInSleep
+timHour=timHour+a
+temp=0
+a=0
+pln Сколько минут хотите отдохнуть (0-60)?
+input a
+if a > 24 then temp=1 goto homeInSleep
+timYouMin = timMin+a
+temp=0
+a=0
+goto homeIn
+end
+
+
+
+
+
+
+
+       ;тайник
+
+:homeInSecret
+p Вы открываете тайник. Сейчас там:
+if homeInSecretMoneyGold > 0 then p #homeInSecretMoneyGold$ золотых монет,  
+if homeInSecretMoneySil > 0 then p #homeInSecretMoneySil$ серебряных монет, 
+if homeInSecretMoneyMed > 0 then p #homeInSecretMoneyMed$ медных монет, 
+if homeInSecretStone = 1 then p камень непонятного цвета, 
+if homeInSecretKnife = 1 then p искусно сделанный кинжал с выгравированным изображением змеи на рукоятке.
+p #/$
+if homeInSecretMoneyGold > 0 or homeInSecretMoneySil > 0 or homeInSecretMoneyMed > 0 then btn homeInSecretTakeMoney,Взять деньги
+btn homeInSecretGiveMoney,Положить деньги
+if homeInSecretStone = 1 then btn homeInSecretTakeStone,Взять камень
+if homeInSecretKnife = 1 then btn homeInSecretTakeKnife,Взять кинжал
+btn homeIn,Закрыть тайник
+stoneSee=1
+kniefSee=1
+end 
+
+:homeInSecretTakeMoney
+if moneyErrorMany=1 then pln Тут нет столько
+moneyErrorMany=0
+pln Сколько возьмете золотых без спроса Волграва? В тайнике #homeInSecretMoneyGold$
+input moneyGold
+if moneyGold>homeInSecretMoneyGold then moneyErrorMany=1 & goto homeInSecretTakeMoney
+
+pln Сколько возьмете серебряных без спроса Волграва? В тайнике #homeInSecretMoneySil$
+input moneySil
+if moneySil>homeInSecretMoneySil then moneyErrorMany=1 & goto homeInSecretTakeMoney
+
+pln Сколько возьмете медных монет без спроса Волграва? В тайнике #homeInSecretMoneyMed$
+input moneyMed
+if moneyMed>homeInSecretMoneyMed then moneyErrorMany=1 & goto homeInSecretTakeMoney
+
+homeInSecretMoneyGold=homeInSecretMoneyGold-moneyGold
+homeInSecretMoneySil=homeInSecretMoneySil-moneySil
+homeInSecretMoneyMed=homeInSecretMoneyMed-moneyMed
+temp=1
+proc changemoney
+moneyGold = 0
+moneySil = 0
+moneyMed = 0
+goto homeInSecret
+end
+
+:homeInSecretGiveMoney
+if moneyErrorMany=1 then pln У вас нет столько.
+moneyErrorMany=0
+if Золотых then pln Сколько положите золотых? В тайнике #homeInSecretMoneyGold$ & input moneyGold
+if inv_Золотых<moneyGold then moneyErrorMany=1 & goto homeInSecretGiveMoney
+
+if Серебряных then pln Сколько положите Серебряных? В тайнике #homeInSecretMoneySil$ & input moneySil
+if inv_Серебряных<moneySil then moneyErrorMany=1 & goto homeInSecretGiveMoney
+
+if Медных then pln Сколько положите Медных? В тайнике #homeInSecretMoneyMed$& input moneyMed
+if inv_Медных<moneyMed then moneyErrorMany=1 & goto homeInSecretGiveMoney
+
+homeInSecretMoneyGold=homeInSecretMoneyGold+moneyGold
+homeInSecretMoneySil=homeInSecretMoneySil+moneySil
+homeInSecretMoneyMed=homeInSecretMoneyMed+moneyMed
+temp=1
+proc changemoney1
+moneyGold = 0
+moneySil = 0
+moneyMed = 0
+goto homeInSecret
+end
+
+
+:homeInSecretTakeStone
+pln #%name$ взяла камень. Он какого-то непонятного грязно-сероватого цвета с желтыми жилками изнутри. Попал к #%name$ он совсем недавно: около месяца назад она нашла его в грязи около района трущоб. Её привлек непонятный вид камня и какая-то странная аура вокруг него. Надо было сразу сходить к ювелиру и узнать о нем подробнее, но вместо этого #%name$ спрятала его в самое безопасное место, какое знала. В конце концов, его могли искать.
+inv+ Камень
+homeInSecretStone = 0
+goto homeInSecret
+end
+
+:homeInSecretTakeKnife
+pln С кинжалом связана своя история. Полгода назад к #%name$ пришла фигура закутанная в черный плащ с капюшоном, который скрывал все кроме ярко зеленных глаз. Он (она?) просил погадать ей. #%name$ выполнила желание: Успех, Смерть, Успех. Незнакомец, казалось, не был ни удивлен ни испуган. Щедро заплатив золотом, он выскользнул из помещение. #%name$ протянула руки к колоде, чтобы перетасовать её.. Тогда у неё первый раз было видение. Первый раз #%name$ заглянула в будущее без помощи карт. За какую-то секунду она увидела немую картину с её незнакомцев. Он лежал в темном переулке что рядом с рынком и полная луна освещала его мертвенное лицо. Плащ был изрезан в клочья, на одежде запеклась кровь. На еще совсем молодом лице застыло выражение муки. #/$ #%name$ выбежала из салона, но незнакомец уже скрылся... #/$ Через три дня, в полнолуние, она с Волгравом пришла на то место. Трупа молодого человека не было. Лежал лишь этот кинжал... 
+inv+ Красивый кинжал
+homeInSecretKnife = 0
+goto homeInSecret
+end
+
+
+:slotToSave
+pln Вы берете перо, и рука сама быстрыми движениями рисует какой-то непонятный узор... темнота...
+slotSave = slotSave+1
+save slotAfterSave
+end 
+
+:slotAfterSave
+slotLoad=slotLoad+1
+if slotLoad < 3 then pln #%name$ открывает глаза... постель, спальня. #/$-Я заснула? Но как я здесь очутилась? Ничего не помню... #/$
+if slotLoad = 3 then pln #%name$ открыла глаза. #/$-АААХ! Какая боль в глазах! Весь мир плывет...
+goto homeIn
+end
+
+
+:homeForge
+if startgame = 1 and homeForgeWas=0 then timGo = 20 & pln #%name$ заходишь в комнату и замираешь. Огромный молот валяется в стороне. Огонь в жаровне уже давно потух...  Перед наковальней стоит на коленях великан Волграв и плачет навзрыд. #%name$ бросается к нему, вытирает платком слезы, а тот лишь шепчет: "наковальня, наковальня..." #%name$ поднимает глаза и видит, что по огромной наковальне из цельного куска железа идет тонкая трещина. #/$ Заметь это кто-нибудь из Верхнего района, другой реакции кроме недоумения вряд ли увидишь. Им невдомек, что сейчас сентябрь и не так долго осталось до первых холодов. Без денег в городе зимой не прожить... #%name$ с Волгравом живут рядом и, хотя никогда не были женаты, связывающая их нить крепче любой возможной. Они больше чем семья... Теперь, когда наковальня сломана, и починить её невозможно, её придется заказывать из другого города, стоить это будет очень дорого, а времени уйдет слишком много. Вряд ли #%name$ сможет работать за двоих. Зиму им не пережить... #%name$ сама готова была разреветься... #/$ Спустя бесконечность #%name$ все же смогла придти в себя. Нужно что-то делать. И срочно. Нужна помощь... мага? бога? В любом случае нужны деньги. #/$
+p #%name$ стоит в кузнице. Вокруг закопченные каменные стены, стол с кучей инструментов на нем, несколько выполненных заказов, ждущих только владельца и еще больше невыполненных заказов, сваленных огромной кучей в углу. Они так и останутся ждать кузница. Но тот не придет, пока горн холоден, а наковальня разделена. #/$
+if startgame = 1 and homeForgeWas=0 then pln Около наковальни плачет Волграв. Огромный молот рядом с ним. 
+homeForgeWas=1
+btn home,Наружу
+end
+
+
+
+                           ;маг Лекариум
+
+
+:goodstreetMage
+if локация = "goodstreetIn" then pln #%name$ подошла к большому особняку за высокой оградой. Про колдунов всегда говорили страшные вещи: они не любили роскошь, жили уединенно в старых разрушенных башнях, где предавались греховными утехами, пытаясь выведать у мертвых их секреты. Этот дом опровергал все - здесь было множество слуг и множество вещей, что так любили богатые. Здесь были цветов и много украшенных деревьев. И все это охраняли вполне обыденные стражники с собаками за не менее привычной высокой оградой и мощными воротами. Этот дом не отличишь от других, хотя здесь живет один из сильнейших магов города - Лекариум. В городе полно колдунов, но они не многим сильнее самой #%name$. Что ему делать здесь? Он слишком юн для древних знаний и слишком дик для спокойной жизни. Лекариум наверняка не сможет стоять даже среди средненьких колдунов Империи, но в Берилле он широко известен как тот, кто хоть иногда может заговорить с теми, кто неравен ему. Остается надеяться, что маг поможет, ведь до остальных #%name$ просто не добраться не сможет.
+pln #%name$ стоит возле ворот дома мага Лекариума.
+btn goodstreetMageEnterRing,Дернуть за звонок
+btn goodstreetIn,Уйти
+локация = "goodstreetMage"
+end
+
+:goodstreetMageEnterRing
+p Вы дергаете за веревочку, и маленький колокольчик с внутренней стороны ворот начинает тихонько дребезжать. Через полминуты дверь дома открывается и появляется высокий и тощий слуга. Он подходит к воротом, пристально смотрит на вас и говорит: #/$
+if mageYesEnter=1 and misCompl=1 then pln - Проходите, проходите... хозяин вас заждался! & goto goodstreetMageMisAbout
+if mageYesEnter=1 and misCompl=0 then pln - Хозяин сказал не пускать вас, пока дело не закончите! Извиняйте & goto goodstreetIn
+if lekSee=1 then pln  -Камень нашли? проходите! & goto goodstreetMageMisAbout
+if mageNoEnter=1 then goto goodstreetMageEnterRingNoEnter
+if clothWear = 1 then pln Что нужно молодой девушке?
+if clothWear = 0 then pln Убирайся в свою яму, нищенка, пока я не вызвал стражу! #/$ Слуга поворачивается и уходит в дом. & goto goodstreetMage
+btn goodstreetMageEnterAsk1a, - Не твое дело! Дай пройти!
+btn goodstreetMageEnterAsk1a, - Лекариум просил меня заглянуть.
+btn goodstreetMageEnterAsk1b, - У меня просьба от Торговых рядов
+end
+
+
+
+:goodstreetMageEnterRingNoEnter
+pln -Снова вы? Боюсь мой хозяин не любит таких гостей. Однако я, возможно, смогу что-то сделать за 10 золотых. #/$ Слуга с ожиданием смотрит на вас.
+if inv_Золотых > 10 then btn goodstreetMageEnterRingNoEnterYes,Да
+btn goodstreetMage,Извините...
+end 
+
+:goodstreetMageEnterRingNoEnterYes
+pln Вы платите слуге 10 золотых.
+inv- 10,Золотых 
+if mageNoEnterNo=0 then goto goodstreetMageEnterAsk1b
+goto goodstreetMageEnterAsk1a
+end
+
+:goodstreetMageEnterAsk1a
+pln Слуга разворачивается и уходит в дом & goto goodstreetMage
+end
+
+:goodstreetMageEnterAsk1b
+pln - Проходите, проходите, сударыня. Думаю, Лекариум сможет уделить вам минуту-другую. Вот только ничего особого не ждите - он в плохом настроении. Надеюсь у вас соответствующая рангу просьба? Тут ходил один умник, хотел то ли стащить пару дорогих вещей, то ли напроситься в ученики... Теперь он в цирке работает - клоуном. Ему даже грим не нужен! Но что это, я? Вы же не из-за ерунды его беспокоите! Идемте, идемте... #/$ За таким разговором #%name$ прошла сквозь массивные двери украшенные странной резьбой, прошла по темному коридору, освещаемому лишь зеленым светом факелов, поднялась по огромной лестнице на второй этаж. Тут дворецкий покинул её - надо было оповестить хозяина о госте.
+pause 1000
+goto goodstreetMageEnterMageIn
+end
+
+:goodstreetMageMisAbout
+pln Слуга проводит вас сквозь дом, оставляет вас в корридоре...
+goto goodstreetMageEnterMageIn
+end
+
+:goodstreetMageEnterMageIn
+pln Через несколько секунд он вернулся и, поклонившись, отворил небольшую дверь. #/$ #%name$ вошла в огромное помещение. Кажется, это все называется библиотекой. Столько книг она не видела никогда. Огромные шкафы около стен могли вместить, казалось, истории всего мира и поведать о таких тайнах, что не узнаешь и за всю жизнь. Это было богатство: книги всегда ценились среди высшего общества как показатель богатства, а среди низших - как лучше средство растопки и обогрева. #%name$ занимала среднюю позицию между двумя этими убеждениями. #/$ Посередине комнаты находился большой стол с лампой горящей зеленым пламенем. Около стола, удобно устроившись в кресле, сидел красивый молодой человек в черном атласном костюме и читал книгу. Пробежав глазами пару строчек, он отложил книгу и произнес:
+if mageNoEnter=0 then pln  - Привет, #%name$ Я тот, кто известен под именем Лекариум. Да-да, не удивляйся. Насколько я понимаю, у тебя ко мне просьба, #%name$. Я слушаю... #/$
+if mageNoEnter=1 and misCompl=0 then pln Снова ты? Жить надоело?
+if mageMs=0 then goto goodstreetMageEnterMageChange
+if misCompl=1 then goto MageResultMisAbout
+end
+
+
+:goodstreetMageEnterMageChange
+p Ваш ответ: #/$- Торговая улица хотела бы заключить договор на ремонт и наделение магических свойств предметов с вашей помощью #/$
+p - Мне хотелось бы воспользоваться вашими услугами для починки одного предмета #/$
+if Камень then p - Мне кажется, что этот камень имеет определенные свойства. Мне хотелось бы узнать какие. #/$
+if Красивый кинжал then p - Я нашла этот нож. Мои скромные способности говорят о его магических свойствах.
+btn goodstreetMageEnterMageTest1a,Сказать о договоре
+btn goodstreetMageEnterMageTest1b,Просить о помощи в починке
+if stoneSee=1 then btn goodstreetMageEnterMageTest1c1,Рассказать о камне
+if Камень then btn goodstreetMageEnterMageTest1с,Сказать о камне
+if kniefSee=1 then btn goodstreetMageEnterMageTest1aKn,Рассказать о кинжале
+if Красивый кинжал then btn goodstreetMageEnterMageTest1a,Сказать о кинжале
+end
+
+:goodstreetMageEnterMageTest1c1
+pln Лекариум внимательно выслушал вас, после чего сказал: #/$-Ты хочешь продать мне кота в мешке? Покажи его сначала.
+
+lekSee=1
+goto goodstreetMageEnterMageTest1No
+end
+
+:goodstreetMageEnterMageTest1a
+p Лампа вдруг мигнула красным. 
+goto goodstreetMageEnterMageTest1No
+end
+
+:goodstreetMageEnterMageTest1b
+p – Удивлен, что слуга пустил вас...
+goto goodstreetMageEnterMageTest1No
+end
+
+:goodstreetMageEnterMageTest1aKn
+pln На втором предложении Лекариум перебил #%name$ на полуслове: #/$- Мне не интересны такие истории.
+goto goodstreetMageEnterMageTest1No
+end
+
+:goodstreetMageEnterMageTest1No
+pln Лекариум махнул рукой и углубился в чтение. Внезапно вы почувствовали, что ваши ноги двигаются сами. Через пару минут #%name$ уже была за воротами дома.
+if mageYesEnter=1 then goto goodstreetMage
+if mageNoEnter=1 then mageNoEnterNo=1
+mageNoEnter=1
+goto goodstreetMage
+end
+
+
+
+:goodstreetMageEnterMageTest1с
+pln Лекариум устало глядит на вас: #/$ - Камень... навыковыривают из брусчатки камней, а потом ждут от них богатства. Однако что-то такое я чувствую. Показывай. #/$ #%name$ достает из внутреннего кармашка камень и показывает его Лекариум. Тот долго глядит на него, вскакивает и выхватывает его из вашей руки. Он делает пассы над ним. Камень мигает белым светом ему в унисон, интервалы уменьшаются, пока камень не становится ослепительно ярким и тут же гаснет, почернев... Лекариум устало валится в кресло. #/$ Как, говоришь, он у тебя оказался?
+btn goodstreetMageEnterMageSpeakStoneAsk1, - Нашла...
+btn goodstreetMageEnterMageSpeakStoneAsk2, - Клиент потерял
+end
+
+:goodstreetMageEnterMageSpeakStoneAsk1
+p - Нашла? Просто нашла? 
+goto goodstreetMageEnterMageSpeakStoneAsk1a
+end
+
+:goodstreetMageEnterMageSpeakStoneAsk2
+p - Клиент? Просто клиент?
+goto goodstreetMageEnterMageSpeakStoneAsk1a
+end
+
+:goodstreetMageEnterMageSpeakStoneAsk1a
+pln А рядом не было скипетра её величества? *ядовитая улыбка*
+pln - Нет... вроде бы...
+goto goodstreetMageEnterMageSpeakStoneTake
+end
+
+:goodstreetMageEnterMageSpeakStoneTake
+storeOfWizard = 1
+pln - Ладно, что ты хочешь за этот камень? Помни, что я могу просто отобрать его у тебя.
+btn goodstreetMageEnterMageSpeakStoneTake1a, - Золота
+btn goodstreetMageEnterMageSpeakStoneTakeb, - Починить наковальню
+btn goodstreetMageEnterMageSpeakStoneTake1c, - Желание... то есть услугу в будущем.
+end
+
+:goodstreetMageEnterMageSpeakStoneTake1a
+pln - Золота? Как обыденно... Хорошо. Я человек добрый... 40 золотых за камень и 60 после небольшой просьбы с тебя. Ты мне не нужна, нужен только камень. Учти - этот камень очень специфический и нужен только мне. Согласна?
+mageWish=1
+btn goodstreetMageEnterMageSpeakStoneTakeEn,Да
+btn goodstreetMageEnterMageSpeakStoneTake,Нет
+end
+
+:goodstreetMageEnterMageSpeakStoneTakeb
+pln - Починить наковальню? Я маг, а не кузнец! Наковальню... ладно, если тебе это так нужно... но только после небольшой просьбы с тебя. Ты мне не нужна, нужен только камень. Учти - этот камень очень специфический и нужен только мне. Согласна?
+mageWish=2
+btn goodstreetMageEnterMageSpeakStoneTakeEn,Да
+btn goodstreetMageEnterMageSpeakStoneTake,Нет
+end
+
+:goodstreetMageEnterMageSpeakStoneTake1c
+pln - Желание? С меня? Не шути. Я не собираюсь вкладывать свою судьбу в твои руки.
+btn goodstreetMageEnterMageSpeakStoneTake1c1, - Иначе не получишь камень
+btn goodstreetMageEnterMageSpeakStoneTake, - Я придумаю что-то другое...
+end
+
+:goodstreetMageEnterMageSpeakStoneTake1c1
+pln Лекариум пристально смотрит на #%name$... Какие у него все-таки красивые глаза. Эти два колодца... в них можно утонуть... как глубоко... темно... холодно...
+end 
+
+:goodstreetMageEnterMageSpeakStoneTakeEn
+p - Отлично! 
+if mageWish=1 then inv+ 40,Золотых & p Вот тебе 40 золотых, как и договаривались
+pln Теперь насчет просьбы. Видишь ли, мне нужен ребенок и ты должна мне помочь... Нет, не думай, касаться я тебя не буду. Ты будешь лишь посредником... Как ты, #%name$ уже поняла, я - женщина. #/$ Лекариум провел рукой по около лица и плоть его поплыла, принимая другой вид. Теперь перед #%name$ стояла молодая тонкая девушка не старше её самой. #/$- Мужчина среди аристократии имеет гораздо больше возможностей... Но не этом дело. Я проклята. Уже столетие. Я не могу забеременеть и моя кровь пресечется. Я не хочу этого. Как ты знаешь, в Храме Милосердия помогают от многих недугов: Божественная мощь могла бы преодолеть силу смертных, но Храм не хочет помогать колдунам. "Ваша сила грязна", -  говорят они. Камень что ты нашла может помочь. Он вберет в себя и сохранит магию. А ты передашь камень мне... У меня будет ребенок, тебе же будет как наковальня, так и золото. Я не поскуплюсь... Я не расчитываю на твой отказ: ведь ты знаешь мою тайну и мое желание. Однако я должна спросить. Итак, ты согласна?
+btn goodstreetMageEnterMageSpeakStoneGo,Да
+btn goodstreetMageEnterMageSpeakStoneTake1c,Нет
+end
+
+:goodstreetMageEnterMageSpeakStoneGo
+pln Лекариум улыбается: #/$ - Я рада. Поверь, задание не трудно. Возьми с собой камень, и спрячь в себе во время ритуала. Потом быстро иди ко мне. Камень не может долго держать в себе силу и ты рискуешь. Второй возможности не будет. Так же возьми этот талисман: он защищает от зла и покажет твою принадлежность Храму. Одень его перед входом. А теперь поспеши!
+inv+ Талисман
+mageYesEnter=1
+mageMs=1
+goto goodstreetMageEnterMageTest1No
+end
+
+:MageResultMisAbout
+pln - Я была в храме... #/$ Лекариум вскочила на ноги: #/$ - Ты была? Отлично! Камень и будет награда твоя!
+goto MageResultMisAboutChooseSpeak
+end
+
+:MageResultMisAboutChooseSpeak
+if Камень then btn MageResultMisAboutTakeStone, - На, бери камень
+btn MageResultMisAboutWhatYouDo, - Что ты с ним сделаешь?
+btn MageResultMisAboutTakeMeMoney, - Вначале награда
+btn MageResultMisAboutNoTake, - Не отдам
+end
+
+:MageResultMisAboutWhatYouDo
+pln - Послушай, #%name$, мне не до разговоров... ладно, я проведу ритуал, приму этот камень в себя и смогу родить ребенка. Он будет моим наследником и последователем. Вместе силы же наши преумножатся. Вот и все.
+goto MageResultMisAboutChooseSpeak
+end
+
+:MageResultMisAboutTakeMeMoney
+pln Лекариум скривилась: #/$- У тебя есть мое слово, что тебе надо еще? Отдавай камень по-хорошему, я слишком долго ждала и не буду тебя уговаривать
+goto MageResultMisAboutChooseSpeak
+end
+
+:MageResultMisAboutNoTake
+pln - Не отдашь? Твой выбор. Придется взять так.
+btn MageResultMisAboutNoTakeAtack1,Ударить Лекариум
+if Красивый кинжал then btn MageResultMisAboutNoTakeAtack2, - Ударить Лекариум кинжалом
+if Серебряный стилет then btn MageResultMisAboutNoTakeAtack3, - Ударить Лекариум стилетом
+btn MageResultMisAboutTakeStone,Отдать камень
+if Серебряный стилет then btn MageResultMisAboutNoTakeAtack4,Бежать
+end
+
+:MageResultMisAboutNoTakeAtack1
+p Вы пытаетесь ударить Лекариума, 
+goto MageResultMisAboutNoTakeAfter
+end
+
+:MageResultMisAboutNoTakeAtack2
+p Вы пытаетесь ударить Лекариума кинжалом, 
+goto MageResultMisAboutNoTakeAfter
+end
+
+:MageResultMisAboutNoTakeAtack3
+p Вы пытаетесь ударить Лекариума стилетом, 
+goto MageResultMisAboutNoTakeAfter
+end
+
+:MageResultMisAboutNoTakeAtack4
+p Вы пытаетесь бежать, 
+goto MageResultMisAboutNoTakeAfter
+end
+
+:MageResultMisAboutNoTakeAfter
+pln  но колдунья делает пасс рукой и #%name$ замирает. Каждый вдох становится борьбой и мыслей о чем-нибудь еще не может быть и речи. Лекариум подходит ближе и говорит: #/$- Я верю ты это не со зла. Ты потрудилась и несмотря ни на что я заплачу тебе за труды, но вначале... #/$ Колдунья достает камень, смотрит на него, гладит рукой...
+MageResultMisAboutNoTakeAfterWas=1 
+goto MageResultMisAboutTakeStone
+end
+
+:MageResultMisAboutTakeStone
+if MageResultMisAboutNoTakeAfterWas=0 then pln #%name$ отдает Лекариуму камень, та смотрит на него, гладит рукой... Удовлетворенно кинув, говорит:
+if mageWish=1 then pln - Как и обещала, вот тебе 60 золотых и еще 30 за беспокойство. Теперь ты можешь спокойно прожить зиму и починить наковальню. Ведь именно этого тебе хочется? & inv+ 90,Золотых & youCanGo=1
+if mageWish=2 then pln - Я тебе обещала починить наковальню? Хорошо. Однако, как ты понимаешь, я не кузнец, а магией чинить... не для меня. Просто возьми наковальню, что осталось в этом доме от прошлого хозяина. Слуга отвезет её на повозке. & inv+ 90,Золотых & youCanGo=1
+pln Колдунья сделала знак рукой и отправилась вместе с камнем во внутренние комнаты.
+if mageWish=2 then pln Тут же в комнату вошел старый слуга и повел вас в сарай. Там уже стояла запряженная лошадью телега. На ней, укрытая от взглядов, стояла наковальня. Большая и целая, лучше, чем была у Волграва. #/$ Через полчаса #%name$ уже была дома, а новая наковальня стояла в кузнеце, ожидая Волграва. & youCanGo=1 & goto resultOfStory
+btn resultOfStory,Уйти
+btn MageResultMisAboutSeeRit,Пройти вслед за Лекариум
+end
+
+:MageResultMisAboutSeeRit
+play SH-Grave.mid
+pln #%name$ чуть подождала и направилась вслед за Лекариум, с трудом она смогла приоткрыть последнюю дверь и протиснутся в небольшое помещение. Освещаемая тремя свечами с каждого угла,  комната была абсолютно голой от мебели. Посередине неё лежал огромный плоский камень трех метров в длину. На нем лежала уже полностью оголенная Летариум. Веки её были закрыты, а тело недвижимым.
+btn MageResultMisAboutSeeRitSee,Смотреть
+btn MageResultMisAboutSeeRitGo,Подойти ближе
+btn MageResultMisAboutSeeAway,Уйти
+end
+
+
+:MageResultMisAboutSeeAway
+if lecarBodu=2 then pln #%name$ бежит из комнаты, но Лекариум успевает раньше. Боль... экстаз... тишина... & goto testOfen
+if MageResultMisAboutSeeRitBodyWas=1 then pln #%name$ вихрем выбегает из комнаты и несется по дому. Внезапно сморщенная рука с нечеловеческой силой хватает #%name$ за руку. Она чуть не падает, но все так же рука поддерживает. Это всего лишь слуга.
+if MageResultMisAboutSeeRitBodyWas=0 then p #%name$ уходит из комнаты и натыкается на слугу. 
+pln Он недовольно качает головой: #/$ - Заблудилась? Зря, зря... Идем, тебе пора уходить. #/$ Он выводит #%name$ из дома. Та последний раз поднимает взгляд на особняк и направляется к дому. Деньги есть... и немалые. На них легко можно прожить следующий год. А можно купить наковальню у любого в этом городе - за золото можно купить все. А вот и дом... Жаль, Волграва нет. Ничего, теперь можно и подождать...  
+goto resultOfStory
+end
+
+:testOfen
+pln смерть.... 
+end
+
+:MageResultMisAboutSeeRitSee
+pln #%name$ прижимается к косяку двери и наблюдает
+goto MageResultMisAboutSeeRitBody
+end
+
+:MageResultMisAboutSeeRitGo
+pln #%name$ осторожно подходит ближе в Лекариум. Та ничего не замечает
+goto MageResultMisAboutSeeRitBody
+end
+
+:MageResultMisAboutSeeRitBody
+MageResultMisAboutSeeRitWarof=1
+pln Тело Лекариум белеет прямо на глазах, кровь отливает от лица. С губ срывается едва слышный стон, а живот, кажется, становится все больше и больше. Ребенок, если это он, растет, с поистине страшной скоростью пожирая Лекариум изнутри. Внезапно колдунья открывает наполненые болью глаза. Тихий свистящий голос наполняет помещение: 
+if templeofWarKnowmage=1 then pln - Сука... ты хочешь погубить нас...
+if templeofWarKnowmage=0 then pln - Я не отдав тебе его...
+pln Лекариум пытается встать, дотянуться до тебя, но пальцы лишь слабо цепляют #%name$ за одежду. Свистящий шепот снова наполняет помещение, #%name$ чувствует убийственное колдовство вокруг себя
+if Красивый кинжал then btn MageResultMisAboutSeeRitKnief,Ударить кинжалом
+if Серебряный стилет then btn MageResultMisAboutSeeRitStil,Ударить стилетом
+btn MageResultMisAboutSeeAway,Бежать!
+end
+
+:MageResultMisAboutSeeRitKnief
+handWeapon=1
+goto MageResultMisAboutSeeRitAtackplace
+end
+
+:MageResultMisAboutSeeRitStil
+handWeapon=2
+goto MageResultMisAboutSeeRitAtackplace
+end
+
+:MageResultMisAboutSeeRitAtackplace
+pln Куда?
+btn MageResultMisAboutSeeRitAtackplacehead,В голову
+btn MageResultMisAboutSeeRitAtackplacehand,В живот
+end
+
+:MageResultMisAboutSeeRitAtackplacehead
+placeToStrike=1
+goto MageResultMisAboutSeeRitWar
+end
+
+:MageResultMisAboutSeeRitAtackplacehand
+placeToStrike=2
+goto MageResultMisAboutSeeRitWar
+end
+
+:MageResultMisAboutSeeRitWar
+childDue=0
+MageResultMisAboutSeeRitWarof=1
+if handWeapon=1 and placeToStrike=1 and MageResultMisAboutSeeRitWarWas=0 then pln #%name$ наносит удар, и кинжал глубоко входит в глазницу Лекариум. Громкий крик умирающего наверняка слышан во всем доме. Кинжал в глазнице начинает нагреваться и краснеть. #%name$ пробует вытащить его, но тот крепко засел в черепе. Лекариум последний раз пытается дотянуться до #%name$, но рука лишь бессильно скребет камень. Она умерла, но ребенок в её чреве все еще жив. & lecarHead=1 & inv- Красивый кинжал & goto MageResultMisAboutSeeRitWar2
+
+if handWeapon=1 and placeToStrike=2 and MageResultMisAboutSeeRitWarWas=0 then pln #%name$ наносит удар, и кинжал глубоко входит в живот мага. Кровь обрызгивает стены и движение в животе затихает, но колдунья не умерла. Слезы текут у неё по глазам, но она договаривает последнее слово. #%name$ закрывается рукой.... тишина... & lecarBodu=1 & youDie=1 & goto resultOfStory
+
+if handWeapon=2 and placeToStrike=1 and MageResultMisAboutSeeRitWarWas=0 then pln #%name$ наносит удар, и стилет глубоко входит в глазницу Лекариум. Крик наверняка слышан во всем доме... Но даже это не способно остановить колдунью. Она, со стилетом в глазу, договаривает последнее слово. #%name$ закрывается рукой.... тишина... & lecarHead=2 & youDie=1 & goto resultOfStory
+
+if handWeapon=2 and placeToStrike=2 and MageResultMisAboutSeeRitWarWas=0 then pln #%name$ наносит удар, и стилет глубоко входит в живот мага. Кровь обрызгивает стены и движение в животе затихает, но колдунья не умерла. Слезы текут у неё по глазам, и она пытается договорить последнее слово...  & lecarBodu=2 &  inv- Серебряный стилет & goto MageResultMisAboutSeeRitWar2
+end
+
+:MageResultMisAboutSeeRitWar2
+if Красивый кинжал then btn MageResultMisAboutSeeRitWar2Head,Ударить в голову кинжалом
+if Красивый кинжал then btn MageResultMisAboutSeeRitWar2HeadWrong,Ударить в живот кинжалом
+if Серебряный стилет then btn MageResultMisAboutSeeRitWar2Bodu,Ударить в живот стилетом
+if Серебряный стилет then btn MageResultMisAboutSeeRitWar2BoduWrong,Ударить в голову стилетом
+btn MageResultMisAboutSeeAway,Бежать!
+end
+
+:MageResultMisAboutSeeRitWar2BoduWrong
+pln #%name$ нанесла еще один удар в голову стилетом. Лекариум не издал ни звука. Все кончено, чтобы то ни было. & lecarHead=2
+goto MageResultMisAboutSeeRitWar2HeadAfter
+end
+
+:MageResultMisAboutSeeRitWar2HeadWrong
+pln #%name$ нанесла еще один удар в живот кинжалом. Лекариум не издал ни звука. Все кончено, чтобы то ни было. & lecarBudu=2
+goto MageResultMisAboutSeeRitWar2HeadAfter
+end
+
+:MageResultMisAboutSeeRitWar2Head
+pln #%name$ наносит удар кинжалов в голову Лекариум. Громкий крик умирающего наверняка слышан во всем доме. Кинжал в глазнице начинает нагреваться и краснеть. #%name$ пробует вытащить его, но тот крепко засел в черепе. Лекариум последний раз пытается дотянуться до #%name$, но рука лишь бессильно скребет камень. Она умерла... & lecarHead=1 & inv- Красивый кинжал
+goto MageResultMisAboutSeeRitWar2HeadAfter
+end
+
+:MageResultMisAboutSeeRitWar2Bodu
+pln #%name$ наносит удар и стилет глубоко входит в живот мага. Кровь обрызгивает стены и движение в животе затихает. Ребенок мертв... & lecarBodu=2 inv- Серебряный стилет
+goto MageResultMisAboutSeeRitWar2HeadAfter
+end
+
+:MageResultMisAboutSeeRitWar2HeadAfter
+MageResultMisAboutSeeRitWarof=1
+pln Но нет времени думать! Магия Лекариум собрала здесь ужасные силы. Еще секунда и они вырвутся, сметя все живое в этом доме...
+btn MageResultMisAboutSeeRitWar2HeadAfterRun,Бежать!!! 
+end
+
+:MageResultMisAboutSeeRitWar2HeadAfterRun
+fire=1
+MageResultMisAboutSeeRitWarof=1
+pln #%name$ выбежала вихрем из комнаты, по пути раскидывая все весящие на стенах факелы. Огонь поднимался за её спиной. Выскочив в окно, она помчалась по тротуару. Огонь уже пожирал дом, а прямо в сердце пламени билась фигура слуги. #/$ #%name$ не помнила, как добралась до дома...
+goto resultOfStory
+end
+
+
+
+:resultOfStory
+play SH-Grave.mid
+if lecarHead=1 then lecariumDue=1
+if lecarBodu=2 then childDue=1
+proc testrestext
+pln #/$ #/$
+pln ====================#%tex$====================
+p Вечером пришел Волграв. Весь в грязи он, кажется, все эти дни так и не заснул. #%name$ обняла его и 
+if wish=2 then p показала новую наковальню.
+if wish=1 then p протянула мешочек с золотом.
+pln Волграв изумленно поглядел на #%name$, а потом долго плакал на её плече.
+ 
+p Следующим вечером #%name$ узнала от Селлима о таинственном пожаре в доме Лекариума, что в высоком квартале. На месте обломков было обнаружено два трупа. Один, практически полностью сгоревший, принадлежал вероятнее всего слуге. Он до последнего сражался с огнем, но так и не успел выбраться. Второе тело почти не пострадало, и было легко узнаваемо. Это оказался маг Лекариум. 
+if lecariumDue=1 then p  Его череп оказался проломлен, а внутри него обнаружили кусок лезвия.
+if childDue=1 then p  Тело его, в районе живота, было исполосовано и проткнуто стилетом. 
+if childDue=0 then p  Живот его был разодран в клочья.
+pln Власти заинтересовались этим убийством, и стража нагрянула в дом к #%name$ на следующий день. Долгие расспросы ни к чему не привели, а стража, принимая на веру слухи про вистане, не стала вдаваться в подробности.
+
+if shopWeaponDie=1 or danserout=1 then pln В связи с последними происшествиями, на торговой улице увеличили охрану. В воровстве подозревался танцор теней, хотя, так же ходили слухи, что Танцор Теней недавно толи погиб толи умер от загадочной болезни. 
+
+if BigmanNoRit=1 and lecariumDue=0 and childDue=0 then pln Через десять дней после смерти Лекариума к #%name$ пришел человек. Обычный воин, какие сотнями пытаются узнать свою судьбу и сотнями гибнут обманутые ею. #%name$ гадала ему на картах, но тот не стал ждать результата. Мастерский удар застал её врасплох. А воин, оставив кинжал в сердце #%name$ вышел. Уже на шагая в конце Торговых рядов он вздрогнул, услышав нечеловеческий рев. Воин поспешил затеряться в толпе... Как рассказывал потом Селлим, Волграв убил зашедшего в салон к #%name$ юношу из Высокого Квартала, когда увидел его, стоявшего над трупом #%name$. Стража не стала слушать объяснений. На следующий день Волграв был приговорен к повешенью & goto empty  
+
+temp=0
+if MageResultMisAboutSeeRitWarof=1 and lecariumDue=0 and test=0 then test=1 & temp=1
+if MageResultMisAboutSeeRitWarof=1 and childDue=0 and test=0 then test=1 & temp=1
+if temp=1 then pln Через десять дней после смерти Лекариума, к #%name$ зашел погадать завернутый в тряпки старик. Он заплатил серебром заранее и #%name$ не смогла вышвырнуть его вон. #/$ Этим же вечером вся торговая улица тушила пожар в доме #%name$, но пламя было таким сильным, что вода лишь шипела, но не тушила его. На утро, разбирая головешки, люди смогли найти два сожженных тела. В глазницах обоих впились по серебряному кинжалу. & goto empty    
+temp=0
+
+if mageWish=1 and volMoneyMustTake=1 and slotLoad>4 then pln Денег, что взяла #%name$, было достаточно на покупку новой наковальни, но судьба рассудила по иному. Немалая их часть внезапно исчезла из тайника. Хотя оставшихся еще хватило бы на покупку плохонькой наковальни в другой кузне, Волграв потратил большую их часть в кабаках. Вино стало для него самой любимой усладой. Она кричала на него, а он лишь пропадал на недели, она прятала деньги - он влезал в долги и её приходилось платить за него. Деньги летели быстро и #%name$ ничего не могла сделать. Оставшегося каптала едва хватило пережить зиму. Дверь не хотела открываться. & goto empty    
+
+p Но для #%name$ с Волгравом это уже не имело большого значения. 
+if mageWish=1 then p Денег хватило на то, чтобы купить у одного кузнеца его наковальню, а так же прожить еще полгода без работы.
+if mageWish=2 then p Наковальня оказалась вполне приличной. Для Волграва это было чудо. Он работал как заведенный и зима обещала быть уже не столь смертоносной.
+pln Они могли быть довольны собой - никто и ничто не смогло сломить ни их любовь, ни их дружбу. Их домик стал куда уютнее и теплее. Стекла перестали казаться мутными и толстыми, а дверь... Дверь приоткрылась. Совсем чуть-чуть, но через узкую дверь уже заглядывал легкий ветерок. Он весело носился по дому, дергал за колокольчики и подгонял огонь в очаге. Он пах зеленой травой и свежей малиной. Он пах летом. Вот только почему с каждым его дуновением запахи все более блекли, а вместо прохлады ветер вносил зимний холод?   
+goto empty
+end
+
+:empty
+if stNG=1 then pln #%resulWord$
+pln Конец...
+end 
+
+:testrestext
+test=0
+if mageWish=1 and volMoneyMustTake=1 and slotLoad>4 then test=1 & tex="submersion"
+temp=0
+if MageResultMisAboutSeeRitWarof=1 and lecariumDue=0 and test=0 then test=1 & temp=1
+if MageResultMisAboutSeeRitWarof=1 and childDue=0 and test=0 then test=1 & temp=1
+if temp=1 then test=1 & tex="revelation" & temp=0
+
+if BigmanNoRit=1 and lecariumDue=0 and childDue=0 and test=0 then test=1 & tex="true"
+if lecariumDue=1 and childDue=1 and templeofWarKnowmage=0 and test=0 then test=1 & tex="innocent"
+if test= 0 then tex="unseen" & resulWord="Поздравляем - игру вы прошли. Однако, судя по всеми, прошли немнимательно: не побывали по крайней мере в двух немаловажных  местах и не нашли ответов на многие вопросы. Перейпройдете?" &  stNG=1
+end
+
+
+
+:use_Подсвечник_Осмотреть
+pln Обычный серебряный подсвечник. За него дадут не один десяток серебряников
+end 
+
+:Use_Камень_Осмотреть
+pln Он какого-то непонятного грязно-сероватого цвета с желтыми жилками изнутри. Попал к #%name$ он совсем недавно, около месяца назад, она нашла его в грязи около района трущоб. Её привлек непонятный вид камня и какая-то странная аура вокруг него. Надо было сразу сходить к ювелиру и узнать о нем подробнее, но вместо этого #%name$ спрятала его в самое безопасное место какое знала. В конце концов, его могли искать.
+end 
+
+:Use_Талисман_Осмотреть
+pln Простое ожерелье из бус.
+end
+
+:Use_Талисман_Одеть
+if mayUseTalisman = 1 then pln Вы надеваете талисман & youUseTal=1
+if mayUseTalisman = 0 then pln Талисман следует одеть на улице Храмов
+end
+
+:Use_Талисман_Снять
+if youUseTal = 1 and misCompl=0 then pln Вы снимаете талисман & youUseTal=0
+if youUseTal = 0 then pln Вначале оденьте его!
+if misCompl=1 then pln Он не снимается!
+end
+
+:Use_Зoлотых_Положить
+if inv_Зoлотых then youTakeMoneyForSisters=1 & inv- Золотых & pln Вы кладете золотой
+end
+
+:Use_Inv_Время_Включить
+tim = 1
+end
+
+:Use_Inv_Время_Выключить
+tim = 0
+end
+
+:Use_Inv_Музыка_Включить
+musRepeat=1
+takeMeMusic=1
+end
+
+:Use_Inv_Музыка_Выключить
+pln Повторение музыки не будет.
+musRepeat=0
+end
