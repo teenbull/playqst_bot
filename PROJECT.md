@@ -1,6 +1,6 @@
 # Паспорт проекта: playqst_bot
 
-Telegram-бот (и база для будущего Telegram Mini App) для запуска текстовых квестов URQL (`.qst`, `.qs1`, `.qs2`, `.qsz`, `.zip`, `.rar`, `.7z`) на базе headless WASM-ядра **FireURQ-SDL**.
+Telegram-бот и встроенный **Telegram Mini App** (клиентский веб-плеер) для запуска текстовых квестов URQL (`.qst`, `.qs1`, `.qs2`, `.qsz`, `.zip`, `.rar`, `.7z`) на базе headless WASM-ядра **FireURQ-SDL**.
 
 > Живое состояние, список задач, история изменений и актуальные настройки всегда читаются из файлов репозитория: `README.md`, `TODO.md`, `CHANGELOG.md`, `config.json`, `games/catalog.json` и `Z:\vps\STATE.md`.
 
@@ -8,17 +8,19 @@ Telegram-бот (и база для будущего Telegram Mini App) для �
 
 ## 1. Архитектура и границы ответственности
 
-- **Слой бота (`Z:\vps\playqst_bot\`):** Node.js 22+ без `npm`-зависимостей (`node:http`, `node:sqlite`, `node:crypto`, `fetch`, `FormData`, `zlib`).
-  - `server.mjs` — HTTP webhook-раннер (`127.0.0.1:8081`, `/webhook/playqst`, `/healthz`, Telegram Bot API).
-  - `bot_app.mjs` — игровая логика, рендер Telegram HTML (вкл. `textmarkup = 1`), каталог/категории, сохранения и настройки в `sessions.sqlite`, `cls` / `anykey` / `pause`, deep links (`?start=...`).
+- **Слой бота и API (`Z:\vps\playqst_bot\`):** Node.js 22+ без `npm`-зависимостей (`node:http`, `node:sqlite`, `node:crypto`, `fetch`, `FormData`, `zlib`).
+  - `server.mjs` — HTTP webhook-раннер (`127.0.0.1:8081`, `/webhook/playqst`, `/healthz`), статика Mini App (`/playqst/`, `/playqst/wasm/`) и REST API (`/playqst/api/*`) с HMAC-проверкой `Telegram.WebApp.initData`.
+  - `bot_app.mjs` — игровая логика, рендер Telegram HTML (вкл. `textmarkup = 1`), каталог/категории/циклы/хуки, общие сохранения и настройки в `sessions.sqlite`, `cls` / `anykey` / `pause`, deep links (`?start=...`) и обработчики API Mini App.
   - `bot_uploads.mjs` — `config.json` (hot-reload по `mtime`), кэш пользовательских файлов (`data/uploads/`) и content-addressed кэш каталога (`data/catalog_cache/` с проверкой SHA-256).
   - `bot_import.mjs` — импорт по HTTP/HTTPS (SSRF-защита, парсинг ссылок с HTML-страниц) и безопасная перепаковка `.rar` / `.7z` / `.zip` в `.qsz` (с выбором `entry` и поддержкой CP866-имён).
+  - `bot_audit.mjs` — изолированный аудит прохождений (`data/audit/global.sqlite`, отдельные базы на каждую игру `data/audit/games/<id>.sqlite`, gzip-версии квестов в `blobs/`, заметки `✍` и `/admin` / `/bug`).
+- **Слой Mini App (`Z:\vps\playqst_bot\webapp\`):** чистые HTML/CSS/ESM без сборщиков (`index.html`, `style.css`, `app.js`, `fonts/JetBrainsMono-*.woff2`), запускает клиентский `fireurq_core_wasm.wasm` и делит сохранения с чат-ботом через `/playqst/api/*`.
 - **Слой движка (`Z:\fireurq-sdl\`):** ядро URQL на C11 и headless WASM-сборка. Артефакты WASM выгружаются CI (`deploy-vps.yml`) отдельно в `/srv/bots/playqst_bot/deploy/wasm/`. Баги парсера/ВМ/разметки исправляются в `fireurq-sdl`, а не костылями в боте.
 - **Среда выполнения на VPS (`/srv/bots/playqst_bot`):**
-  - Сервис: `systemd` (`playqst-bot`) за `Caddy` (`/webhook/playqst`).
-  - Runtime-данные (вне Git): `deploy/wasm/`, `data/sessions.sqlite`, `data/uploads/`, `data/catalog_cache/`.
-  - Секреты (вне Git и вне Диска): `/etc/bots/playqst_bot.env` (`TG_BOT_TOKEN`, `TG_WEBHOOK_SECRET`).
-- **Задел под Mini App:** каталог хранит метаданные совместимости и отображения (`chat`, `theme`, `monospace`, `features`), а сохранения и настройки лежат в единой `sessions.sqlite`. Игры, плохо подходящие для чата, помечаются `"chat": false`.
+  - Сервис: `systemd` (`playqst-bot`) за `Caddy` (`/webhook/playqst` и `/playqst/*`).
+  - Runtime-данные (вне Git): `deploy/wasm/`, `data/sessions.sqlite`, `data/uploads/`, `data/catalog_cache/`, `data/audit/`.
+  - Секреты (вне Git и вне Диска): `/etc/bots/playqst_bot.env` (`TG_BOT_TOKEN`, `TG_WEBHOOK_SECRET`, опционально `TG_ADMIN_IDS`).
+- **Единый каталог (`games/catalog.json`):** хранит категории (с `cycle: true` и `chat: false` для второстепенных тегов Mini App), метаданные игр (`year`, `chat`, `theme`, `monospace`, `overflow`, `features`, `next`, `hooks`) и локальные папки игр в нижнем регистре.
 
 ---
 
@@ -55,7 +57,7 @@ Telegram-бот (и база для будущего Telegram Mini App) для �
   - Пока секция не добавлена, патчи и команды проходят через `Z:\vps\.bridge\` (пути с префиксом `playqst_bot/`).
 - **Локальный Git-индекс (обязательно для `Z:`):** `GIT_INDEX_FILE=C:/tmp/git-index/playqst_bot/index` — staging, `commit`, `status` и `log` идут через локальный NTFS-индекс, затем индекс копируется в `.git/index` одним шагом.
 - **Деплой и проверка:**
-  - Только контент/конфиг (без рестарта): `python sync_vps.py --content` (`sync_content.bat`) или `git push` изменений в `games/**` / `config.json`.
+  - Только контент/конфиг/Mini App (без рестарта): `python sync_vps.py --content` (`sync_content.bat`) или `git push` изменений в `games/**`, `webapp/**`, `config.json`.
   - Код + контент + smoke-тест + рестарт: `python sync_vps.py` или `git push` изменений `*.mjs` (`.github/workflows/deploy.yml`).
   - Обязательная проверка: `smokeTestAllGames()`, `systemctl is-active playqst-bot`, `http://127.0.0.1:8081/healthz`.
 - **Гигиена:** устаревшие файлы переносятся в `_archive/` без деструктивного удаления; после завершённых изменений обновляются `CHANGELOG.md` и `TODO.md`.

@@ -1,16 +1,18 @@
 # playqst_bot
 
-Игровой Telegram-бот для запуска текстовых квестов URQL (`.qst`, `.qs1`, `.qs2`, `.qsz`, `.zip`, `.rar`, `.7z`) на Node.js 22+ без `npm`-зависимостей.
+Игровой Telegram-бот и встроенный **Telegram Mini App** (веб-плеер) для запуска текстовых квестов URQL (`.qst`, `.qs1`, `.qs2`, `.qsz`, `.zip`, `.rar`, `.7z`) на Node.js 22+ без `npm`-зависимостей.
 
 ## Структура репозитория
 
-- `server.mjs` — HTTP webhook-раннер (`127.0.0.1:8081`, `/webhook/playqst`, `/healthz`, загрузка/отправка файлов Telegram API).
-- `bot_app.mjs` — основная логика бота, каталог и категории, сохранения в SQLite, обработка `cls` / `anykey` / `pause`, deep-ссылки `?start=...`.
-- `bot_uploads.mjs` — чтение `config.json` (hot-reload по `mtime`) и менеджер пользовательских игр (`data/uploads/<sha256>` + `tg_file_id` / `source_url`).
+- `server.mjs` — HTTP webhook-раннер (`127.0.0.1:8081`, `/webhook/playqst`, `/healthz`), раздача статики Mini App (`/playqst/`, `/playqst/wasm/`) и REST API (`/playqst/api/*`) с HMAC-проверкой `Telegram.WebApp.initData`.
+- `bot_app.mjs` — игровая логика бота и API Mini App, каталог и категории, общие сохранения в SQLite, обработка `cls` / `anykey` / `pause`, deep-ссылки `?start=...`.
+- `bot_uploads.mjs` — чтение `config.json` (hot-reload по `mtime`), content-addressed кэш каталога (`data/catalog_cache/`) и менеджер пользовательских игр (`data/uploads/<sha256>` + `tg_file_id` / `source_url`).
 - `bot_import.mjs` — безопасная загрузка квестов по HTTP/HTTPS (SSRF-защита, поиск файлов на HTML-страницах) и перепаковка `.rar`/`.7z`/`.zip` в `.qsz`.
 - `bot_audit.mjs` — изолированный аудит прохождений (единый `player_id` в `data/audit/global.sqlite`, отдельная SQLite-база на каждую игру `data/audit/games/<id>.sqlite`, сжатые версии квестов в `blobs/`, заметки игроков и `/admin` / `/bug`).
-- `config.json` — все лимиты, настройки UI/аудита и тексты бота (перечитывается автоматически без рестарта).
-- `games/` — каталог встроенных игр (`catalog.json` и файлы квестов; можно раскладывать по подпапкам категорий).
+- `webapp/` — клиентский веб-плеер (Telegram Mini App) на базе `fireurq_core_wasm.wasm`: `index.html`, `style.css`, `app.js` и локальный шрифт `fonts/JetBrainsMono-*.woff2`.
+- `config.json` — все лимиты, настройки UI/Mini App/аудита и тексты бота (перечитывается автоматически без рестарта).
+- `games/` — каталог встроенных игр (`catalog.json` и локальные папки квестов в нижнем регистре).
+- `PROJECT.md`, `TODO.md`, `CHANGELOG.md` — паспорт проекта, актуальный роудмап и история изменений.
 - `sync_vps.py` и `sync_content.bat` — быстрая ручная синхронизация с ПК на VPS.
 - `.github/workflows/deploy.yml` — автодеплой на VPS по `git push`.
 
@@ -100,9 +102,13 @@
 - `hooks` у игры — декларативные хуки по имени URQL-метки (регистронезависимо, проверяются по `visited_locs` и `current_loc`):
   - `"ending": true` — помечает локацию как концовку (даже если на экране остались кнопки);
   - опциональные `"message"`, `"next"` и `"effects"` (например, `[{ "type": "fx", "name": "firework" }]` для будущего Mini App).
+- `chat: false` у категории — скрывает второстепенный тег (например, десятилетия `2000-е`/`2010-е`/`2020-е` или `Головоломки`) из главного меню чат-бота, оставляя его в облаке тегов и фильтрах Mini App.
 - `disabled: true` у игры — временно скрывает игру из каталога без комментариев в JSON.
-- `chat: false`, `theme`, `monospace`, `features` — метаданные совместимости и оформления для будущего Mini App.
-- Файлы игр можно хранить в подпапках внутри `games/` (например, `games/lok2026/game.qst`), указывая относительный путь в `"file"`.
+- `year` — год выхода игры (отображается рядом с автором в Mini App и участвует в поиске/фильтрации).
+- `chat: false`, `theme`, `monospace`, `overflow`, `features` — метаданные совместимости и оформления для Mini App:
+  - `chat: false` — игра открывается из чата напрямую в Mini App (например, «Дверь в лето», «Сапёр»);
+  - `overflow: true` или `overflow: ["begin"]` — не ломает широкий ASCII-арт переносами и показывает по центру нижней панели пилюлю «Вписать» (`1:1` ↔ вписать в ширину экрана).
+- Файлы игр хранятся в подпапках внутри `games/` строго в нижнем регистре (для надёжной работы на Linux), в `"file"` указывается относительный путь.
 
 ---
 
@@ -114,9 +120,26 @@
 - `deepLinks` — базовый URL сайта (`defaultSiteBaseUrl`), белый список доменов (`allowedSites`) и ручные алиасы (`aliases`).
 - `archives` — лимиты распаковки `.rar` / `.7z` / `.zip` (`maxUnpackedBytes`, `maxFiles`, `timeoutMs`).
 - `engine` / `pause` — лимит шагов ВМ (`maxSteps`), режим живых пауз (`pause.enabled`, `minPauseMs`, `maxPauseMs`, `maxAutoPausesPerTurn`, `animateClock`, `animIntervalMs`).
-- `ui` — длина сообщения (`maxMessageChars`), редактирование на `cls` (`editOnCls`), антифлуд кликов (`minActionIntervalMs`), отправка фото из `.qsz` (`sendImagesFromQsz`), режим заголовка (`showTitleMode`: `"start"` / `"always"` / `"never"`, только при наличии метаданных), переключатель эмодзи (`useEmoji`, по умолчанию `false`), отдельная системная карточка о конце игры (`endingCard`, задержка `endingCardDelayMs`). Игрок может переопределять эти флаги индивидуально через кнопку «Настройки» (`/settings`).
+- `ui` — длина сообщения (`maxMessageChars`), режим обновления экрана (`editMode`: `"cls"` / `"always"` / `"off"`, по умолчанию `"off"`), антифлуд кликов (`minActionIntervalMs`), отправка фото из `.qsz` (`sendImagesFromQsz`), режим заголовка (`showTitleMode`: `"start"` / `"always"` / `"never"`, только при наличии метаданных), переключатель эмодзи (`useEmoji`, по умолчанию `false`), отдельная системная карточка о конце игры (`endingCard`, задержка `endingCardDelayMs`). Игрок может переопределять эти флаги индивидуально через кнопку «Настройки» (`/settings`).
+- `miniApp` — включение веб-плеера (`enabled`), публичный URL (`baseUrl`, например `https://textgames.top/playqst/`) и подпись кнопки меню слева от поля ввода (`menuButtonText`, синхронизируется при старте через `setChatMenuButton`).
 - `audit` — изолированная аналитика по играм (`enabled`, `flushIntervalMs`, `flushBatchSize`, `maxOpenDbs`, `saveQuestBlobs`, `maxBlobBytes`, `logUserUploads`, `logInputText`, `postEndCommentWindowMs`, `admins`). Обычный текст в чате во время игры (или сразу после концовки) тихо сохраняется в `comments` + `snapshots` текущей игры с реакцией `✍`; команды `/admin <текст>` и `/bug <текст>` пишутся в `global.sqlite` и дополнительно пересылаются ID из `TG_ADMIN_IDS` (env) и `audit.admins`.
 - `texts` — все системные фразы, подписи кнопок и тексты ошибок бота.
+
+---
+
+## Telegram Mini App (`webapp/`)
+
+Лёгкий клиентский веб-плеер без сборщиков и внешних зависимостей — запускает WASM-ядро FireURQ-SDL прямо в браузере/WebView с нулевой задержкой ходов и общими сохранениями с чат-ботом.
+
+- **Маршруты в `server.mjs`:**
+  - `/playqst/` — статика `webapp/` (`index.html`, `style.css`, `app.js`, `fonts/*.woff2`);
+  - `/playqst/wasm/` — WASM-ядро из `deploy/wasm/` (отдаётся с `no-cache` и версионированием `?v=<wasmRev>`);
+  - `GET /playqst/api/catalog`, `GET /playqst/api/quest/:id`, `GET|PUT /playqst/api/save/:id` — каталог, байты квеста и общие сохранения/слоты в `sessions.sqlite` (авторизация по HMAC-SHA256 подписи `X-Telegram-Init-Data`).
+- **Возможности плеера:**
+  - 4 темы оформления (`URQ_DOS`, `Светлая`, `Бумага`, `FireURQ`), локальный `JetBrains Mono` без лигатур для ровной псевдографики и сетки «Сапёра», нативный `textmarkup = 1`, инлайн-ссылки `[[...]]`, `%-меню`, `input` (с выделением `input_default` / `input_text`), `anykey`, потоковые `pause` с работающими кнопками и картинки из `.qsz`;
+  - нижняя панель под большой палец: меню `≡`, двухфазная анимированная центральная пилюля (`Вписать` для `overflow`-локаций / `Финал` на концовке) и инвентарь `📦`;
+  - библиотека со вкладками **Недавние / Каталог / Избранное / Пройденное / Мои**, органичным облаком тегов с выделением циклов (`↻`), быстрым поиском, кликабельными авторами/годами/тегами и ручными отметками `✓` / закладки.
+- **Локальная отладка:** при открытии `webapp/` как статики (например, через XAMPP) плеер автоматически переходит в автономный режим и читает локальные игры из `games/catalog.json` с сохранениями в `localStorage`.
 
 ---
 

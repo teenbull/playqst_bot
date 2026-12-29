@@ -2691,6 +2691,74 @@ export function putMiniAppSave(chatId, questId, body, user = null) {
   return { ok: true, turn, completed: Boolean(completed) };
 }
 
+export async function postMiniAppFeedback(api, chatId, body, user = null) {
+  if (!chatId) throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });
+  const questId = String(body?.questId || "").trim();
+  const game = questId ? resolveGame(chatId, questId) : null;
+  if (!game) throw Object.assign(new Error("Quest not found"), { statusCode: 404 });
+  const rawKind = String(body?.kind || "comment").trim().toLowerCase();
+  const kind = (rawKind === "bug" || rawKind === "typo") ? rawKind : "comment";
+  const text = String(body?.text || "").trim().slice(0, 2000);
+  if (!text) throw Object.assign(new Error("Текст сообщения пуст"), { statusCode: 400 });
+
+  const cfg = getUserConfig(chatId);
+  const saveRow = stGetSave.get(chatId, game.id);
+  const savedScr = parseScreenJson(saveRow?.screen_json);
+  const loc = String(body?.loc || primaryScreenLoc(savedScr) || "").trim().slice(0, 128);
+  const turn = Math.max(0, Number.parseInt(String(body?.turn ?? saveRow?.turn ?? 0), 10) || 0);
+  const visitedLocs = Array.isArray(body?.visitedLocs)
+    ? body.visitedLocs.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 64)
+    : (Array.isArray(savedScr?.visited_locs) ? savedScr.visited_locs : []);
+  const screenJson = typeof body?.screen_json === "string" && body.screen_json.length > 0
+    ? body.screen_json.slice(0, 512 * 1024)
+    : (saveRow?.screen_json || "");
+  const taggedText = kind === "bug"
+    ? `[Баг] ${text}`
+    : (kind === "typo" ? `[Опечатка] ${text}` : text);
+
+  const commentRes = audit.recordComment({
+    chatId,
+    user,
+    game,
+    runId: Number(saveRow?.audit_run_id) || 0,
+    questSha256: String(body?.quest_sha256 || saveRow?.quest_sha256 || ""),
+    turn,
+    loc,
+    visitedLocs,
+    text: taggedText,
+    stateBlob: saveRow?.state_blob || null,
+    gssBlob: saveRow?.gss_blob || null,
+    screenJson,
+  });
+
+  let adminId = 0;
+  if (kind === "bug") {
+    const adm = audit.recordAdminMessage({
+      chatId,
+      user,
+      kind: "bug",
+      questId: game.id,
+      turn,
+      loc,
+      text: `[Mini App] ${text}`,
+    });
+    adminId = adm.id || 0;
+    await notifyAdmins(api, cfg, {
+      id: adminId,
+      kind: "bug",
+      playerId: adm.playerId || commentRes.playerId,
+      chatId,
+      user,
+      game,
+      turn,
+      loc,
+      text: `[Mini App] ${text}`,
+    });
+  }
+
+  return { ok: true, id: commentRes.id || adminId, kind };
+}
+
 /* ===================== Реакции, заметки игроков и /admin /bug ===================== */
 
 async function reactToMessage(api, chatId, messageId, fallbackText = "") {

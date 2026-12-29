@@ -129,38 +129,119 @@ function applyOverflowScale(wrap, fitted) {
   return overflows;
 }
 
-function setCenterPillVisible(el, show) {
-  if (!el) return;
-  const want = Boolean(show);
-  const has = el.classList.contains("is-shown");
-  if (has === want) return;
-  el.classList.toggle("is-shown", want);
-  el.setAttribute("aria-hidden", want ? "false" : "true");
-  el.tabIndex = want ? 0 : -1;
+let endingAwake = false;
+let endingNudgeDismissed = false;
+let endingNudgeTimer = null;
+let endingNudgeClearTimer = null;
+let endingCheckTimer = null;
+
+function stopEndingNudge() {
+  if (endingNudgeTimer) {
+    clearInterval(endingNudgeTimer);
+    endingNudgeTimer = null;
+  }
+  if (endingNudgeClearTimer) {
+    clearTimeout(endingNudgeClearTimer);
+    endingNudgeClearTimer = null;
+  }
+  if (endingCheckTimer) {
+    clearTimeout(endingCheckTimer);
+    endingCheckTimer = null;
+  }
+  elEndBtn?.classList.remove("is-nudging");
+}
+
+function isStageAtBottom() {
+  if (!elStage) return true;
+  return (elStage.scrollHeight - elStage.scrollTop - elStage.clientHeight) <= 48;
+}
+
+function triggerEndingNudgeOnce() {
+  if (!elEndBtn || !curEnding || libraryOpen || sheetKind || endingNudgeDismissed || !isStageAtBottom()) {
+    return;
+  }
+  elEndBtn.classList.remove("is-nudging");
+  void elEndBtn.offsetWidth;
+  elEndBtn.classList.add("is-nudging");
+  if (endingNudgeClearTimer) clearTimeout(endingNudgeClearTimer);
+  endingNudgeClearTimer = setTimeout(() => {
+    endingNudgeClearTimer = null;
+    elEndBtn?.classList.remove("is-nudging");
+  }, 600);
+}
+
+function startEndingNudgeLoop() {
+  if (endingNudgeTimer || endingNudgeDismissed) return;
+  endingNudgeTimer = setInterval(() => {
+    if (!curEnding || libraryOpen || endingNudgeDismissed || !endingAwake) {
+      stopEndingNudge();
+      return;
+    }
+    if (!sheetKind && isStageAtBottom()) {
+      triggerEndingNudgeOnce();
+    }
+  }, 5000);
+}
+
+function syncGamePillUI() {
+  if (!elEndBtn) return;
+  const visible = !libraryOpen && Boolean(sess) && Boolean(curGame);
+  elEndBtn.classList.toggle("is-shown", visible);
+  elEndBtn.setAttribute("aria-hidden", visible ? "false" : "true");
+  elEndBtn.tabIndex = visible ? 0 : -1;
+
+  if (!visible) {
+    endingAwake = false;
+    elEndBtn.classList.remove("is-ending-awake", "is-user-done", "is-nudging");
+    stopEndingNudge();
+    return;
+  }
+
+  const userDone = !curGame.isUserUpload && getGameDoneState(curGame) === "user";
+  elEndBtn.classList.toggle("is-user-done", userDone);
+
+  const shouldAwake = Boolean(curEnding) && isStageAtBottom();
+  if (shouldAwake) {
+    if (!endingAwake) {
+      endingAwake = true;
+      elEndBtn.classList.add("is-ending-awake");
+    }
+    elEndBtn.title = "Конец игры — действия и отзыв";
+    elEndBtn.setAttribute("aria-label", "Конец игры — открыть действия и отзыв");
+    if (!endingNudgeDismissed && !sheetKind) {
+      startEndingNudgeLoop();
+    }
+  } else {
+    if (endingAwake) {
+      endingAwake = false;
+      elEndBtn.classList.remove("is-ending-awake");
+    }
+    stopEndingNudge();
+    elEndBtn.title = userDone ? "Игра отмечена пройденной — меню и отзыв" : "Статус игры и отзыв";
+    elEndBtn.setAttribute("aria-label", elEndBtn.title);
+  }
 }
 
 function syncOverflowFitUI() {
   if (!elFitBtn) return;
-  const lbl = elFitBtn.querySelector(".pill-lbl");
   if (libraryOpen || !curTurnEl) {
-    setCenterPillVisible(elFitBtn, false);
+    elFitBtn.classList.add("hidden");
     return;
   }
   const wrap = curTurnEl.querySelector(":scope > .u-overflow-wrap");
   if (!wrap) {
-    setCenterPillVisible(elFitBtn, false);
+    elFitBtn.classList.add("hidden");
     elFitBtn.classList.remove("is-active");
     elFitBtn.setAttribute("aria-pressed", "false");
-    if (lbl) lbl.textContent = "Вписать";
+    elFitBtn.title = "Вписать в экран";
     return;
   }
   const overflows = applyOverflowScale(wrap, overflowFitted);
-  setCenterPillVisible(elFitBtn, overflows);
+  elFitBtn.classList.toggle("hidden", !overflows);
   const active = overflows && overflowFitted;
   elFitBtn.classList.toggle("is-active", active);
   elFitBtn.setAttribute("aria-pressed", active ? "true" : "false");
   elFitBtn.title = active ? "Масштаб 1:1" : "Вписать в экран";
-  if (lbl) lbl.textContent = active ? "1:1" : "Вписать";
 }
 
 function scheduleOverflowFitCheck() {
@@ -168,6 +249,7 @@ function scheduleOverflowFitCheck() {
   overflowFitRaf = requestAnimationFrame(() => {
     overflowFitRaf = 0;
     syncOverflowFitUI();
+    syncGamePillUI();
   });
 }
 
@@ -183,10 +265,20 @@ elFitBtn?.addEventListener("click", () => {
 });
 
 elEndBtn?.addEventListener("click", () => {
-  if (!curEnding) return;
+  if (!curGame || !sess || libraryOpen) return;
+  if (curEnding) {
+    endingNudgeDismissed = true;
+    stopEndingNudge();
+  }
   closeFabMenu();
   openEndingMenu(curEnding);
 });
+
+elStage?.addEventListener("scroll", () => {
+  if (curEnding && !libraryOpen) {
+    syncGamePillUI();
+  }
+}, { passive: true });
 
 window.addEventListener("resize", () => scheduleOverflowFitCheck());
 let sess = null;
@@ -631,8 +723,8 @@ function renderImagesInto(container, screen) {
 function syncInventoryUI() {
   if (libraryOpen || !sess) {
     curEnding = null;
-    setCenterPillVisible(elFitBtn, false);
-    setCenterPillVisible(elEndBtn, false);
+    elFitBtn?.classList.add("hidden");
+    syncGamePillUI();
     elInvBtn.classList.add("hidden");
     elInvCnt.textContent = "";
     return;
@@ -642,24 +734,56 @@ function syncInventoryUI() {
   const globals = curInv.global_actions || [];
   const count = items.length;
   const hasAny = count > 0 || globals.length > 0;
+  const prevEnd = Boolean(curEnding);
   curEnding = detectEnding(curGame, curScreen);
   const isEnd = Boolean(curEnding);
+  if (isEnd && !prevEnd) {
+    endingAwake = false;
+    endingNudgeDismissed = false;
+    if (endingCheckTimer) clearTimeout(endingCheckTimer);
+    endingCheckTimer = setTimeout(() => {
+      endingCheckTimer = null;
+      syncGamePillUI();
+    }, 320);
+  } else if (!isEnd && prevEnd) {
+    endingAwake = false;
+    endingNudgeDismissed = false;
+    stopEndingNudge();
+  }
   const canInv = curScreen?.state === "end" || (curScreen?.state === "pause" && curScreen?.inventory_enabled !== false);
   const showInv = hasAny && canInv && !isEnd;
-  setCenterPillVisible(elEndBtn, isEnd);
   elInvBtn.classList.toggle("hidden", !showInv);
   elInvCnt.textContent = count > 0 ? String(count) : "";
   scheduleOverflowFitCheck();
 }
 
 function openEndingMenu(ending) {
+  if (!curGame) return;
   const frag = document.createDocumentFragment();
+
   if (ending?.hook?.message) {
     const p = document.createElement("p");
     p.className = "u-end-msg";
     p.textContent = ending.hook.message;
     frag.appendChild(p);
   }
+
+  const nextGame = ending ? resolveNextGame(curGame, ending) : null;
+  if (nextGame && (apiMode || nextGame.file)) {
+    const bNext = document.createElement("button");
+    bNext.className = "sys-btn sys-btn-primary";
+    bNext.type = "button";
+    bNext.textContent = `Далее: ${nextGame.title} →`;
+    bNext.addEventListener("click", () => {
+      closeSheet();
+      startGame(nextGame);
+    });
+    frag.appendChild(bNext);
+  }
+
+  const navRow = document.createElement("div");
+  navRow.className = "sheet-row-2";
+
   const bRest = document.createElement("button");
   bRest.className = "sys-btn";
   bRest.type = "button";
@@ -668,20 +792,6 @@ function openEndingMenu(ending) {
     closeSheet();
     if (curGame) startGame(curGame, { fresh: true });
   });
-  frag.appendChild(bRest);
-
-  const nextGame = resolveNextGame(curGame, ending);
-  if (nextGame && (apiMode || nextGame.file)) {
-    const bNext = document.createElement("button");
-    bNext.className = "sys-btn";
-    bNext.type = "button";
-    bNext.textContent = `Далее: ${nextGame.title}`;
-    bNext.addEventListener("click", () => {
-      closeSheet();
-      startGame(nextGame);
-    });
-    frag.appendChild(bNext);
-  }
 
   const bLib = document.createElement("button");
   bLib.className = "sys-btn";
@@ -691,9 +801,199 @@ function openEndingMenu(ending) {
     closeSheet();
     showLibrary();
   });
-  frag.appendChild(bLib);
 
-  openSheet("Конец игры", frag, null, "endmenu");
+  navRow.append(bRest, bLib);
+  frag.appendChild(navRow);
+
+  if (!curGame.isUserUpload) {
+    const doneBtn = document.createElement("button");
+    doneBtn.type = "button";
+    doneBtn.className = "done-toggle";
+
+    const left = document.createElement("span");
+    left.className = "done-toggle-left";
+    const badge = document.createElement("span");
+    badge.className = "done-badge";
+    badge.setAttribute("aria-hidden", "true");
+    badge.textContent = "✓";
+    const lbl = document.createElement("span");
+    left.append(badge, lbl);
+
+    const hint = document.createElement("span");
+    hint.className = "done-toggle-hint";
+    doneBtn.append(left, hint);
+
+    const syncDoneRow = () => {
+      const st = getGameDoneState(curGame);
+      doneBtn.classList.toggle("is-done", st === "user");
+      doneBtn.classList.toggle("is-auto", st === "auto");
+      doneBtn.setAttribute("aria-pressed", st === "user" ? "true" : "false");
+      lbl.textContent = st === "user" ? "Игра пройдена" : "Отметить пройденной";
+      hint.textContent = st === "user" ? "снять" : (st === "auto" ? "авто" : "");
+    };
+    syncDoneRow();
+    doneBtn.addEventListener("click", () => {
+      toggleGameDone(curGame);
+      syncDoneRow();
+      syncGamePillUI();
+    });
+    frag.appendChild(doneBtn);
+  }
+
+  const fbBox = document.createElement("div");
+  fbBox.className = "fb-box";
+
+  const fbToggle = document.createElement("button");
+  fbToggle.type = "button";
+  fbToggle.className = "fb-toggle";
+  fbToggle.setAttribute("aria-expanded", "false");
+  const fbTglLbl = document.createElement("span");
+  fbTglLbl.textContent = "Отзыв автору / опечатка или баг";
+  const fbChev = document.createElement("span");
+  fbChev.className = "fb-chev";
+  fbChev.textContent = "▾";
+  fbToggle.append(fbTglLbl, fbChev);
+
+  const fbDrawer = document.createElement("div");
+  fbDrawer.className = "fb-drawer";
+  const fbInner = document.createElement("form");
+  fbInner.className = "fb-drawer-inner";
+
+  const kindDefs = [
+    { id: "comment", label: "Отзыв", ph: "Поделитесь впечатлениями — автор увидит заметку…" },
+    { id: "typo", label: "Опечатка", ph: "Укажите фразу с опечаткой или неточностью…" },
+    { id: "bug", label: "Баг", ph: "Опишите, что пошло не так — локация приложится автоматически…" },
+  ];
+  let curKind = ending ? "comment" : "bug";
+
+  const kindsRow = document.createElement("div");
+  kindsRow.className = "fb-kinds";
+  const kindBtns = [];
+
+  const ta = document.createElement("textarea");
+  ta.className = "fb-input";
+  ta.rows = 3;
+  ta.maxLength = 2000;
+
+  const syncKinds = () => {
+    for (const kb of kindBtns) {
+      kb.el.classList.toggle("is-active", kb.def.id === curKind);
+    }
+    const activeDef = kindDefs.find((d) => d.id === curKind) || kindDefs[0];
+    ta.placeholder = activeDef.ph;
+  };
+
+  for (const kd of kindDefs) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "fb-kind";
+    b.textContent = kd.label;
+    b.addEventListener("click", () => {
+      curKind = kd.id;
+      syncKinds();
+      ta.focus();
+    });
+    kindsRow.appendChild(b);
+    kindBtns.push({ def: kd, el: b });
+  }
+  syncKinds();
+
+  const fbFoot = document.createElement("div");
+  fbFoot.className = "fb-foot";
+  const locName = curScreen?.current_loc || "";
+  const fbMeta = document.createElement("span");
+  fbMeta.className = "fb-meta";
+  fbMeta.textContent = [locName ? `:${locName}` : "", curTurn ? `ход ${curTurn}` : ""].filter(Boolean).join(" · ");
+
+  const sendBtn = document.createElement("button");
+  sendBtn.type = "submit";
+  sendBtn.className = "fb-send";
+  sendBtn.textContent = "Отправить";
+  sendBtn.disabled = true;
+
+  fbFoot.append(fbMeta, sendBtn);
+
+  const fbStatus = document.createElement("div");
+  fbStatus.className = "fb-status";
+
+  ta.addEventListener("input", () => {
+    sendBtn.disabled = !ta.value.trim();
+    if (fbStatus.classList.contains("is-err")) {
+      fbStatus.textContent = "";
+      fbStatus.className = "fb-status";
+    }
+  });
+  ta.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") return;
+    ev.stopPropagation();
+    if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter" && !sendBtn.disabled) {
+      ev.preventDefault();
+      fbInner.requestSubmit();
+    }
+  });
+
+  fbInner.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const txt = ta.value.trim();
+    if (!txt) return;
+    if (!apiMode || !tgInitData) {
+      fbStatus.textContent = "Отправка отзывов работает при запуске внутри Telegram.";
+      fbStatus.className = "fb-status is-err";
+      return;
+    }
+    sendBtn.disabled = true;
+    fbStatus.textContent = "Отправляю…";
+    fbStatus.className = "fb-status";
+    try {
+      const res = await fetch("./api/feedback", {
+        method: "POST",
+        headers: apiHeaders({ "content-type": "application/json" }),
+        body: JSON.stringify({
+          questId: curGame.id,
+          kind: curKind,
+          text: txt,
+          loc: locName,
+          turn: curTurn,
+          visitedLocs: Array.isArray(curScreen?.visited_locs) ? curScreen.visited_locs : [],
+          quest_sha256: curQuestSha,
+          screen_json: JSON.stringify(curScreen || null),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || `HTTP ${res.status}`);
+      }
+      ta.value = "";
+      sendBtn.disabled = true;
+      fbStatus.textContent = curKind === "bug"
+        ? "✓ Багрепорт отправлен, спасибо!"
+        : "✓ Заметка записана, спасибо!";
+      fbStatus.className = "fb-status is-ok";
+    } catch (err) {
+      sendBtn.disabled = !ta.value.trim();
+      fbStatus.textContent = `Не удалось отправить: ${err?.message || "ошибка сети"}`;
+      fbStatus.className = "fb-status is-err";
+    }
+  });
+
+  fbInner.append(kindsRow, ta, fbFoot, fbStatus);
+  fbDrawer.appendChild(fbInner);
+
+  fbToggle.addEventListener("click", () => {
+    const open = fbBox.classList.toggle("is-open");
+    fbToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+      setTimeout(() => ta.focus(), 140);
+    }
+  });
+
+  fbBox.append(fbToggle, fbDrawer);
+  frag.appendChild(fbBox);
+
+  const sheetTitle = ending
+    ? `Конец игры · ${curGame.title}`
+    : (curGame.title || "Игра");
+  openSheet(sheetTitle, frag, null, "endmenu");
 }
 
 function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = false, isMenuOp = false } = {}) {
@@ -727,6 +1027,9 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
 
   if (!sameFlow) {
     overflowFitted = false;
+    endingAwake = false;
+    endingNudgeDismissed = false;
+    stopEndingNudge();
   }
 
   if (!curTurnEl) {

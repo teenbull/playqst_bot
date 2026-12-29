@@ -414,6 +414,13 @@ const server = http.createServer(async (req, res) => {
           }
         }
 
+        if (req.method === "POST" && subPath === "api/feedback") {
+          if (!auth) return sendJson(res, 401, { ok: false, error: "unauthorized" });
+          const body = await readJsonBody(req, MAX_BODY_BYTES);
+          const result = await handlers.postMiniAppFeedback(api, auth.chatId, body, auth.user);
+          return sendJson(res, 200, result);
+        }
+
         return sendJson(res, 404, { ok: false, error: "api_not_found" });
       }
 
