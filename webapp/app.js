@@ -747,6 +747,14 @@ function doStep(fn, optsOrEcho = "") {
   const res = fn();
   perf.stepMs = performance.now() - t0;
   if (!res || !res.screen) return;
+  if (!res.ok) {
+    console.warn("[playqst-web] step rejected:", res.screen.errors);
+    if (res.screen.state === "pause") {
+      const ms = Math.max(0, Math.min(Number(res.screen.pause_ms) || 0, 15000));
+      activeTimer = setTimeout(() => doStep(() => sess.continuePause(), { isPauseTick: true }), ms);
+    }
+    return;
+  }
 
   const ending = detectEnding(curGame, res.screen);
   const hasDirtySlots = sess.getDirtySlots().length > 0;
@@ -1052,11 +1060,13 @@ async function ensureCore() {
   if (core) return core;
   const t0 = performance.now();
   const wasmBase = apiMode ? "./wasm" : "../deploy/wasm";
+  const rev = catalog?.wasmRev ? `?v=${encodeURIComponent(catalog.wasmRev)}` : "";
   const [{ FireURQCore }, { default: createWasmModule }] = await Promise.all([
-    import(`${wasmBase}/fireurq_client.js`),
-    import(`${wasmBase}/fireurq_core_wasm.js`),
+    import(`${wasmBase}/fireurq_client.js${rev}`),
+    import(`${wasmBase}/fireurq_core_wasm.js${rev}`),
   ]);
-  core = await FireURQCore.create(createWasmModule);
+  const wasmOpts = rev ? { locateFile: (p, prefix) => `${prefix}${p}${rev}` } : {};
+  core = await FireURQCore.create(createWasmModule, wasmOpts);
   perf.wasmMs = performance.now() - t0;
   console.log(`[playqst-perf] WASM ${core.version()} ready in ${perf.wasmMs.toFixed(2)} ms`);
   return core;

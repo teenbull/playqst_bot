@@ -1,5 +1,14 @@
 # История изменений playqst_bot
 
+## 2026-12-29 — Фикс кэша WASM v0.2.108, плоский DOS-стиль без рамок и повтор fetch в Bot API
+- **WASM и сеть (`server.mjs`, `webapp/app.js`):**
+  - В `/playqst/wasm/` убран часовой `max-age=3600` (заменён на `no-cache`), а в `/playqst/api/catalog` добавлен `wasmRev` (`mtime` `.wasm`) с передачей `?v=<wasmRev>` в импорт и `locateFile`, чтобы Telegram WebView больше не держал устаревший `v0.2.107` (исправляет `Actions are not available in current state` на «Двери в лето»).
+  - В `callBotApi()` добавлен 1 автоматический повтор (через 350 мс) при временном сетевом сбое `TypeError: fetch failed`.
+  - Отклонённый шаг ВМ (`res.ok === false`) больше не дублирует экран и не пишет ложное эхо.
+- **DOS-стиль (`webapp/style.css`):**
+  - Игровые кнопки в `urq_dos` приведены к `jurq/ascii.css`: наследуют кегль и межстрочный интервал текста (`font-size: inherit`, `line-height: var(--line-h)`), без рамок и лишних отступов.
+  - Убраны рамки и обводки-карточки в библиотеке (`.game-row`, `.lib-resume`, `.lib-tabs`, `.cat-pill`), инвентаре и системном меню в теме `urq_dos`.
+
 ## 2026-12-29 — Потоковый вывод на pause, стартовая библиотека, дебаунс сохранений и правки UX
 - **Mini App (`webapp/index.html`, `webapp/style.css`, `webapp/app.js`):**
   - Исправлен потоковый вывод текста: тики `pause` без `cls` дописываются в текущий поток без разрывов и лишних пустых строк, а кнопки и инвентарь отображаются и работают прямо во время `pause` (для «Двери в лето» и др. с WASM `v0.2.108`).

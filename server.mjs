@@ -71,12 +71,25 @@ function safeEqualStr(a, b) {
 
 async function callBotApi(method, params = {}) {
   const url = `https://api.telegram.org/bot${BOT_TOKEN}/${method}`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(params),
-    signal: AbortSignal.timeout(15000),
-  });
+  const reqBody = JSON.stringify(params);
+  let res;
+  for (let attempt = 0; attempt < 2; ++attempt) {
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: reqBody,
+        signal: AbortSignal.timeout(15000),
+      });
+      break;
+    } catch (err) {
+      if (attempt === 0 && err?.name === "TypeError") {
+        await new Promise((r) => setTimeout(r, 350));
+        continue;
+      }
+      throw err;
+    }
+  }
   let data = null;
   try {
     data = await res.json();
@@ -353,7 +366,7 @@ const server = http.createServer(async (req, res) => {
         if (!WASM_ALLOWLIST.has(fn)) {
           return sendJson(res, 404, { ok: false, error: "not_found" });
         }
-        return serveStaticFile(res, WASM_DIR, fn, "public, max-age=3600", headOnly);
+        return serveStaticFile(res, WASM_DIR, fn, "no-cache", headOnly);
       }
 
       if (subPath.startsWith("api/")) {
@@ -363,7 +376,14 @@ const server = http.createServer(async (req, res) => {
         const auth = initDataHdr ? verifyTelegramInitData(initDataHdr) : null;
 
         if (req.method === "GET" && subPath === "api/catalog") {
-          return sendJson(res, 200, handlers.getMiniAppCatalog(auth?.chatId || 0));
+          let wasmRev = "";
+          try {
+            const st = fs.statSync(path.join(WASM_DIR, "fireurq_core_wasm.wasm"));
+            wasmRev = String(Math.floor(st.mtimeMs));
+          } catch {
+            /* ignore */
+          }
+          return sendJson(res, 200, { ...handlers.getMiniAppCatalog(auth?.chatId || 0), wasmRev });
         }
 
         if (req.method === "GET" && subPath.startsWith("api/quest/")) {
