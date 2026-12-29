@@ -95,6 +95,7 @@ function applyPrefs(themeOverride = "") {
     try {
       tg.setHeaderColor?.(info.bg);
       tg.setBackgroundColor?.(info.bg);
+      tg.setBottomBarColor?.(info.bg);
     } catch {
       /* ignore old Telegram WebView */
     }
@@ -899,6 +900,24 @@ elFabMenu.addEventListener("click", (ev) => {
 
 elBackdrop.addEventListener("click", () => closeSheet(true));
 elSheetClose.addEventListener("click", () => closeSheet(true));
+
+document.addEventListener("focusin", (ev) => {
+  if (ev.target && (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA")) {
+    closeFabMenu();
+    document.body.classList.add("kb-open");
+  }
+});
+
+document.addEventListener("focusout", (ev) => {
+  if (ev.target && (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA")) {
+    setTimeout(() => {
+      const ae = document.activeElement;
+      if (!ae || (ae.tagName !== "INPUT" && ae.tagName !== "TEXTAREA")) {
+        document.body.classList.remove("kb-open");
+      }
+    }, 60);
+  }
+});
 
 document.addEventListener("keydown", (ev) => {
   if (ev.target && (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA")) return;

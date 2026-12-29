@@ -8,8 +8,14 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-row">
+  <div class="safe-top-mask" aria-hidden="true"></div>
+
+  <main id="stage" class="stage">
+    <div id="log" class="log" aria-live="polite"></div>
+  </main>
+
+  <footer class="bottombar">
+    <div class="bottombar-row">
       <div id="fab-wrap" class="fab-wrap">
         <button id="fab" class="fab" type="button" aria-label="Меню" aria-expanded="false">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -44,11 +50,7 @@
         <span id="inv-cnt" class="inv-cnt"></span>
       </button>
     </div>
-  </header>
-
-  <main id="stage" class="stage">
-    <div id="log" class="log" aria-live="polite"></div>
-  </main>
+  </footer>
 
   <div id="backdrop" class="backdrop hidden"></div>
   <section id="sheet" class="sheet hidden" role="dialog" aria-modal="true">

@@ -149,16 +149,16 @@ body {
   border-radius: 3px;
 }
 
-/* Основная сцена: скроллится строго под непрозрачной шапкой .topbar */
+/* Основная сцена: скроллится строго между верхней маской и нижней панелью */
 .stage {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   padding:
-    0.45rem
+    0.85rem
     clamp(0.9rem, 3.5vw, 1.8rem)
-    calc(3.5rem + var(--safe-bottom));
+    1.5rem;
 }
 
 .log {
@@ -385,20 +385,33 @@ html[data-theme="urq_dos"] .u-input {
   margin-bottom: 0.7rem;
 }
 
-/* Непрозрачная верхняя маска под статус-бар + пилюли Telegram и наши плоские иконки */
-.topbar {
+/* Непрозрачная верхняя маска строго под статус-бар и системные пилюли Telegram */
+.safe-top-mask {
+  flex-shrink: 0;
+  height: var(--safe-top);
+  background: var(--bg);
+  position: relative;
+  z-index: 40;
+}
+
+/* Компактная нижняя панель под большим пальцем: меню слева, инвентарь справа */
+.bottombar {
   flex-shrink: 0;
   position: relative;
   z-index: 40;
   background: var(--bg);
-  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
 }
 
-.topbar-row {
+body.kb-open .bottombar {
+  display: none;
+}
+
+.bottombar-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 2.6rem;
+  height: 2.75rem;
   padding-left: max(0.5rem, env(safe-area-inset-left, 0px));
   padding-right: max(0.5rem, env(safe-area-inset-right, 0px));
 }
@@ -450,7 +463,7 @@ html[data-theme="urq_dos"] .u-input {
 
 .fab-menu {
   position: absolute;
-  top: calc(100% + 0.3rem);
+  bottom: calc(100% + 0.35rem);
   left: 0;
   z-index: 50;
   min-width: 12.5rem;
@@ -642,7 +655,7 @@ html[data-theme="urq_dos"] .u-input {
 .bench {
   position: fixed;
   right: 0.6rem;
-  bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+  bottom: calc(3.1rem + var(--safe-bottom));
   z-index: 50;
   padding: 0.25rem 0.5rem;
   border-radius: 4px;

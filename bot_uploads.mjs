@@ -52,6 +52,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   },
   ui: {
     maxMessageChars: 3850,
+    editMode: "cls",
     editOnCls: true,
     minActionIntervalMs: 350,
     sendImagesFromQsz: true,
@@ -114,7 +115,10 @@ export const DEFAULT_CONFIG = Object.freeze({
     optTitleStart: "При старте",
     optTitleAlways: "Всегда",
     optTitleNever: "Выкл",
-    optEditOnCls: "Обновлять при очистке",
+    optEditMode: "Обновлять экран",
+    optEditCls: "По cls",
+    optEditAlways: "По переходу",
+    optEditOff: "Выкл",
     optLivePause: "Паузы по таймеру",
     optSendImages: "Картинки",
     optEndingCard: "Сообщение о конце игры",
@@ -206,6 +210,10 @@ export function loadBotConfig(configPath) {
     const showTitleMode = (showModeRaw === "always" || showModeRaw === "never" || showModeRaw === "start")
       ? showModeRaw
       : DEFAULT_CONFIG.ui.showTitleMode;
+    const editModeRaw = String(ui.editMode || "").trim().toLowerCase();
+    const editMode = (editModeRaw === "cls" || editModeRaw === "always" || editModeRaw === "off")
+      ? editModeRaw
+      : (ui.editOnCls !== undefined ? (ui.editOnCls ? "cls" : "off") : DEFAULT_CONFIG.ui.editMode);
     const mergedTexts = { ...DEFAULT_CONFIG.texts };
     for (const [k, v] of Object.entries(rawTexts)) {
       if (typeof v === "string") mergedTexts[k] = v;
@@ -273,7 +281,8 @@ export function loadBotConfig(configPath) {
       },
       ui: {
         maxMessageChars: positiveNum(ui.maxMessageChars, DEFAULT_CONFIG.ui.maxMessageChars),
-        editOnCls: ui.editOnCls !== undefined ? Boolean(ui.editOnCls) : DEFAULT_CONFIG.ui.editOnCls,
+        editMode,
+        editOnCls: editMode !== "off",
         minActionIntervalMs: nonNegNum(ui.minActionIntervalMs, DEFAULT_CONFIG.ui.minActionIntervalMs),
         sendImagesFromQsz: ui.sendImagesFromQsz !== undefined ? Boolean(ui.sendImagesFromQsz) : DEFAULT_CONFIG.ui.sendImagesFromQsz,
         maxImagesPerTurn: nonNegNum(ui.maxImagesPerTurn, DEFAULT_CONFIG.ui.maxImagesPerTurn),

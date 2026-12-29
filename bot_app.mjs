@@ -191,13 +191,17 @@ function getUserConfig(chatId) {
   const showMode = (p.showTitleMode === "start" || p.showTitleMode === "always" || p.showTitleMode === "never")
     ? p.showTitleMode
     : base.ui.showTitleMode;
+  const editMode = (p.editMode === "cls" || p.editMode === "always" || p.editMode === "off")
+    ? p.editMode
+    : (typeof p.editOnCls === "boolean" ? (p.editOnCls ? "cls" : "off") : base.ui.editMode);
   return {
     ...base,
     ui: {
       ...base.ui,
       useEmoji: typeof p.useEmoji === "boolean" ? p.useEmoji : base.ui.useEmoji,
       showTitleMode: showMode,
-      editOnCls: typeof p.editOnCls === "boolean" ? p.editOnCls : base.ui.editOnCls,
+      editMode,
+      editOnCls: editMode !== "off",
       sendImagesFromQsz: typeof p.sendImagesFromQsz === "boolean" ? p.sendImagesFromQsz : base.ui.sendImagesFromQsz,
       endingCard: typeof p.endingCard === "boolean" ? p.endingCard : base.ui.endingCard,
     },
@@ -218,7 +222,10 @@ function toggleUserSetting(chatId, key) {
     const idx = order.indexOf(cfg.ui.showTitleMode);
     prefs.showTitleMode = order[(idx + 1) % order.length];
   } else if (key === "cls") {
-    prefs.editOnCls = !cfg.ui.editOnCls;
+    const order = ["cls", "always", "off"];
+    const idx = order.indexOf(cfg.ui.editMode);
+    prefs.editMode = order[(idx + 1) % order.length];
+    delete prefs.editOnCls;
   } else if (key === "pause") {
     prefs.livePause = !cfg.pause.enabled;
   } else if (key === "img") {
@@ -1287,6 +1294,12 @@ async function sendSettingsMenu(api, chatId, editMsgId = 0) {
       : cfg.ui.showTitleMode === "never"
         ? (t.optTitleNever || "Выкл")
         : (t.optTitleStart || "При старте");
+  const editModeLbl =
+    cfg.ui.editMode === "always"
+      ? (t.optEditAlways || "По переходу")
+      : cfg.ui.editMode === "off"
+        ? (t.optEditOff || "Выкл")
+        : (t.optEditCls || "По cls");
 
   const headPrefix = cfg.ui.useEmoji ? "⚙ " : "";
   const lines = [`${headPrefix}<b>${escapeHtml(t.settingsTitle || "Настройки")}</b>`];
@@ -1297,7 +1310,7 @@ async function sendSettingsMenu(api, chatId, editMsgId = 0) {
   const rows = [
     [{ text: `${t.optEmoji || "Эмодзи"}: ${cfg.ui.useEmoji ? onLbl : offLbl}`, callback_data: "g:set:emoji" }],
     [{ text: `${t.optTitleMode || "Название игры"}: ${titleModeLbl}`, callback_data: "g:set:title" }],
-    [{ text: `${t.optEditOnCls || "Обновлять экран при очистке"}: ${cfg.ui.editOnCls ? onLbl : offLbl}`, callback_data: "g:set:cls" }],
+    [{ text: `${t.optEditMode || "Обновлять экран"}: ${editModeLbl}`, callback_data: "g:set:cls" }],
     [{ text: `${t.optLivePause || "Паузы по таймеру"}: ${cfg.pause.enabled ? onLbl : offLbl}`, callback_data: "g:set:pause" }],
     [{ text: `${t.optSendImages || "Картинки"}: ${cfg.ui.sendImagesFromQsz ? onLbl : offLbl}`, callback_data: "g:set:img" }],
     [{ text: `${t.optEndingCard || "Сообщение о конце игры"}: ${cfg.ui.endingCard ? onLbl : offLbl}`, callback_data: "g:set:endcard" }],
@@ -1724,7 +1737,7 @@ function skipShortPausesInSession(sess, screen, minPauseMs) {
   return cur;
 }
 
-async function sendInventoryView(api, chatId, game, inv) {
+async function sendInventoryView(api, chatId, game, inv, editMsgId = 0) {
   const cfg = getUserConfig(chatId);
   const t = cfg.texts;
   const invMeta = getGameMetaTitle(game, null);
@@ -1764,12 +1777,13 @@ async function sendInventoryView(api, chatId, game, inv) {
   }
 
   rows.push([{ text: sysBtnText("\u21A9", t.btnBackToGame, cfg), callback_data: "g:back" }]);
-  await api.sendMessage({
-    chat_id: chatId,
-    text: lines.join("\n"),
-    parse_mode: "HTML",
-    reply_markup: { inline_keyboard: rows },
-  });
+  const html = lines.join("\n");
+  const kb = { inline_keyboard: rows };
+  if (editMsgId > 0) {
+    await editOrSendHtmlWithKeyboard(api, chatId, html, kb, editMsgId, { disablePreview: true });
+  } else {
+    await sendHtmlWithKeyboard(api, chatId, html, kb, { disablePreview: true });
+  }
 }
 
 const activePauses = new Map();
@@ -1960,12 +1974,14 @@ async function executeAndReply(api, chatId, game, op, opts = {}) {
     void opts.answerCb();
   }
   if (res.onlyInventory) {
-    await sendInventoryView(api, chatId, game, res.inv);
+    const invEditId = cfg.ui.editMode === "always" ? (opts.editMsgId || 0) : 0;
+    await sendInventoryView(api, chatId, game, res.inv, invEditId);
     return res;
   }
+  const hasEditId = (opts.editMsgId || 0) > 0;
   const wantEdit = Boolean(
     opts.forceEdit ||
-    (cfg.ui.editOnCls && res.screen?.cleared && (opts.editMsgId || 0) > 0)
+    (hasEditId && (cfg.ui.editMode === "always" || (cfg.ui.editMode === "cls" && res.screen?.cleared)))
   );
   const targetMsgId = wantEdit ? (opts.editMsgId || res.prevMsgId || 0) : 0;
   const isStartScreen = Boolean(op.kind === "restart" || op.kind === "resume" || res.isFreshStart);
@@ -3091,7 +3107,8 @@ export async function handleCallback(api, query) {
           await sendMainMenu(api, chatId);
           return;
         }
-        await executeAndReply(api, chatId, game, { kind: "restart" }, { user });
+        const restEditId = cfg.ui.editMode === "always" ? cbMsgId : 0;
+        await executeAndReply(api, chatId, game, { kind: "restart" }, { editMsgId: restEditId, user });
         return;
       }
 
@@ -3130,15 +3147,19 @@ export async function handleCallback(api, query) {
 
       const replyOpts = { editMsgId: cbMsgId, user, answerCb };
       let res = null;
-      if (data === "g:cont" || data === "g:back") {
+      if (data === "g:cont") {
         void answerCb();
         res = await executeAndReply(api, chatId, activeGame, { kind: "resume" }, { editMsgId: 0, user });
+      } else if (data === "g:back") {
+        void answerCb();
+        const backEditId = cfg.ui.editMode === "always" ? cbMsgId : 0;
+        res = await executeAndReply(api, chatId, activeGame, { kind: "resume" }, { editMsgId: backEditId, user });
       } else if (data === "g:restart") {
         void answerCb();
         res = await executeAndReply(api, chatId, activeGame, { kind: "restart" }, { editMsgId: cbMsgId, user });
       } else if (data === "g:inv") {
         void answerCb();
-        res = await executeAndReply(api, chatId, activeGame, { kind: "inventory" }, { user });
+        res = await executeAndReply(api, chatId, activeGame, { kind: "inventory" }, { editMsgId: cbMsgId, user });
       } else if (data.startsWith("g:p:")) {
         const turn = Number.parseInt(data.slice("g:p:".length), 10);
         res = await executeAndReply(
@@ -3173,7 +3194,8 @@ export async function handleCallback(api, query) {
       } else if (data.startsWith("g:invuse:")) {
         const idx = Number.parseInt(data.slice("g:invuse:".length), 10);
         if (!Number.isNaN(idx) && idx >= 0) {
-          res = await executeAndReply(api, chatId, activeGame, { kind: "invuse", labelIdx: idx }, { editMsgId: 0, user, answerCb });
+          const useEditId = cfg.ui.editMode === "always" ? cbMsgId : 0;
+          res = await executeAndReply(api, chatId, activeGame, { kind: "invuse", labelIdx: idx }, { editMsgId: useEditId, user, answerCb });
         }
       } else if (data.startsWith("g:b:") || data.startsWith("g:l:") || data.startsWith("g:m:")) {
         const parts = data.split(":");
