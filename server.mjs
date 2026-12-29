@@ -15,10 +15,36 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HOST = process.env.BIND_HOST || "127.0.0.1";
 const PORT = Number.parseInt(process.env.PORT || "8081", 10);
 const WEBHOOK_PATH = process.env.WEBHOOK_PATH || "/webhook/playqst";
+const WEBAPP_PREFIX = "/playqst";
+const WEBAPP_DIR = process.env.WEBAPP_DIR || path.join(__dirname, "webapp");
+const WASM_DIR = process.env.DEPLOY_WASM_DIR || path.join(__dirname, "deploy", "wasm");
 const MAX_BODY_BYTES = 1024 * 1024;
+const MAX_SAVE_BODY_BYTES = 6 * 1024 * 1024;
 const BOT_TOKEN = (process.env.TG_BOT_TOKEN || "").trim();
 const WEBHOOK_SECRET = (process.env.TG_WEBHOOK_SECRET || "").trim();
 const APP_MODULE_PATH = process.env.BOT_APP_MODULE || path.join(__dirname, "bot_app.mjs");
+
+const STATIC_MIME = Object.freeze({
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".wasm": "application/wasm",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".woff2": "font/woff2",
+  ".ico": "image/x-icon",
+});
+
+const WASM_ALLOWLIST = new Set([
+  "fireurq_client.js",
+  "fireurq_core_wasm.js",
+  "fireurq_core_wasm.wasm",
+]);
 
 if (!BOT_TOKEN) {
   console.error("[playqst-bot] FATAL: TG_BOT_TOKEN is empty");
@@ -174,13 +200,81 @@ async function getHandlers() {
   return cachedHandlers;
 }
 
-function readJsonBody(req) {
+function verifyTelegramInitData(rawInitData) {
+  const raw = String(rawInitData || "").trim();
+  if (!raw || raw.length > 8192) return null;
+  let params;
+  try {
+    params = new URLSearchParams(raw);
+  } catch {
+    return null;
+  }
+  const hash = (params.get("hash") || "").trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(hash)) return null;
+  const authDate = Number.parseInt(params.get("auth_date") || "0", 10);
+  if (!Number.isFinite(authDate) || authDate <= 0) return null;
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (Math.abs(nowSec - authDate) > 172800) return null;
+
+  const pairs = [];
+  for (const [k, v] of params.entries()) {
+    if (k === "hash") continue;
+    pairs.push([k, v]);
+  }
+  pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const checkStr = pairs.map(([k, v]) => `${k}=${v}`).join("\n");
+  const secretKey = crypto.createHmac("sha256", "WebAppData").update(BOT_TOKEN).digest();
+  const calc = crypto.createHmac("sha256", secretKey).update(checkStr).digest("hex");
+  if (!safeEqualStr(calc, hash)) return null;
+
+  let user = null;
+  try {
+    user = JSON.parse(params.get("user") || "null");
+  } catch {
+    return null;
+  }
+  const chatId = Number(user?.id);
+  if (!Number.isSafeInteger(chatId) || chatId <= 0) return null;
+  return { chatId, user };
+}
+
+function serveStaticFile(res, rootDir, relPath, cacheControl = "no-cache") {
+  const cleanRel = String(relPath || "").replace(/^\/+/, "");
+  if (!cleanRel || cleanRel.includes("\0")) {
+    return sendJson(res, 400, { ok: false, error: "bad_path" });
+  }
+  const baseResolved = path.resolve(rootDir);
+  const fullResolved = path.resolve(baseResolved, cleanRel);
+  if (fullResolved !== baseResolved && !fullResolved.startsWith(baseResolved + path.sep)) {
+    return sendJson(res, 403, { ok: false, error: "forbidden" });
+  }
+  let st;
+  try {
+    st = fs.statSync(fullResolved);
+  } catch {
+    return sendJson(res, 404, { ok: false, error: "not_found" });
+  }
+  if (!st.isFile()) {
+    return sendJson(res, 404, { ok: false, error: "not_found" });
+  }
+  const ext = path.extname(fullResolved).toLowerCase();
+  const mime = STATIC_MIME[ext] || "application/octet-stream";
+  const data = fs.readFileSync(fullResolved);
+  res.writeHead(200, {
+    "content-type": mime,
+    "content-length": data.length,
+    "cache-control": cacheControl,
+  });
+  res.end(data);
+}
+
+function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let total = 0;
     req.on("data", (chunk) => {
       total += chunk.length;
-      if (total > MAX_BODY_BYTES) {
+      if (total > maxBytes) {
         reject(Object.assign(new Error("Payload too large"), { statusCode: 413 }));
         req.destroy();
         return;
@@ -241,6 +335,76 @@ const server = http.createServer(async (req, res) => {
       handlersLoaded: Boolean(cachedHandlers),
       gamesCount,
     });
+  }
+
+  if (reqUrl.pathname === WEBAPP_PREFIX) {
+    res.writeHead(302, { location: `${WEBAPP_PREFIX}/${reqUrl.search}` });
+    res.end();
+    return;
+  }
+
+  if (reqUrl.pathname.startsWith(`${WEBAPP_PREFIX}/`)) {
+    const subPath = reqUrl.pathname.slice(WEBAPP_PREFIX.length + 1);
+    try {
+      if (req.method === "GET" && subPath.startsWith("wasm/")) {
+        const fn = subPath.slice("wasm/".length);
+        if (!WASM_ALLOWLIST.has(fn)) {
+          return sendJson(res, 404, { ok: false, error: "not_found" });
+        }
+        return serveStaticFile(res, WASM_DIR, fn, "public, max-age=3600");
+      }
+
+      if (subPath.startsWith("api/")) {
+        const handlers = await getHandlers();
+        if (!handlers) return sendJson(res, 503, { ok: false, error: "handlers_unavailable" });
+        const initDataHdr = req.headers["x-telegram-init-data"] || "";
+        const auth = initDataHdr ? verifyTelegramInitData(initDataHdr) : null;
+
+        if (req.method === "GET" && subPath === "api/catalog") {
+          return sendJson(res, 200, handlers.getMiniAppCatalog(auth?.chatId || 0));
+        }
+
+        if (req.method === "GET" && subPath.startsWith("api/quest/")) {
+          const questId = decodeURIComponent(subPath.slice("api/quest/".length));
+          const pkg = await handlers.getMiniAppQuestBytes(api, auth?.chatId || 0, questId);
+          res.writeHead(200, {
+            "content-type": "application/octet-stream",
+            "content-length": pkg.bytes.length,
+            "x-quest-filename": encodeURIComponent(pkg.virtualFile),
+            "x-quest-sha256": pkg.sha256,
+            "cache-control": "private, max-age=300",
+          });
+          res.end(Buffer.from(pkg.bytes));
+          return;
+        }
+
+        if (subPath.startsWith("api/save/")) {
+          if (!auth) return sendJson(res, 401, { ok: false, error: "unauthorized" });
+          const questId = decodeURIComponent(subPath.slice("api/save/".length));
+          if (req.method === "GET") {
+            const save = handlers.getMiniAppSave(auth.chatId, questId);
+            return sendJson(res, 200, { ok: true, save });
+          }
+          if (req.method === "PUT") {
+            const body = await readJsonBody(req, MAX_SAVE_BODY_BYTES);
+            const result = handlers.putMiniAppSave(auth.chatId, questId, body, auth.user);
+            return sendJson(res, 200, result);
+          }
+        }
+
+        return sendJson(res, 404, { ok: false, error: "api_not_found" });
+      }
+
+      if (req.method === "GET") {
+        const rel = subPath || "index.html";
+        return serveStaticFile(res, WEBAPP_DIR, rel, "no-cache");
+      }
+      return sendJson(res, 405, { ok: false, error: "method_not_allowed" });
+    } catch (err) {
+      const code = Number(err?.statusCode) || 500;
+      if (code >= 500) console.error("[playqst-bot] webapp error:", redact(err?.stack || err));
+      return sendJson(res, code, { ok: false, error: err?.message || "internal_error" });
+    }
   }
 
   if (req.method !== "POST" || reqUrl.pathname !== WEBHOOK_PATH) {

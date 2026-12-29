@@ -64,10 +64,16 @@
     "postEndCommentWindowMs": 900000,
     "admins": []
   },
+  "miniApp": {
+    "enabled": true,
+    "baseUrl": "https://textgames.top/playqst/"
+  },
   "texts": {
     "btnContinue": "Продолжить: {title}",
     "btnNextInCycle": "Далее: {title}",
     "btnMyGames": "Мои игры ({count})",
+    "btnOpenMiniApp": "Веб-плеер",
+    "openMiniAppPrompt": "Открыть в веб-плеере:",
     "btnSettings": "Настройки",
     "btnInventory": "Инвентарь",
     "btnRestart": "Заново",

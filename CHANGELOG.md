@@ -1,5 +1,13 @@
 # История изменений playqst_bot
 
+## 2026-12-29 — Telegram Mini App v0.1 (веб-плеер на WASM, API и общие сохранения)
+- **Веб-плеер `webapp/` (`index.html`, `style.css`, `app.js`):**
+  - Создан легковесный zero-deps клиентский плеер на базе `fireurq_core_wasm.wasm` (микс тем FireURQ-SDL `Светлая`, `Бумага`, `FireURQ`, `URQ_DOS` и чистого экрана с плоским плавающим меню из `jurq`), с поддержкой `textmarkup = 1`, инлайн-ссылок `[[...]]`, `%-меню`, `input`, `anykey`, живых `pause`, картинок из `.qsz`, клавиатурной навигации (стрелки + `1–9` + `I` + `Esc`) и встроенных замеров скорости (`?bench=1`).
+  - Подключён Telegram WebApp SDK (`ready`, `expand`, окраска верхней шторки под активную тему, системная `BackButton`, `start_param`) и двойной режим работы: VPS API (`/playqst/api/*`) в Telegram/браузере и автономный статический режим в локальном XAMPP.
+- **Серверный API и интеграция с ботом (`server.mjs`, `bot_app.mjs`, `config.json`, `bot_uploads.mjs`, `sync_vps.py`, `deploy.yml`):**
+  - В `server.mjs` добавлены раздача `/playqst/` и `/playqst/wasm/`, проверка подписи `Telegram.WebApp.initData` (HMAC-SHA256) и эндпоинты `/playqst/api/catalog`, `/playqst/api/quest/:id`, `/playqst/api/save/:id` с общими сохранениями и слотами в `sessions.sqlite` (работают все 29 игр каталога, включая `url`/`.rar` и `chat: false` вроде «Двери в лето», а также пользовательские загрузки).
+  - В боте добавлены кнопка `[Веб-плеер]` в главном меню, команда `/app` и прямой запуск `chat: false` игр через `web_app`-кнопки; `webapp/` включена в `sync_vps.py` и GitHub Actions `deploy.yml`.
+
 ## 2026-12-29 — Отдельная карточка концовки (с настройкой) и упрощение хуков
 - **Отдельное системное сообщение о конце игры (`bot_app.mjs`, `config.json`, `bot_uploads.mjs`):**
   - Финальный текст игры больше не смешивается с системной припиской «История завершена.».

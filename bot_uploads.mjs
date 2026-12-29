@@ -74,10 +74,16 @@ export const DEFAULT_CONFIG = Object.freeze({
     postEndCommentWindowMs: 15 * 60 * 1000,
     admins: [],
   },
+  miniApp: {
+    enabled: true,
+    baseUrl: "https://textgames.top/playqst/",
+  },
   texts: {
     btnContinue: "Продолжить: {title}",
     btnNextInCycle: "Далее: {title}",
     btnMyGames: "Мои игры ({count})",
+    btnOpenMiniApp: "Веб-плеер",
+    openMiniAppPrompt: "Открыть в веб-плеере:",
     btnSettings: "Настройки",
     btnInventory: "Инвентарь",
     btnRestart: "Заново",
@@ -193,6 +199,7 @@ export function loadBotConfig(configPath) {
     const p = raw?.pause || {};
     const ui = raw?.ui || {};
     const aud = raw?.audit || {};
+    const ma = raw?.miniApp || {};
     const rawTexts = raw?.texts && typeof raw.texts === "object" && !Array.isArray(raw.texts) ? raw.texts : {};
     const showModeRaw = String(ui.showTitleMode || "").trim().toLowerCase();
     const showTitleMode = (showModeRaw === "always" || showModeRaw === "never" || showModeRaw === "start")
@@ -286,6 +293,12 @@ export function loadBotConfig(configPath) {
         logInputText: aud.logInputText !== undefined ? Boolean(aud.logInputText) : DEFAULT_CONFIG.audit.logInputText,
         postEndCommentWindowMs: nonNegNum(aud.postEndCommentWindowMs, DEFAULT_CONFIG.audit.postEndCommentWindowMs),
         admins: Array.isArray(aud.admins) ? aud.admins : [],
+      },
+      miniApp: {
+        enabled: ma.enabled !== undefined ? Boolean(ma.enabled) : DEFAULT_CONFIG.miniApp.enabled,
+        baseUrl: typeof ma.baseUrl === "string" && /^https:\/\//i.test(ma.baseUrl.trim())
+          ? ma.baseUrl.trim()
+          : DEFAULT_CONFIG.miniApp.baseUrl,
       },
       texts: mergedTexts,
     };

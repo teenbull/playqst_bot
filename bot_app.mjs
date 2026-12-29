@@ -118,7 +118,7 @@ export function flushAudit() {
 
 const stClearActive = db.prepare("DELETE FROM user_active WHERE chat_id = ? AND quest_id = ?");
 const stGetSave = db.prepare(
-  "SELECT state_blob, gss_blob, screen_json, turn, last_msg_id, audit_run_id, quest_sha256 FROM user_saves WHERE chat_id = ? AND quest_id = ?"
+  "SELECT state_blob, gss_blob, screen_json, turn, last_msg_id, audit_run_id, quest_sha256, completed FROM user_saves WHERE chat_id = ? AND quest_id = ?"
 );
 const stSetLastMsgId = db.prepare(
   "UPDATE user_saves SET last_msg_id = ? WHERE chat_id = ? AND quest_id = ?"
@@ -1123,6 +1123,17 @@ async function sendMenuHtml(api, chatId, lines, rows, editMsgId = 0) {
   }
 }
 
+function miniAppUrlFor(cfg, gameId = "") {
+  if (!cfg?.miniApp?.enabled || !cfg?.miniApp?.baseUrl) return "";
+  try {
+    const u = new URL(cfg.miniApp.baseUrl);
+    if (gameId) u.searchParams.set("game", String(gameId));
+    return u.toString();
+  } catch {
+    return "";
+  }
+}
+
 function appendCatalogGamesList(games, completedIds, cfg, lines, rows, sepBeforeFirst = false) {
   for (let i = 0; i < games.length; ++i) {
     const g = games[i];
@@ -1131,7 +1142,14 @@ function appendCatalogGamesList(games, completedIds, cfg, lines, rows, sepBefore
     if (sepBeforeFirst || i > 0) lines.push("");
     lines.push(`<b>${escapeHtml(g.title)}</b>${mark}${author}`);
     if (g.description) lines.push(escapeHtml(g.description));
-    rows.push([{ text: withIcon("\u{1F4D6}", `${g.title}${mark}`, cfg), callback_data: `g:play:${g.id}` }]);
+    if (!g.chat) {
+      const appUrl = miniAppUrlFor(cfg, g.id);
+      if (appUrl) {
+        rows.push([{ text: withIcon("\u{1F3AE}", `${g.title}${mark}`, cfg), web_app: { url: appUrl } }]);
+      }
+    } else {
+      rows.push([{ text: withIcon("\u{1F4D6}", `${g.title}${mark}`, cfg), callback_data: `g:play:${g.id}` }]);
+    }
   }
 }
 
@@ -1140,7 +1158,7 @@ async function sendMainMenu(api, chatId, editMsgId = 0) {
   const cat = loadCatalog();
   const cfg = getUserConfig(chatId);
   const t = cfg.texts;
-  const chatGames = cat.games.filter((g) => g.chat);
+  const chatGames = cfg.miniApp?.enabled ? cat.games : cat.games.filter((g) => g.chat);
   const userQuests = uploads.listUserQuests(chatId);
   const played = listPlayedGames(chatId);
   const completedIds = new Set(played.filter((p) => p.completed).map((p) => p.game.id));
@@ -1193,6 +1211,10 @@ async function sendMainMenu(api, chatId, editMsgId = 0) {
   if (userQuests.length > 0) {
     const myText = fmtText(t.btnMyGames, { count: userQuests.length });
     rows.push([{ text: sysBtnText("\u{1F4C1}", myText, cfg), callback_data: "g:uploads" }]);
+  }
+  const mainAppUrl = miniAppUrlFor(cfg);
+  if (mainAppUrl) {
+    rows.push([{ text: sysBtnText("\u{1F3AE}", t.btnOpenMiniApp || "Веб-плеер", cfg), web_app: { url: mainAppUrl } }]);
   }
   rows.push([{ text: sysBtnText("\u2699", t.btnSettings || "Настройки", cfg), callback_data: "g:settings" }]);
 
@@ -1296,7 +1318,7 @@ async function sendCategoryMenu(api, chatId, catId, editMsgId = 0) {
     return;
   }
   const completedIds = new Set(listPlayedGames(chatId).filter((p) => p.completed).map((p) => p.game.id));
-  const list = cat.games.filter((g) => g.chat && g.categories.includes(category.id));
+  const list = cat.games.filter((g) => (g.chat || cfg.miniApp?.enabled) && g.categories.includes(category.id));
   const headPrefix = cfg.ui.useEmoji ? `${category.icon || "\u{1F4C2}"} ` : "";
   const lines = [`${headPrefix}<b>${escapeHtml(category.title)}</b>`];
   if (category.description) {
@@ -2467,6 +2489,161 @@ export function resolveDeepLink(payload, cfg = getBotConfig()) {
   return null;
 }
 
+/* ===================== API-хелперы для Mini App ===================== */
+
+export function getMiniAppCatalog(chatId = 0) {
+  const cat = loadCatalog();
+  const playedMap = new Map();
+  let userQuests = [];
+  if (chatId) {
+    for (const r of stListPlayedSaves.all(chatId)) {
+      if (!r?.quest_id) continue;
+      const g = resolveGame(chatId, r.quest_id);
+      const finished = g ? isScreenFinished(parseScreenJson(r.screen_json), g) : false;
+      const completed = Boolean(r.completed) || finished;
+      playedMap.set(r.quest_id, {
+        id: r.quest_id,
+        turn: Number(r.turn) || 0,
+        updatedAt: Number(r.updated_at) || 0,
+        finished,
+        completed,
+      });
+    }
+    userQuests = uploads.listUserQuests(chatId).map((q) => ({
+      id: q.id,
+      title: getGameDisplayName(q),
+      origName: q.origName || "",
+      isUserUpload: true,
+      completed: Boolean(playedMap.get(q.id)?.completed),
+    }));
+  }
+  return {
+    title: cat.title,
+    categories: cat.categories.map((c) => ({
+      id: c.id,
+      title: c.title,
+      cycle: Boolean(c.cycle),
+    })),
+    games: cat.games.map((g) => ({
+      id: g.id,
+      title: g.title,
+      author: g.author,
+      description: g.description,
+      categories: g.categories,
+      chat: g.chat,
+      theme: g.theme,
+      monospace: g.monospace,
+      features: g.features,
+      next: g.next,
+      hooks: g.hooks,
+      hasFile: Boolean(g.file),
+      hasUrl: Boolean(g.url),
+      completed: Boolean(playedMap.get(g.id)?.completed),
+    })),
+    played: Array.from(playedMap.values()),
+    userQuests,
+  };
+}
+
+export async function getMiniAppQuestBytes(api, chatId, questId) {
+  const id = String(questId || "").trim();
+  if (!id) throw Object.assign(new Error("Missing quest id"), { statusCode: 400 });
+  if (id.startsWith("u:") && !chatId) {
+    throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });
+  }
+  const game = resolveGame(chatId || 0, id);
+  if (!game) throw Object.assign(new Error("Quest not found"), { statusCode: 404 });
+  const cfg = getBotConfig();
+  const pkg = await loadQuestPackageForGame(api, game, cfg);
+  return {
+    bytes: pkg.bytes,
+    virtualFile: pkg.virtualFile || `${game.id}.qst`,
+    sha256: pkg.sha256 || sha256Hex(pkg.bytes),
+    game,
+  };
+}
+
+export function getMiniAppSave(chatId, questId) {
+  if (!chatId || !questId) return null;
+  const row = stGetSave.get(chatId, questId);
+  if (!row || !row.state_blob) return null;
+  const slotRows = stGetSlots.all(chatId, questId);
+  const slots = {};
+  for (const s of slotRows) {
+    if (s.slot_blob && s.slot_blob.length > 0) {
+      slots[String(s.slot)] = Buffer.from(s.slot_blob).toString("base64");
+    }
+  }
+  return {
+    state_b64: Buffer.from(row.state_blob).toString("base64"),
+    gss_b64: row.gss_blob && row.gss_blob.length > 0 ? Buffer.from(row.gss_blob).toString("base64") : "",
+    screen_json: row.screen_json || "",
+    turn: Number(row.turn) || 0,
+    completed: Boolean(row.completed),
+    slots,
+  };
+}
+
+export function putMiniAppSave(chatId, questId, body, user = null) {
+  if (!chatId || !questId) throw Object.assign(new Error("Missing chat/quest"), { statusCode: 400 });
+  const game = resolveGame(chatId, questId);
+  if (!game) throw Object.assign(new Error("Quest not found"), { statusCode: 404 });
+  const stateB64 = typeof body?.state_b64 === "string" ? body.state_b64 : "";
+  if (!stateB64) throw Object.assign(new Error("Missing state_b64"), { statusCode: 400 });
+  const stateBuf = Buffer.from(stateB64, "base64");
+  if (stateBuf.length === 0 || stateBuf.length > 4 * 1024 * 1024) {
+    throw Object.assign(new Error("Invalid state_blob size"), { statusCode: 400 });
+  }
+  const prev = stGetSave.get(chatId, questId);
+  let gssBuf = prev?.gss_blob || null;
+  if (typeof body?.gss_b64 === "string" && body.gss_b64.length > 0) {
+    const decoded = Buffer.from(body.gss_b64, "base64");
+    if (decoded.length <= 1024 * 1024) gssBuf = decoded;
+  }
+  const screenJson = typeof body?.screen_json === "string" ? body.screen_json.slice(0, 512 * 1024) : (prev?.screen_json || "");
+  const turn = Math.max(0, Number.parseInt(body?.turn ?? prev?.turn ?? 1, 10) || 0);
+  const completed = body?.completed ? 1 : 0;
+  const finished = Boolean(body?.finished);
+  const questSha = typeof body?.quest_sha256 === "string" ? body.quest_sha256.slice(0, 64) : (prev?.quest_sha256 || "");
+  const now = Date.now();
+
+  audit.ensurePlayer(chatId, user);
+  if (body?.resetSlots) {
+    stDeleteSlots.run(chatId, questId);
+  }
+  if (finished) {
+    stClearActive.run(chatId, questId);
+  } else {
+    stSetActive.run(chatId, questId, now);
+  }
+  if (game.isUserUpload) {
+    uploads.touchUserQuest(chatId, questId);
+  }
+  stUpsertSave.run(
+    chatId,
+    questId,
+    stateBuf,
+    gssBuf,
+    screenJson,
+    turn,
+    now,
+    Number(prev?.audit_run_id) || 0,
+    questSha,
+    completed
+  );
+  if (body?.slots && typeof body.slots === "object" && !Array.isArray(body.slots)) {
+    for (const [k, v] of Object.entries(body.slots)) {
+      const slotNum = Number.parseInt(k, 10);
+      if (!Number.isInteger(slotNum) || slotNum < 0 || slotNum > 99 || typeof v !== "string" || !v) continue;
+      const sb = Buffer.from(v, "base64");
+      if (sb.length > 0 && sb.length <= 4 * 1024 * 1024) {
+        stUpsertSlot.run(chatId, questId, slotNum, sb);
+      }
+    }
+  }
+  return { ok: true, turn, completed: Boolean(completed) };
+}
+
 /* ===================== Реакции, заметки игроков и /admin /bug ===================== */
 
 async function reactToMessage(api, chatId, messageId, fallbackText = "") {
@@ -2611,6 +2788,28 @@ export async function handleStartOrText(api, message) {
       if (cmd === "/settings") {
         cancelChatEndingCard(chatId);
         await sendSettingsMenu(api, chatId, 0);
+        return;
+      }
+      if (cmd === "/app") {
+        cancelChatEndingCard(chatId);
+        const activeRowApp = stGetActive.get(chatId);
+        const targetId = activeRowApp?.quest_id || "";
+        const appUrl = miniAppUrlFor(cfg, targetId);
+        if (!appUrl) {
+          await sendMainMenu(api, chatId);
+          return;
+        }
+        const gObj = targetId ? resolveGame(chatId, targetId) : null;
+        const btnTxt = gObj
+          ? `${cfg.texts.btnOpenMiniApp || "Веб-плеер"}: ${getGameDisplayName(gObj)}`
+          : (cfg.texts.btnOpenMiniApp || "Веб-плеер");
+        await api.sendMessage({
+          chat_id: chatId,
+          text: cfg.texts.openMiniAppPrompt || "Открыть в веб-плеере:",
+          reply_markup: {
+            inline_keyboard: [[{ text: sysBtnText("\u{1F3AE}", btnTxt, cfg), web_app: { url: appUrl } }]],
+          },
+        });
         return;
       }
 

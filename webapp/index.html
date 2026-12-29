@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="jurq">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>FireURQ</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="stage" class="stage">
+    <div id="log" class="log" aria-live="polite"></div>
+  </main>
+
+  <div id="fab-wrap" class="fab-wrap">
+    <button id="fab" class="fab" type="button" aria-label="Меню" aria-expanded="false">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="4" y1="7" x2="20" y2="7"/>
+        <line x1="4" y1="12" x2="20" y2="12"/>
+        <line x1="4" y1="17" x2="20" y2="17"/>
+      </svg>
+      <span id="fab-badge" class="fab-badge hidden"></span>
+    </button>
+    <div id="fab-menu" class="fab-menu hidden" role="menu">
+      <button type="button" class="fab-item" data-act="inv" id="mi-inv">
+        <span>Инвентарь</span><span id="mi-inv-cnt" class="fab-meta"></span>
+      </button>
+      <button type="button" class="fab-item" data-act="theme">
+        <span>Тема</span><span id="mi-theme" class="fab-meta"></span>
+      </button>
+      <div class="fab-row">
+        <span class="fab-row-lbl">Шрифт</span>
+        <div class="fab-row-btns">
+          <button type="button" class="fab-mini" data-act="font-dec" aria-label="Уменьшить шрифт">A−</button>
+          <button type="button" class="fab-mini" data-act="font-inc" aria-label="Увеличить шрифт">A+</button>
+        </div>
+      </div>
+      <div class="fab-sep"></div>
+      <button type="button" class="fab-item" data-act="restart"><span>Заново</span></button>
+      <button type="button" class="fab-item" data-act="games"><span>Игры</span></button>
+    </div>
+  </div>
+
+  <div id="backdrop" class="backdrop hidden"></div>
+  <section id="sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="sheet-head">
+      <h2 id="sheet-title" class="sheet-title"></h2>
+      <button id="sheet-close" class="sheet-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div id="sheet-body" class="sheet-body"></div>
+  </section>
+
+  <div id="bench" class="bench hidden"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -15,6 +15,7 @@ import tempfile
 
 BOT_LOCAL_DIR = os.path.dirname(os.path.abspath(__file__))
 GAMES_LOCAL_DIR = os.path.join(BOT_LOCAL_DIR, "games")
+WEBAPP_LOCAL_DIR = os.path.join(BOT_LOCAL_DIR, "webapp")
 VPS_PY = r"Z:\bridge\vps.py"
 REMOTE_DIR = "/srv/bots/playqst_bot"
 
@@ -91,6 +92,20 @@ def build_tarball(content_only=False):
                 info.size = len(raw)
                 info.mode = 0o644
                 tf.addfile(info, io.BytesIO(raw))
+
+        if os.path.isdir(WEBAPP_LOCAL_DIR):
+            for dirpath, dirnames, filenames in os.walk(WEBAPP_LOCAL_DIR):
+                dirnames.sort()
+                for fn in sorted(filenames):
+                    full = os.path.join(dirpath, fn)
+                    rel = os.path.relpath(full, WEBAPP_LOCAL_DIR).replace("\\", "/")
+                    raw = open(full, "rb").read()
+                    if fn.lower().endswith((".html", ".css", ".js", ".mjs", ".json", ".svg")):
+                        raw = raw.replace(b"\r\n", b"\n")
+                    info = tarfile.TarInfo(f"webapp/{rel}")
+                    info.size = len(raw)
+                    info.mode = 0o644
+                    tf.addfile(info, io.BytesIO(raw))
     return tar_path
 
 
@@ -121,6 +136,7 @@ def main():
                 f"[ -d {REMOTE_DIR}/games ] && mv {REMOTE_DIR}/games {REMOTE_DIR}/games.prev; "
                 f"mv \"$TMP/games\" {REMOTE_DIR}/games; "
                 f"rm -rf {REMOTE_DIR}/games.prev; "
+                f"if [ -d \"$TMP/webapp\" ]; then rm -rf {REMOTE_DIR}/webapp.prev; [ -d {REMOTE_DIR}/webapp ] && mv {REMOTE_DIR}/webapp {REMOTE_DIR}/webapp.prev; mv \"$TMP/webapp\" {REMOTE_DIR}/webapp; rm -rf {REMOTE_DIR}/webapp.prev; fi; "
                 f"mv -f \"$TMP/config.json\" {REMOTE_DIR}/config.json; "
                 f"mkdir -p {REMOTE_DIR}/data/catalog_cache; "
                 f"DATA_DIR=\"$SMOKE\" CATALOG_CACHE_DIR={REMOTE_DIR}/data/catalog_cache BOT_ROOT_DIR={REMOTE_DIR} "
@@ -146,6 +162,7 @@ def main():
                 f"[ -d {REMOTE_DIR}/games ] && mv {REMOTE_DIR}/games {REMOTE_DIR}/games.prev; "
                 f"mv \"$TMP/games\" {REMOTE_DIR}/games; "
                 f"rm -rf {REMOTE_DIR}/games.prev; "
+                f"if [ -d \"$TMP/webapp\" ]; then rm -rf {REMOTE_DIR}/webapp.prev; [ -d {REMOTE_DIR}/webapp ] && mv {REMOTE_DIR}/webapp {REMOTE_DIR}/webapp.prev; mv \"$TMP/webapp\" {REMOTE_DIR}/webapp; rm -rf {REMOTE_DIR}/webapp.prev; fi; "
                 f"for f in package.json config.json server.mjs bot_uploads.mjs bot_import.mjs bot_audit.mjs bot_app.mjs; do mv -f \"$TMP/$f\" {REMOTE_DIR}/$f; done; "
                 f"node -e 'import(\"{REMOTE_DIR}/bot_import.mjs\").then(m=>console.log(\"ARCHIVERS:\",JSON.stringify(m.detectArchiverTools())))'; "
                 f"DATA_DIR=\"$SMOKE\" CATALOG_CACHE_DIR={REMOTE_DIR}/data/catalog_cache BOT_ROOT_DIR={REMOTE_DIR} "
