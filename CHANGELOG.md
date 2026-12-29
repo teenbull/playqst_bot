@@ -1,5 +1,12 @@
 # История изменений playqst_bot
 
+## 2026-12-30 — Декомпозиция Mini App (`webapp/logic.mjs`, `webapp/storage.mjs`) и unit-тесты клиента
+- **Клиентские ES-модули (`webapp/logic.mjs`, `webapp/storage.mjs`, `webapp/app.js`):**
+  - Без сборщиков и зависимостей из `webapp/app.js` выделены чистый модуль `webapp/logic.mjs` (`FMT`, `THEMES`, `clamp`, `bytesToB64`/`b64ToBytes`, `isOverflowLoc`, `detectEnding`, `resolveNextGame`, `shortCatLabel`) и модуль хранилища `webapp/storage.mjs` (настройки, `createMarksStore`, локальные сейвы и `createRemoteSaver` с очередью/дебаунсом).
+- **Тесты и деплой (`tests/bot.test.mjs`, `sync_vps.py`, `.github/workflows/deploy.yml`):**
+  - Проверки `node --check` в `sync_vps.py` и `deploy.yml` расширены на все `webapp/*.js` и `webapp/*.mjs`.
+  - В `tests/bot.test.mjs` добавлены 5 прямых unit-тестов на `webapp/logic.mjs` и `webapp/storage.mjs` (base64, `overflow`, концовки/циклы, `prefs`, 3-значные отметки `done`/`fav`, локальные сейвы и `createRemoteSaver`).
+
 ## 2026-12-30 — Выделение `bot_miniapp.mjs` и unit-тесты Mini App API
 - **Архитектура бэкенда (`bot_miniapp.mjs`, `bot_app.mjs`):**
   - Все REST API-хелперы Mini App (`syncMiniAppMenuButton`, `getMiniAppCatalog`, `getMiniAppQuestBytes`, `getMiniAppSave`, `putMiniAppSave`, `postMiniAppFeedback`) вынесены из `bot_app.mjs` в отдельный модуль `bot_miniapp.mjs` с сохранением всех публичных экспортов.

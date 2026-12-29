@@ -3,31 +3,32 @@
  * Работает автономно в XAMPP (C:\xampp\htdocs\playqst\webapp\) и готов к подключению API VPS.
  */
 
-const FMT = Object.freeze({
-  BOLD: 1,
-  ITALIC: 2,
-  UNDERLINE: 4,
-  STRIKE: 8,
-  CODE: 16,
-  SUP: 32,
-  SUB: 64,
-});
-
-const THEMES = [
-  { id: "jurq", label: "Светлая", bg: "#ffffff" },
-  { id: "paper", label: "Бумага", bg: "#f6f1e7" },
-  { id: "fireurq", label: "FireURQ", bg: "#000000" },
-  { id: "urq_dos", label: "URQ_DOS", bg: "#22252a" },
-];
-const PREFS_KEY = "playqst_web_prefs_v1";
-const SAVE_PREFIX = "playqst_web_save_v1:";
+import {
+  FMT,
+  THEMES,
+  b64ToBytes,
+  clamp,
+  detectEnding,
+  isOverflowLoc,
+  resolveNextGame as resolveNextGameFromCatalog,
+  shortCatLabel,
+} from "./logic.mjs";
+import {
+  SAVE_PREFIX,
+  clearLocalSave,
+  createMarksStore,
+  createRemoteSaver,
+  loadPrefs,
+  persistLocalSave,
+  readLocalSave,
+  savePrefs as savePrefsStore,
+} from "./storage.mjs";
 
 const tg = window.Telegram?.WebApp || null;
 const tgInitData = tg?.initData || "";
 let apiMode = false;
 let curQuestSha = "";
 let curTurn = 0;
-let saveQueue = Promise.resolve();
 
 const params = new URLSearchParams(location.search);
 const BENCH = params.get("bench") === "1";
@@ -52,70 +53,17 @@ const elBench = document.getElementById("bench");
 const perf = { wasmMs: 0, fetchMs: 0, loadMs: 0, stepMs: 0, renderMs: 0, turns: 0 };
 window.__playqstPerf = perf;
 
-const MARKS_KEY = "playqst_marks_v1";
+const marksStore = createMarksStore();
+const userMarks = marksStore.data;
+const saveMarks = () => marksStore.save();
+const getGameDoneState = (g) => marksStore.getDoneState(g);
+const isGameFav = (g) => marksStore.isFav(g);
+const toggleGameDone = (g) => marksStore.toggleDone(g);
+const toggleGameFav = (g) => marksStore.toggleFav(g);
 
-function loadMarks() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(MARKS_KEY) || "{}");
-    return raw && typeof raw === "object" ? raw : {};
-  } catch {
-    return {};
-  }
-}
-
-let userMarks = loadMarks();
 let libQuery = "";
 let overflowFitted = false;
 let overflowFitRaf = 0;
-
-function saveMarks() {
-  try {
-    localStorage.setItem(MARKS_KEY, JSON.stringify(userMarks));
-  } catch {
-    /* ignore quota */
-  }
-}
-
-function getGameDoneState(g) {
-  const m = userMarks[g.id];
-  if (m && typeof m.done === "boolean") return m.done ? "user" : "none";
-  return g.completed ? "auto" : "none";
-}
-
-function isGameFav(g) {
-  return Boolean(userMarks[g.id]?.fav);
-}
-
-function toggleGameDone(g) {
-  const cur = getGameDoneState(g);
-  const next = cur === "user" ? false : true;
-  userMarks[g.id] = { ...(userMarks[g.id] || {}), done: next };
-  saveMarks();
-}
-
-function toggleGameFav(g) {
-  const next = !isGameFav(g);
-  userMarks[g.id] = { ...(userMarks[g.id] || {}), fav: next };
-  saveMarks();
-}
-
-function isOverflowLoc(game, screen) {
-  const ov = game?.overflow;
-  if (!ov) return false;
-  if (ov === true) return true;
-  if (!Array.isArray(ov) || !ov.length) return false;
-  const locs = new Set();
-  const cur = String(screen?.current_loc || "").trim().toLowerCase();
-  if (cur) locs.add(cur);
-  if (Array.isArray(screen?.visited_locs)) {
-    for (const v of screen.visited_locs) {
-      const low = String(v || "").trim().toLowerCase();
-      if (low) locs.add(low);
-    }
-  }
-  if (!locs.size) return false;
-  return ov.some((x) => locs.has(String(x || "").trim().toLowerCase()));
-}
 
 function applyOverflowScale(wrap, fitted) {
   const inner = wrap?.firstElementChild;
@@ -327,34 +275,11 @@ let sheetKind = "";
 let libraryOpen = false;
 let libTab = "recent";
 let libCat = "all";
-let pendingRemoteSave = null;
-let saveDebounceTimer = null;
-const SAVE_DEBOUNCE_MS = 1800;
-
 const prefs = loadPrefs();
+const savePrefs = () => savePrefsStore(prefs);
 applyPrefs();
 
-/* ===================== Настройки и хранилище ===================== */
-
-function loadPrefs() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
-    return {
-      theme: THEMES.some((t) => t.id === raw.theme) ? raw.theme : "urq_dos",
-      fontScale: typeof raw.fontScale === "number" ? clamp(raw.fontScale, 0.75, 1.6) : 1,
-    };
-  } catch {
-    return { theme: "urq_dos", fontScale: 1 };
-  }
-}
-
-function savePrefs() {
-  try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-  } catch {
-    /* ignore */
-  }
-}
+/* ===================== Настройки и удалённые сохранения ===================== */
 
 function applyPrefs(themeOverride = "") {
   const th = themeOverride && THEMES.some((t) => t.id === themeOverride) ? themeOverride : prefs.theme;
@@ -377,142 +302,16 @@ function apiHeaders(extra = {}) {
   return tgInitData ? { "x-telegram-init-data": tgInitData, ...extra } : { ...extra };
 }
 
-function flushRemoteSave({ keepalive = false } = {}) {
-  if (saveDebounceTimer) {
-    clearTimeout(saveDebounceTimer);
-    saveDebounceTimer = null;
-  }
-  if (!pendingRemoteSave) return;
-  const item = pendingRemoteSave;
-  pendingRemoteSave = null;
-  const url = `./api/save/${encodeURIComponent(item.gameId)}`;
-  const bodyStr = JSON.stringify(item.payload);
-  const reqInit = {
-    method: "PUT",
-    headers: apiHeaders({ "content-type": "application/json" }),
-    body: bodyStr,
-  };
-  if (keepalive && bodyStr.length < 60000) {
-    reqInit.keepalive = true;
-  }
-  saveQueue = saveQueue
-    .then(() => fetch(url, reqInit))
-    .catch(() => {
-      /* ignore network hiccups */
-    });
-}
-
-function scheduleRemoteSave(game, session, screen, ending, { resetSlots = false, immediate = false } = {}) {
-  if (!apiMode || !tgInitData || !game || !session) return;
-  const st = session.saveState("");
-  if (!st || !st.length) return;
-  const gss = session.saveGss();
-  const dirty = session.getDirtySlots();
-  const mergedSlots =
-    pendingRemoteSave && pendingRemoteSave.gameId === game.id && !resetSlots
-      ? { ...(pendingRemoteSave.payload.slots || {}) }
-      : {};
-  let hasDirtySlots = false;
-  for (const ds of dirty) {
-    if (ds?.data?.length) {
-      mergedSlots[String(ds.slot)] = bytesToB64(ds.data);
-      hasDirtySlots = true;
-    }
-  }
-  session.clearDirtySlots();
-
-  if (pendingRemoteSave && pendingRemoteSave.gameId !== game.id) {
-    flushRemoteSave();
-  }
-  const keepReset = Boolean(
-    resetSlots || (pendingRemoteSave && pendingRemoteSave.gameId === game.id && pendingRemoteSave.payload.resetSlots)
-  );
-  pendingRemoteSave = {
-    gameId: game.id,
-    payload: {
-      state_b64: bytesToB64(st),
-      gss_b64: gss && gss.length ? bytesToB64(gss) : "",
-      screen_json: JSON.stringify(screen || null),
-      turn: curTurn,
-      completed: Boolean(ending),
-      finished: Boolean(ending),
-      quest_sha256: curQuestSha,
-      resetSlots: keepReset,
-      slots: mergedSlots,
-    },
-  };
-
-  if (immediate || ending || resetSlots || hasDirtySlots) {
-    flushRemoteSave();
-    return;
-  }
-  if (saveDebounceTimer) clearTimeout(saveDebounceTimer);
-  saveDebounceTimer = setTimeout(() => {
-    saveDebounceTimer = null;
-    flushRemoteSave();
-  }, SAVE_DEBOUNCE_MS);
-}
-
-function clamp(v, lo, hi) {
-  return Math.max(lo, Math.min(hi, v));
-}
-
-function bytesToB64(bytes) {
-  if (!bytes || !bytes.length) return "";
-  let s = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-  }
-  return btoa(s);
-}
-
-function b64ToBytes(b64) {
-  if (!b64) return null;
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; ++i) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-function persistLocalSave(gameId, session) {
-  if (!gameId || !session) return;
-  try {
-    const st = session.saveState("");
-    const gss = session.saveGss();
-    localStorage.setItem(
-      SAVE_PREFIX + gameId,
-      JSON.stringify({
-        ts: Date.now(),
-        state: bytesToB64(st),
-        gss: bytesToB64(gss),
-      })
-    );
-  } catch {
-    /* ignore quota errors */
-  }
-}
-
-function readLocalSave(gameId) {
-  try {
-    const raw = JSON.parse(localStorage.getItem(SAVE_PREFIX + gameId) || "null");
-    if (!raw || !raw.state) return null;
-    return {
-      state: b64ToBytes(raw.state),
-      gss: b64ToBytes(raw.gss),
-    };
-  } catch {
-    return null;
-  }
-}
-
-function clearLocalSave(gameId) {
-  try {
-    localStorage.removeItem(SAVE_PREFIX + gameId);
-  } catch {
-    /* ignore */
-  }
-}
+const remoteSaver = createRemoteSaver({
+  isApiMode: () => apiMode,
+  getInitData: () => tgInitData,
+  getTurn: () => curTurn,
+  getQuestSha: () => curQuestSha,
+  apiHeaders,
+});
+const flushRemoteSave = (opts) => remoteSaver.flush(opts);
+const scheduleRemoteSave = (game, session, screen, ending, opts) =>
+  remoteSaver.schedule(game, session, screen, ending, opts);
 
 /* ===================== Бенчмарк HUD ===================== */
 
@@ -524,51 +323,9 @@ function updateBench() {
     `vm ${perf.stepMs.toFixed(2)}ms | dom ${perf.renderMs.toFixed(2)}ms | #${perf.turns}`;
 }
 
-/* ===================== Концовки и циклы (схема catalog.json) ===================== */
+/* ===================== Концовки и циклы (webapp/logic.mjs) ===================== */
 
-function detectEnding(game, screen) {
-  if (!screen) return null;
-  const settled = screen.state === "end" || screen.state === "quit";
-  if (settled && game?.hooks && typeof game.hooks === "object") {
-    const byLow = new Map();
-    for (const [k, v] of Object.entries(game.hooks)) {
-      if (k && v) byLow.set(k.trim().toLowerCase(), v);
-    }
-    const locs = [...(screen.visited_locs || [])].reverse();
-    if (screen.current_loc) locs.push(screen.current_loc);
-    for (const loc of locs) {
-      const hit = byLow.get(String(loc || "").trim().toLowerCase());
-      if (hit === true || (typeof hit === "object" && hit.ending)) {
-        return { source: "hook", hook: typeof hit === "object" ? hit : { ending: true } };
-      }
-    }
-  }
-  if (screen.state === "quit") return { source: "quit", hook: null };
-  if (screen.state === "end") {
-    const btns = (screen.buttons || []).filter((b) => !b.is_phantom);
-    const lnks = (screen.links || []).filter((l) => !l.is_phantom);
-    if (!btns.length && !lnks.length && !screen.has_inventory_actions) {
-      return { source: "deadend", hook: null };
-    }
-  }
-  return null;
-}
-
-function resolveNextGame(game, ending) {
-  if (!game || !ending || !catalog) return null;
-  let nextId = ending.hook && ending.hook.next !== undefined ? ending.hook.next : game.next;
-  if (nextId === undefined) {
-    const cats = game.categories || [];
-    const cycleCat = (catalog.categories || []).find((c) => c.cycle && cats.includes(c.id));
-    if (cycleCat) {
-      const list = (catalog.games || []).filter((g) => !g.disabled && (g.categories || []).includes(cycleCat.id));
-      const idx = list.findIndex((g) => g.id === game.id);
-      if (idx >= 0 && idx + 1 < list.length) nextId = list[idx + 1].id;
-    }
-  }
-  if (!nextId) return null;
-  return (catalog.games || []).find((g) => !g.disabled && g.id === nextId) || null;
-}
+const resolveNextGame = (game, ending) => resolveNextGameFromCatalog(game, ending, catalog);
 
 /* ===================== Рендер сегментов и экрана ===================== */
 
@@ -1448,10 +1205,6 @@ function listRecentGames() {
   }
   out.sort((a, b) => b.ts - a.ts);
   return out;
-}
-
-function shortCatLabel(c) {
-  return String(c?.title || c?.id || "").replace(/^Цикл:\s*/i, "");
 }
 
 function makeBookmarkSvg(filled) {

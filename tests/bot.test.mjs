@@ -20,6 +20,8 @@ const botCatalog = await import(pathToFileURL(path.join(ROOT_DIR, "bot_catalog.m
 const botUploads = await import(pathToFileURL(path.join(ROOT_DIR, "bot_uploads.mjs")).href);
 const botImport = await import(pathToFileURL(path.join(ROOT_DIR, "bot_import.mjs")).href);
 const botAudit = await import(pathToFileURL(path.join(ROOT_DIR, "bot_audit.mjs")).href);
+const webappLogic = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "logic.mjs")).href);
+const webappStorage = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "storage.mjs")).href);
 
 after(() => {
   try {
@@ -417,5 +419,135 @@ describe("bot_miniapp API (catalog, quest bytes, saves/slots, feedback)", () => 
       () => botApp.postMiniAppFeedback(fakeApi, cid, { questId: "hamster1", text: "   " }),
       (err) => err?.statusCode === 400
     );
+  });
+});
+
+describe("webapp/logic.mjs (pure Mini App logic)", () => {
+  it("roundtrips binary bytes through base64 and clamps numbers", () => {
+    const src = new Uint8Array(256);
+    for (let i = 0; i < 256; ++i) src[i] = i;
+    const b64 = webappLogic.bytesToB64(src);
+    const dst = webappLogic.b64ToBytes(b64);
+    assert.deepEqual(dst, src);
+    assert.equal(webappLogic.bytesToB64(new Uint8Array(0)), "");
+    assert.equal(webappLogic.b64ToBytes(""), null);
+    assert.equal(webappLogic.clamp(0.1, 0.75, 1.6), 0.75);
+    assert.equal(webappLogic.clamp(2.5, 0.75, 1.6), 1.6);
+    assert.equal(webappLogic.shortCatLabel({ title: "Цикл: Хомяк Семён" }), "Хомяк Семён");
+  });
+
+  it("checks overflow across boolean, current_loc and visited_locs case-insensitively", () => {
+    assert.equal(webappLogic.isOverflowLoc({ overflow: true }, {}), true);
+    assert.equal(webappLogic.isOverflowLoc({ overflow: false }, { current_loc: "begin" }), false);
+    assert.equal(
+      webappLogic.isOverflowLoc({ overflow: ["begin", "dom"] }, { current_loc: "", visited_locs: ["intro", "BEGIN"] }),
+      true
+    );
+    assert.equal(
+      webappLogic.isOverflowLoc({ overflow: ["begin"] }, { current_loc: "forest", visited_locs: ["road"] }),
+      false
+    );
+  });
+
+  it("detects hook/quit/deadend endings and resolves cycle next games", () => {
+    const g1 = { id: "g1", categories: ["c1"], hooks: { Final: { ending: true, message: "Ура" } } };
+    const g2 = { id: "g2", categories: ["c1"], next: null };
+    const cat = { categories: [{ id: "c1", cycle: true }], games: [g1, g2] };
+
+    const hEnd = webappLogic.detectEnding(g1, { state: "end", visited_locs: ["a", "final"], buttons: [{ text: "x" }] });
+    assert.equal(hEnd?.source, "hook");
+    assert.equal(webappLogic.resolveNextGame(g1, hEnd, cat)?.id, "g2");
+    assert.equal(webappLogic.resolveNextGame(g2, { source: "quit", hook: null }, cat), null);
+
+    assert.equal(
+      webappLogic.detectEnding({}, { state: "end", buttons: [], links: [], has_inventory_actions: false })?.source,
+      "deadend"
+    );
+    assert.equal(
+      webappLogic.detectEnding({}, { state: "end", buttons: [], links: [], has_inventory_actions: true }),
+      null
+    );
+  });
+});
+
+describe("webapp/storage.mjs (prefs, marks, local/remote saves)", () => {
+  function makeMockStorage() {
+    const map = new Map();
+    return {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+      removeItem: (k) => map.delete(k),
+      _map: map,
+    };
+  }
+
+  it("loads/clamps prefs and toggles marks with user override over auto-completed", () => {
+    const st = makeMockStorage();
+    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9 }));
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6 });
+
+    st.setItem(webappStorage.PREFS_KEY, "{broken");
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1 });
+
+    const marks = webappStorage.createMarksStore(st);
+    const game = { id: "hamster1", completed: true };
+    assert.equal(marks.getDoneState(game), "auto");
+    assert.equal(marks.toggleDone(game), true);
+    assert.equal(marks.getDoneState(game), "user");
+    assert.equal(marks.toggleDone(game), false);
+    assert.equal(marks.getDoneState(game), "none");
+    assert.equal(marks.toggleFav(game), true);
+    assert.equal(marks.isFav(game), true);
+
+    const reloaded = webappStorage.createMarksStore(st);
+    assert.equal(reloaded.getDoneState(game), "none");
+    assert.equal(reloaded.isFav(game), true);
+  });
+
+  it("roundtrips local saves and flushes remote saves with dirty slots merging", async () => {
+    const st = makeMockStorage();
+    const fakeSession = {
+      _dirty: [{ slot: 1, data: new Uint8Array([1, 2, 3]) }],
+      saveState: () => new Uint8Array([10, 20, 30, 40]),
+      saveGss: () => new Uint8Array([5, 6]),
+      getDirtySlots() { return this._dirty; },
+      clearDirtySlots() { this._dirty = []; },
+    };
+
+    webappStorage.persistLocalSave("hamster1", fakeSession, st);
+    const local = webappStorage.readLocalSave("hamster1", st);
+    assert.deepEqual(local.state, new Uint8Array([10, 20, 30, 40]));
+    assert.deepEqual(local.gss, new Uint8Array([5, 6]));
+    webappStorage.clearLocalSave("hamster1", st);
+    assert.equal(webappStorage.readLocalSave("hamster1", st), null);
+
+    const calls = [];
+    const saver = webappStorage.createRemoteSaver({
+      isApiMode: () => true,
+      getInitData: () => "init_ok",
+      getTurn: () => 7,
+      getQuestSha: () => "abc123",
+      apiHeaders: (x) => ({ "x-telegram-init-data": "init_ok", ...x }),
+      fetchFn: async (url, init) => {
+        calls.push({ url, init, body: JSON.parse(init.body) });
+        return { ok: true };
+      },
+      debounceMs: 5000,
+    });
+
+    /* С dirtySlots сохранение сбрасывается немедленно */
+    saver.schedule({ id: "hamster1" }, fakeSession, { state: "end" }, null);
+    await saver.flush();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "./api/save/hamster1");
+    assert.equal(calls[0].body.turn, 7);
+    assert.ok(calls[0].body.slots["1"]);
+
+    /* Обычный ход буферизуется, затем уходит с keepalive на flush */
+    saver.schedule({ id: "hamster1" }, fakeSession, { state: "end" }, null);
+    assert.equal(calls.length, 1);
+    await saver.flush({ keepalive: true });
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].init.keepalive, true);
   });
 });
