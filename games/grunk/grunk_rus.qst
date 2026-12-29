@@ -10,7 +10,7 @@ pln Грунк орк./*Grunk orc.*/
 pln  
 pln Грунк большой и зелёный и носить штаны. Штаны хорошо - штаны важно./*Grunk big and green and wearing pants. That good: pants important.*/
 pln  
-pln Грунк не просто в штаны. Грунк в шлем, в сапоги, в рубаха, даже меч есть. Потому что Грунк в армия./*Grunk not just have pants. Grunk have helmet and boots and shirt and sword too. That because Grunk in army.*/
+pln Грунк не просто в штаны. Грунк в шлем, в сапоги, в рубаха и с меч тоже. Потому что Грунк в армия./*Grunk not just have pants. Grunk have helmet and boots and shirt and sword too. That because Grunk in army.*/
 pln  
 pln У Грунка ящик ещё. Грунку босс ящик давать. Сказал: Грунк, ящик по дороге в большой замок тащи./*Grunk have box, too. Grunk boss give box to Grunk. Tell Grunk, bring box to big castle at end of road.*/
 pln  
@@ -25,16 +25,16 @@ end
 :1
 pln Поле легко найти. Большой место с трава и забор кругом. Калитка есть ещё. Это хорошо, так как Грунк плохо лазить./*Field easy to find. It big grassy place with fence around it. There gate, too. That good, because Grunk not good at climbing.*/
 pln
-pln Не легко найти корова. Грунк нюхать корова, но не видеть корова. Может, потому что темно? Или просто корова лучше чем Грунк лазать забор./*Cow not so easy to find. Grunk smell cow, but not see cow. Maybe that because it too dark? Or maybe cow just better at climbing fence than Grunk.*/
+pln Корова не легко найти. Грунк нюхать корова, но не видеть корова. Может, потому что темно? Или корова просто лучше чем Грунк по заборам лазить./*Cow not so easy to find. Grunk smell cow, but not see cow. Maybe that because it too dark? Or maybe cow just better at climbing fence than Grunk.*/
 pln
-pln Грунк фея нашел зато. Феи - они светить в темнота, их легко найти. Фея как спрайт, но больше светить. (Грунк знает спрайта. Звать «Виллисент». Виллисент всё про музыка знать. Но эта фея не Виллисент. Эта даже не спрайт. Эта даже не говорить с Грунком. Эта просто улетать. Ну вот.)/*Grunk find fairy, though. Fairy glow in dark, so them easy to find. Fairy look like sprite, but more glowy. (Grunk know sprite. Him name "Villicent". Villicent know all about music. But this fairy not Villicent. It not even sprite. It not even talk to Grunk. It just fly away. Oh well.)*/
+pln Грунк фея нашел зато. Феи - они светить в темнота, их легко найти. Фея как спрайт, но больше светить. (Грунк знает спрайта. Звать «Виллисент». Виллисент всё про музыка знать. Но эта фея не Виллисент. Эта даже не спрайт. Эта даже не говорить с Грунком. Эта просто улетать. Ну вот./*Grunk find fairy, though. Fairy glow in dark, so them easy to find. Fairy look like sprite, but more glowy. (Grunk know sprite. Him name "Villicent". Villicent know all about music. But this fairy not Villicent. It not even sprite. It not even talk to Grunk. It just fly away. Oh well.)*/
 pln
-pln Но фея оставлять грибной круг. Грунк голодный, ну так Грунк взять грибы. Брать их в карман Грунка на потом. Теперь карман Грунка полный грибов, они почти выпадать. Может, Грунк [[пойти корова искать в другой место, у амбара|3]]. Или Грунк просто вместо этого [[жрать грибы|4]]?/*But fairy leave behind mushroom circle. Grunk hungry, so Grunk take some mushroom. Put them in Grunk pocket for later. Now Grunk pocket so full of mushroom that them almost falling out. Maybe Grunk [[go look for cow some other place now, like by barn|3]]. Or maybe Grunk just [[eat mushroom|4]] instead.*/
+pln Но фея оставлять грибной круг. Грунк голодный, ну так Грунк взять грибы. Брать их в карман Грунка на потом. Теперь карман Грунка полный грибов, они почти выпадать. Может, Грунк [[пойти корова искать в другой место, у амбара|3]]. Или Грунк просто вместо этого [[съесть грибы|4]]?/*But fairy leave behind mushroom circle. Grunk hungry, so Grunk take some mushroom. Put them in Grunk pocket for later. Now Grunk pocket so full of mushroom that them almost falling out. Maybe Grunk [[go look for cow some other place now, like by barn|3]]. Or maybe Grunk just [[eat mushroom|4]] instead.*/
 end
 :2
 pln Дом не очень большой. Грунк думать, если еда в доме есть, то наверно в кухня. Кухня наверно сзади дома, не спереди. Ну так Грунк пошел за дом. Но когда Грунк туда пришел, Грунк слышать два голос внутри!/*House not very big. Grunk think that if there food in house, it  probably in kitchen room. That probably at back side of house, not front side. So Grunk go around back side of house. But when Grunk get there, Grunk hear two voice inside!*/
 pln
-pln «Джек! Ты продал её?» (этот голос как женщина) «Сколько денег выручил?»/*"Jack! Did you sell it?" (This voice sound like woman.) "How much money did you get?"*/
+pln «Джек! Ты продал её?» (этот голос как женщина) «Солько денег выручил?»/*"Jack! Did you sell it?" (This voice sound like woman.) "How much money did you get?"*/
 pln
 pln «Мам, я достал кое-что получше денег!» (этот голос как мальчик) «Вот, посмотри!»/*"I got something better than money, Mom!" (That voice sound like boy voice.) "I got these!"*/
 pln
@@ -44,16 +44,16 @@ pln «Но мам, они волшебные!» /*"But Mom, they're magic!"*/
 pln
 pln «Умом ты весь в отца пошёл, Джек.»/*"You've got your father's brains, Jack."*/
 pln
-pln Потом из окно много бобы лететь и БАЦ! - Грунка по голове! Ну так Грунк бобы поднять, потому что бобы бывают вкусный. Ложить их в карман. Теперь карман Грунка полный бобов, почти выпадают. Грунк думать, может, сейчас не лучший время идти в дом. Может, Грунк вместо этого [[пойти к амбару|3]]. Или Грунк просто [[жрать бобы|5]]!/*Then lots of bean fly out of window and hit Grunk in head! So Grunk pick up bean, because bean can be tasty. Put them in pocket. Now Grunk pocket so full of bean that them almost falling out. Grunk think that maybe this not good time to go in house. Maybe Grunk go [[look around by barn|3]] instead. Or maybe Grunk just [[eat bean|5]]!*/
+pln Потом из окно много бобы лететь и БАЦ! - Грунка по голове! Ну так Грунк бобы поднять, потому что бобы бывают вкусный. Ложить их в карман. Теперь карман Грунка полный бобов, почти выпадают. Грунк думать, может, сейчас не лучший время идти в дом. Может, Грунк вместо этого [[пойти к амбару|3]]. Или Грунк просто [[съесть бобы|5]]!/*Then lots of bean fly out of window and hit Grunk in head! So Grunk pick up bean, because bean can be tasty. Put them in pocket. Now Grunk pocket so full of bean that them almost falling out. Grunk think that maybe this not good time to go in house. Maybe Grunk go [[look around by barn|3]] instead. Or maybe Grunk just [[eat bean|5]]!*/
 end
 :3
 pln Амбар большой, красный, с большой дверь и большой запах. Пахнет как животное. Или как брат Грунка. Мама и папа Грунка говорить иногда, что Грунк и брат Грунка совсем как животные. Брат и пахнет так же./*Barn big red building with big door and big smell. Smell like animal. Or like Grunk brother. Grunk mom and dad say some time that Grunk and brother act just like animal. Brother smell like one too.*/
 pln
 pln Снаружи амбара двор с земля и курица и бочка. Курица бродить по двору, клевать земля. Может, курица тоже ищет еда. Она ходить возле бочка, ну так Грунк посмотреть в бочка./*Outside barn, there yard with dirt and chicken and barrel. Chicken walking around yard, pecking at ground. Maybe chicken looking for food too. It walk around near barrel, so Grunk look inside of barrel too.*/
 pln
-pln Бочка полный зерно! Грунк знать, что зерно еда! Или штука из которой делать еда. Интересно, зерно вкусный? Может, Грунк не надо корова искать, если Грунк может вместо этого [[жрать зерно|6]]./*Barrel full of grain! Grunk know that grain food! Or it thing that food made out of, anyway. Wonder if grain tasty by itself? Maybe Grunk not need find cow if Grunk can [[eat grain|6]] instead.*/
+pln Бочка полный зерно! Грунк знать, что зерно еда! Или штука из которой делать еда. Интересно, зерно вкусный? Может, Грунк не надо корова искать, если Грунк может вместо этого [[съесть зерно|6]]./*Barrel full of grain! Grunk know that grain food! Or it thing that food made out of, anyway. Wonder if grain tasty by itself? Maybe Grunk not need find cow if Grunk can [[eat grain|6]] instead.*/
 pln
-pln Погоди, что за чушь. Тут курица! Грунк знать, что курица вкусный. Так почему просто не [[жрать курица|7]]!/*Wait, that silly. There chicken here! Grunk know that chicken taste good. So why not just [[eat chicken|7]]!*/
+pln Погоди, что за чушь. Тут курица! Грунк знать, что курица вкусный. Так почему просто не [[съесть курица|7]]!/*Wait, that silly. There chicken here! Grunk know that chicken taste good. So why not just [[eat chicken|7]]!*/
 pln
 pln Или может, есть чего повкуснее [[в амбар|8]].../*Or maybe there even more tasty thing [[inside barn|8]]...*/
 pln
@@ -66,13 +66,13 @@ pln Грунк пробовать один грибочек./*Grunk try one litt
 pln
 pln Фу! Гадость. Грунк оставлять остальные в карман./*Ugh! It taste nasty. Grunk leave rest of them in pocket.*/
 pln
-pln Тут Грунку стало чудно. Луна стать чудной цвет. И типа радуга светит на Грунка! Так ярко, что может даже Грунк может потрогать радуга. Пробовать залезть, но Грунк просто падать. Потом Грунк видеть леди идёт по радуга с луна!/*Now Grunk feel funny, too. Moon turning funny color. Look like rainbow shining down on Grunk! It so bright that maybe Grunk can touch rainbow. Try climbing up, but Grunk just fall down. Then Grunk see lady climbing down rainbow from moon!*/
+pln Ещё теперь Грунк стало смешно. Луна стать смешной цвет. И типа радуга светит на Грунка! Так ярко, что может даже Грунк может потрогать радуга. Пробовать залезть, но Грунк просто падать. Потом Грунк видеть леди идёт по радуга с луна!/*Now Grunk feel funny, too. Moon turning funny color. Look like rainbow shining down on Grunk! It so bright that maybe Grunk can touch rainbow. Try climbing up, but Grunk just fall down. Then Grunk see lady climbing down rainbow from moon!*/
 pln
 pln Лунная леди поёт лунная песня, которую Грунк не знать, но Грунк знать, что это очень красивый песня. Заставляет Грунка хотеть танцевать. Ну так Грунк танцевать, и лунная леди танцевать с Грунк, и Грунк танцевать с лунная леди, и.../*Moon lady singing moon song that Grunk not know, but Grunk know that it very pretty song. Make Grunk feel like dancing. So Grunk dance, and moon lady dance with Grunk, and Grunk dance with moon lady, and...*/
 pln
 pln ...потом Грунк проснуться во дворе снаружи амбар с курица. Ну ладно. Может лунная леди просто сон. Или может, лунная леди просто стала курица./*...then Grunk wake up in yard outside of barn with chicken. Oh well. Maybe moon lady just dream. Or maybe moon lady just turn into chicken.*/
 pln
-pln Но хотя бы тут еда есть! Целый бочка зерна, ну так Грунк может [[жрать его|6]]. Или Грунк может [[жрать курица|7]]! (Это наверно всё же не лунная леди. Грунк надеяться.) Или Грунк может просто [[пойти в амбар|8]]./*But at least there food here! There whole barrel of grain, so Grunk can [[eat that|6]]. Or Grunk can [[eat chicken|7]]! (It probably not really moon lady. Grunk hope.) Or Grunk can just [[go in barn|8]].*/
+pln Но хотя бы тут еда есть! Целый бочка зерна, ну так Грунк может [[съесть его|6]]. Или Грунк может [[съесть курица|7]]! (Это наверно всё же не лунная леди. Грунк надеяться.) Или Грунк может просто [[пойти в амбар|8]]./*But at least there food here! There whole barrel of grain, so Grunk can [[eat that|6]]. Or Grunk can [[eat chicken|7]]! (It probably not really moon lady. Grunk hope.) Or Grunk can just [[go in barn|8]].*/
 end
 :5
 pln Грунк скушать один боб. Неплохо. Но боб лучше когда варёный, ну так Грунк оставить остальные в карман. Чтобы варить боб, нужен горшок и вода и огонь. А у Грунка нет горшок или вода или-/*Grunk eat one bean. Not bad. But bean better when it cooked, so Grunk leave rest of them in pocket. Cooking bean need pot and water and fire. And Grunk not have pot or water or-*/
@@ -86,7 +86,7 @@ pln Грунк бегать кругами, размахивать обеими 
 pln
 pln Помогло! Когда Грунк устать бегать, Грунк снова потрогать голова, и вся лоза вывалился! Фух. Грунк надо благодарить Тетя Хрука, когда Грунк ее увидеть./*It work! When Grunk tired from running, Grunk feel head again, and vine all fall out! Phew. Grunk need to thank Aunt Hruka when Grunk see her.*/
 pln
-pln После беготня Грунк оказаться рядом с амбар. Тут курица, и тут бочка зерна, и тут амбар. Так Грунк мог бы [[жрать курица|7]] или [[жрать зерно|6]] или жрать... нет, [[[идти](b) в амбар|8]]. Не жрать амбар./*After all that running, Grunk end up next to barn building. There chicken here, and there barrel of grain here, and there barn here. So Grunk could try [[eating chicken|7]] or [[eating grain|6]] or eating -- um. Grunk mean [[entering barn|8]]. Not eating barn.*/
+pln После беготня Грунк оказаться рядом с амбар. Тут курица, и тут бочка зерна, и тут амбар. Так Грунк мог бы [[съесть курица|7]] или [[съесть зерно|6]] или съесть ...нет, [[[идти](b) в амбар|8]]. Не съесть амбар./*After all that running, Grunk end up next to barn building. There chicken here, and there barrel of grain here, and there barn here. So Grunk could try [[eating chicken|7]] or [[eating grain|6]] or eating -- um. Grunk mean [[entering barn|8]]. Not eating barn.*/
 end
 :6
 pln Грунк хватать горсть зерна. Хрум-хрум-хрум. /*Grunk grab big handful of grain. Munch munch munch.*/
@@ -97,9 +97,9 @@ pln Зерно не такой вкусный, как Грунк думать./*
 pln
 pln Грунк знать, что хлеб из зерно, но оно не как хлеб на вкус. Хлеб на вкус мягкий и хлебный. Зерно на вкус твердый и зернистый. Жаль, Грунк не знать, как зерно делать в хлеб. Наверно магия./*Grunk think that bread come from grain, but this not taste like bread. Bread taste soft and bready. Grain taste hard and grainy. Too bad Grunk not know how grain turn into bread. Maybe it magic.*/
 pln
-pln Не очень честно, однако: Грунк голодный, а тут большой бочка еды, и Грунк не может ничего это жрать! Это типа как когда дождь идёт в очень важный день. Но даже хуже, потому что Грунк голодный./*It not really seem fair, though: Grunk hungry and there big barrel of food here, and Grunk not able to eat any of it! That just like when it rain on really special day. But even worse, because Grunk hungry.*/
+pln Не очень честно, однако: Грунк голодный, а тут большой бочка еды, и Грунк не может ничего это съесть! Это типа как когда дождь идёт в очень важный день. Но даже хуже, потому что Грунк голодный./*It not really seem fair, though: Grunk hungry and there big barrel of food here, and Grunk not able to eat any of it! That just like when it rain on really special day. But even worse, because Grunk hungry.*/
 pln
-pln Ну ладно. Грунк может попробовать вместо этого [[жрать курица|7]]. Или может, есть что-то получше поесть [[внутри амбара|8]]./*Oh well. Grunk can still try [[eating chicken|7]] instead. Or maybe there some better thing to eat [[inside of barn|8]].*/
+pln Ну ладно. Грунк может попробовать вместо этого [[съесть курица|7]]. Или может, есть что-то получше поесть [[внутри амбара|8]]./*Oh well. Grunk can still try [[eating chicken|7]] instead. Or maybe there some better thing to eat [[inside of barn|8]].*/
 end
 :7
 pln Ммм, курица! Грунк подбежать к курица и хватать ее!/*Mmm, chicken! Grunk run up to chicken and grab it!*/
@@ -110,7 +110,7 @@ pln Но это НИЧЕГО! Грунк попробовать снова! Ес
 pln
 pln Хмм. Ловить курица сложнее, чем Грунк думать. Может, курица умный. Грунк знать, курица не такой умный, как свинья. Значит, курица наверно не такой умный, как Грунк. Может, курица просто повезло./*Hmm. Catching chicken harder than Grunk expect. Maybe chicken smart. Grunk know chicken not smart as pig. So chicken probably not smart as Grunk, either. Maybe chicken just get lucky.*/
 pln
-pln Ну ладно. Грунк все ещё может [[жрать зерно|6]]. Курица хочет зерно, но курица ничего не получит, потому что курица плохая - не дает Грунку поймать и жрать ее. Может, Грунк даже не останется тут с курица. Может, Грунк вместо этого [[пойдёт в амбар|8]]./*Oh well. Grunk can still [[eat grain|6]]. Chicken want grain, but chicken not getting any, because chicken mean to Grunk, not letting Grunk catch and eat it. Maybe Grunk not even stay here with chicken. Maybe Grunk [[go inside barn|8]] instead.*/
+pln Ну ладно. Грунк все ещё может [[съесть зерно|6]]. Курица хочет зерно, но курица ничего не получит, потому что курица плохая - не дает Грунку поймать и съесть ее. Может, Грунк даже не останется тут с курица. Может, Грунк вместо этого [[пойдёт в амбар|8]]./*Oh well. Grunk can still [[eat grain|6]]. Chicken want grain, but chicken not getting any, because chicken mean to Grunk, not letting Grunk catch and eat it. Maybe Grunk not even stay here with chicken. Maybe Grunk [[go inside barn|8]] instead.*/
 end
 :8
 pln Ого-о-о. Амбар совсем не полный корова. Или курица. Или зерно./*Oooh. Barn not full of cow. Or chicken. Or grain.*/
@@ -193,7 +193,7 @@ pln И Грунк сказать сырный монстр, что он даже
 pln
 pln Грунк рассказать шутку##59$ сырный монстр смеяться. Грунк сказать сырный монстр, что может, Грунк и сырный монстр когда-нибудь вместе выпить пиво. Сырный монстр обнять Грунка. Уф. Он весь липкий и сырный, но это НИЧЕГО./*Grunk tell joke##59$ cheese monster laugh. Grunk tell cheese monster that maybe Grunk and cheese monster can drink beer together some day. Cheese monster hug Grunk. Aw. It all sticky and cheesy, but that OK.*/
 pln
-pln Грунк сказать сырный монстр, что Грунк голодный, так сырный монстр пойти к фермерский дом, помочь Грунку найти еду. Там женщина и мальчик, но они убежать, когда увидеть сырный монстр. Ну ладно. Значит больше еды для Грунка и нового друга Грунка!/*Grunk tell cheese monster that Grunk hungry, so cheese monster go up to farm house, help Grunk find food. There woman and boy in there, but them run away when them see cheese monster. Oh well. That just mean more food for Grunk and Grunk new friend!*/
+pln Грунк сказать сырный монстр, что Грунк голодный, так сырный монстр пойти к фермерский дом, помочь Грунку найти еду. Там женщина и мальчик, но они убежать, когда увидеть сырной монстр. Ну ладно. Значит больше еды для Грунка и нового друга Грунка!/*Grunk tell cheese monster that Grunk hungry, so cheese monster go up to farm house, help Grunk find food. There woman and boy in there, but them run away when them see cheese monster. Oh well. That just mean more food for Grunk and Grunk new friend!*/
 pln
 pln [-КОНЕЦ-](c, b)/*-END-*/
 pln
@@ -226,7 +226,7 @@ pln И теперь нога Грунка застряла в сыре./*And now
 pln
 pln И сырный монстр ещё злее, чем раньше./*And cheese monster even more angry than before.*/
 pln
-pln Дело идёт не к добру для Грунка. Совсем не к добру./*This not looking good for Grunk. Not good at all.*/
+pln Дело идёт не добру для Грунка. Совсем не к добру./*This not looking good for Grunk. Not good at all.*/
 pln
 pln Грунк пытался отбиваться, но сырный монстр прыгнуть на Грунка. Это всё сырный кулак и сырный рот и сырная нога и сырное тело и.../*Grunk try fighting back, but cheese monster jump on Grunk. It all cheese fist and cheese mouth and cheese leg and cheese body and...*/
 pln
@@ -236,7 +236,7 @@ pln ...и он весь на Грунке, и он весь на полу, и о
 pln
 pln ...и Грунк не смог есть сыр, потому что СЫР СЪЕЛ ГРУНКА./*...and Grunk not get to eat cheese, because cheese eat Grunk.*/
 pln
-pln Это совсем не то, что Грунк хотеть. Так и пришлось жрать сырой зерно. И Грунк все ещё находить сырные крошки в ухе два месяца спустя./*That not what Grunk hoping for at all. End up eating raw grain instead. And Grunk still finding bit of cheese in ear two month later.*/
+pln Это совсем не то, на что Грунк хотеть. Так и пришлось есть сырое зерно. И Грунк все ещё находить сырные крошки в ухе два месяца спустя./*That not what Grunk hoping for at all. End up eating raw grain instead. And Grunk still finding bit of cheese in ear two month later.*/
 pln
 pln [-КОНЕЦ-](c, b)/*-END-*/
 pln

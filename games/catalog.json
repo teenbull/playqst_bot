@@ -168,7 +168,12 @@
       "description": "Пятая часть цикла о хомяке Семёне.",
       "url": "http://rilarhiv.ru/urq/hamster5.rar",
       "entry": "hamster5.qst",
-      "categories": ["hamster"]
+      "categories": ["hamster"],
+      "hooks": {
+        "final": {
+          "ending": true
+        }
+      }
     },
     {
       "id": "hamster6",
@@ -368,6 +373,7 @@
       "chat": false,
       "theme": "urq_dos",
       "monospace": true,
+      "overflow": ["intro1", "intro1a", "intro1b", "intro1c", "intro1d", "intro1e", "dom", "start"],
       "features": ["ascii", "pause_anim", "music", "input"]
     },
     {

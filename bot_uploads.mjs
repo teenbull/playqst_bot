@@ -53,7 +53,6 @@ export const DEFAULT_CONFIG = Object.freeze({
   ui: {
     maxMessageChars: 3850,
     editMode: "off",
-    editOnCls: false,
     minActionIntervalMs: 350,
     sendImagesFromQsz: true,
     maxImagesPerTurn: 3,
@@ -92,7 +91,6 @@ export const DEFAULT_CONFIG = Object.freeze({
     btnGames: "Игры",
     btnBackToCategories: "К разделам",
     btnBackToGame: "Вернуться в игру",
-    btnBackToGames: "К списку игр",
     btnCancel: "Отмена",
     btnDelete: "Удалить",
     btnAnykey: "Продолжить",
@@ -282,7 +280,6 @@ export function loadBotConfig(configPath) {
       ui: {
         maxMessageChars: positiveNum(ui.maxMessageChars, DEFAULT_CONFIG.ui.maxMessageChars),
         editMode,
-        editOnCls: editMode !== "off",
         minActionIntervalMs: nonNegNum(ui.minActionIntervalMs, DEFAULT_CONFIG.ui.minActionIntervalMs),
         sendImagesFromQsz: ui.sendImagesFromQsz !== undefined ? Boolean(ui.sendImagesFromQsz) : DEFAULT_CONFIG.ui.sendImagesFromQsz,
         maxImagesPerTurn: nonNegNum(ui.maxImagesPerTurn, DEFAULT_CONFIG.ui.maxImagesPerTurn),

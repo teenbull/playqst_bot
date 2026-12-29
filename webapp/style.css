@@ -32,7 +32,6 @@
   --font-mono: "JetBrains Mono Local", ui-monospace, Consolas, "Liberation Mono", Menlo, monospace;
   --line-h: 1.62;
   --radius: 8px;
-  --btn-layout: flex;
 
   /* Тема по умолчанию: jurq (из fireurq-sdl/themes/jurq.xml) */
   --bg: #f4f5f7;
@@ -50,9 +49,9 @@
   --btn-h-border: #c5cedb;
   --btn-h-fg: #11151b;
   --btn-shadow-h: 0 5px 12px rgba(15, 23, 42, 0.12), 0 2px 4px rgba(15, 23, 42, 0.06);
-  --btn-f-bg: #eef4fc;
-  --btn-f-border: #8ab4ee;
-  --btn-f-shadow: 0 3px 8px rgba(26, 102, 204, 0.14), 0 1px 2px rgba(15, 23, 42, 0.05);
+  --btn-f-bg: #ffffff;
+  --btn-f-border: #9aa5b4;
+  --btn-f-shadow: 0 4px 10px rgba(15, 23, 42, 0.11), 0 1px 3px rgba(15, 23, 42, 0.06);
   --panel-bg: #ffffff;
   --panel-border: #d0d6df;
   --panel-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
@@ -95,7 +94,6 @@ html[data-theme="paper"] {
 html[data-theme="fireurq"] {
   --font-text: Georgia, "Times New Roman", serif;
   --radius: 0px;
-  --btn-layout: classic;
   --bg: #000000;
   --fg: #c0c0c0;
   --echo: #6c6c6c;
@@ -130,7 +128,6 @@ html[data-theme="urq_dos"] {
   --col-max: 80ch;
   --line-h: 1.38;
   --radius: 0px;
-  --btn-layout: dos;
   --bg: #22252a;
   --fg: #c8cdd2;
   --echo: #80868e;
@@ -184,11 +181,11 @@ body {
 }
 
 /* Скрытые скроллбары (чистый экран без полос прокрутки) */
-.stage, .sheet-body, .lib-cats {
+.stage, .sheet-body {
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
-.stage::-webkit-scrollbar, .sheet-body::-webkit-scrollbar, .lib-cats::-webkit-scrollbar {
+.stage::-webkit-scrollbar, .sheet-body::-webkit-scrollbar {
   display: none;
 }
 
@@ -717,16 +714,19 @@ html[data-theme="urq_dos"] .u-input {
   transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
-.done-toggle:hover,
-.done-toggle:focus-visible {
-  background: var(--btn-h-bg);
-  color: var(--btn-h-fg);
-  outline: none;
-}
-
 .done-toggle.is-done {
   border-color: color-mix(in srgb, var(--ok) 46%, transparent);
   background: color-mix(in srgb, var(--ok) 11%, transparent);
+  color: var(--fg);
+}
+
+.done-toggle:hover,
+.done-toggle:focus-visible,
+.done-toggle.is-done:hover,
+.done-toggle.is-done:focus-visible {
+  background: var(--btn-h-bg);
+  color: var(--btn-h-fg);
+  outline: none;
 }
 
 .done-toggle-left {
@@ -770,6 +770,11 @@ html[data-theme="urq_dos"] .u-input {
 
 .done-toggle.is-done .done-toggle-hint {
   color: var(--ok);
+}
+
+.done-toggle.is-done:hover .done-toggle-hint,
+.done-toggle.is-done:focus-visible .done-toggle-hint {
+  color: var(--btn-h-fg);
 }
 
 .fb-box {
@@ -1417,14 +1422,16 @@ body.kb-open .bottombar {
   width: 100%;
   max-width: var(--col-max);
   margin: 0 auto;
+  padding-top: 0.25rem;
   display: flex;
   flex-direction: column;
-  gap: 0.7rem;
+  gap: 1.05rem;
 }
 
 .lib-resume {
   align-self: flex-start;
-  padding: 0.4rem 0.7rem;
+  margin-bottom: 0.2rem;
+  padding: 0.42rem 0.75rem;
   border: 1px solid var(--panel-border);
   border-radius: var(--radius);
   background: transparent;
@@ -1493,9 +1500,9 @@ body.kb-open .bottombar {
   flex-wrap: wrap;
   justify-content: center;
   align-items: baseline;
-  column-gap: 0.72em;
-  row-gap: 0.28em;
-  padding: 0.25rem 0.2rem 0.35rem;
+  column-gap: 0.8em;
+  row-gap: 0.44em;
+  padding: 0.55rem 0.25rem 0.7rem;
 }
 
 .cloud-tag {
@@ -1527,10 +1534,25 @@ body.kb-open .bottombar {
   opacity: 1 !important;
 }
 
+.cloud-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.12em;
+}
+
+.cloud-done {
+  color: var(--ok);
+  font-size: 0.78em;
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+  pointer-events: none;
+}
+
 .lib-list {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.65rem;
 }
 
 .lib-empty {
@@ -1544,7 +1566,7 @@ html[data-theme="urq_dos"] .library {
   font-family: var(--font-mono);
   font-size: calc(0.9rem * var(--font-scale));
   line-height: 1.35;
-  gap: 0.55rem;
+  gap: 0.9rem;
 }
 
 @media (max-width: 480px) {
@@ -1588,9 +1610,9 @@ html[data-theme="urq_dos"] .lib-search {
 }
 
 html[data-theme="urq_dos"] .tag-cloud {
-  column-gap: 0.65em;
-  row-gap: 0.2em;
-  padding: 0.15rem 0 0.25rem;
+  column-gap: 0.72em;
+  row-gap: 0.36em;
+  padding: 0.45rem 0 0.6rem;
 }
 
 html[data-theme="urq_dos"] .cloud-tag {
@@ -1604,7 +1626,7 @@ html[data-theme="urq_dos"] .cloud-tag.active {
 }
 
 html[data-theme="urq_dos"] .lib-list {
-  gap: 0.1rem;
+  gap: 0.32rem;
 }
 
 html[data-theme="urq_dos"] .game-row {
@@ -1693,6 +1715,10 @@ html[data-theme="urq_dos"] .done-toggle {
   border: 0;
   padding: 0.35em 0.5em;
   border-radius: 0;
+}
+
+html[data-theme="urq_dos"] .done-toggle.is-done .done-badge {
+  color: #1a1d20;
 }
 
 html[data-theme="urq_dos"] .done-toggle:hover .done-toggle-hint,

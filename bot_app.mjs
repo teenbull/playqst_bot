@@ -201,7 +201,6 @@ function getUserConfig(chatId) {
       useEmoji: typeof p.useEmoji === "boolean" ? p.useEmoji : base.ui.useEmoji,
       showTitleMode: showMode,
       editMode,
-      editOnCls: editMode !== "off",
       sendImagesFromQsz: typeof p.sendImagesFromQsz === "boolean" ? p.sendImagesFromQsz : base.ui.sendImagesFromQsz,
       endingCard: typeof p.endingCard === "boolean" ? p.endingCard : base.ui.endingCard,
     },
@@ -1245,7 +1244,7 @@ async function sendMainMenu(api, chatId, editMsgId = 0) {
 
   if (cat.links.length > 0) {
     const linkHtml = cat.links
-      .map((l) => `<a href="${escapeHtml(l.url)}">${escapeHtml(l.title)}</a>`)
+      .map((l) => `<a href="${escapeHtmlAttr(l.url)}">${escapeHtml(l.title)}</a>`)
       .join(" · ");
     const lbl = t.catalogLinksLabel ? `${escapeHtml(t.catalogLinksLabel)} ` : "";
     lines.push(`${lbl}${linkHtml}`);

@@ -104,9 +104,17 @@ function isOverflowLoc(game, screen) {
   if (!ov) return false;
   if (ov === true) return true;
   if (!Array.isArray(ov) || !ov.length) return false;
-  const loc = String(screen?.current_loc || "").trim().toLowerCase();
-  if (!loc) return false;
-  return ov.some((x) => String(x || "").trim().toLowerCase() === loc);
+  const locs = new Set();
+  const cur = String(screen?.current_loc || "").trim().toLowerCase();
+  if (cur) locs.add(cur);
+  if (Array.isArray(screen?.visited_locs)) {
+    for (const v of screen.visited_locs) {
+      const low = String(v || "").trim().toLowerCase();
+      if (low) locs.add(low);
+    }
+  }
+  if (!locs.size) return false;
+  return ov.some((x) => locs.has(String(x || "").trim().toLowerCase()));
 }
 
 function applyOverflowScale(wrap, fitted) {
@@ -1574,7 +1582,7 @@ function makeGameRow(g, extraSub = "", catMap = null) {
       tb.type = "button";
       const isCur = libTab === "catalog" && libCat === cid;
       tb.className = "row-chip game-tag" + (c.cycle ? " is-cycle" : "") + (isCur ? " is-active" : "");
-      tb.textContent = (c.cycle ? "↻ " : "#") + shortCatLabel(c);
+      tb.textContent = "#" + shortCatLabel(c);
       tb.title = `Показать: ${c.title}`;
       tb.addEventListener("click", (ev) => {
         ev.stopPropagation();
@@ -1701,10 +1709,14 @@ function renderLibrary() {
 
     if (cats.length) {
       const counts = cats
-        .map((c) => ({
-          cat: c,
-          count: games.filter((g) => Array.isArray(g.categories) && g.categories.includes(c.id)).length,
-        }))
+        .map((c) => {
+          const catGames = games.filter((g) => Array.isArray(g.categories) && g.categories.includes(c.id));
+          return {
+            cat: c,
+            count: catGames.length,
+            allDone: catGames.length > 0 && catGames.every((g) => getGameDoneState(g) !== "none"),
+          };
+        })
         .filter((x) => x.count > 0 || x.cat.id === libCat);
 
       if (counts.length) {
@@ -1735,13 +1747,24 @@ function renderLibrary() {
           p.className = "cloud-tag" + (c.cycle ? " is-cycle" : "") + (libCat === c.id ? " active" : "");
           p.style.fontSize = `${(0.84 + w * 0.44).toFixed(2)}em`;
           if (libCat !== c.id) p.style.opacity = `${(0.72 + w * 0.28).toFixed(2)}`;
-          p.textContent = (c.cycle ? "↻ " : "") + shortCatLabel(c);
-          p.title = `${c.title} (${item.count})`;
+          p.textContent = shortCatLabel(c);
+          p.title = item.allDone ? `${c.title} (${item.count} · все пройдены)` : `${c.title} (${item.count})`;
           p.addEventListener("click", () => {
             libCat = libCat === c.id ? "all" : c.id;
             renderLibrary();
           });
-          cloud.appendChild(p);
+          if (item.allDone) {
+            const wrap = document.createElement("span");
+            wrap.className = "cloud-item";
+            const mark = document.createElement("span");
+            mark.className = "cloud-done";
+            mark.textContent = "✓";
+            mark.setAttribute("aria-hidden", "true");
+            wrap.append(p, mark);
+            cloud.appendChild(wrap);
+          } else {
+            cloud.appendChild(p);
+          }
         }
         frag.appendChild(cloud);
       }
@@ -1813,7 +1836,10 @@ function renderLibrary() {
   }
 }
 
+let startGameSeq = 0;
+
 function showLibrary() {
+  startGameSeq++;
   closeFabMenu();
   closeSheet();
   flushRemoteSave();
@@ -1876,6 +1902,7 @@ async function fetchInitialSave(gameId) {
 
 async function startGame(game, { fresh = false } = {}) {
   if (!game || (!apiMode && !game.file)) return;
+  const mySeq = ++startGameSeq;
   flushRemoteSave();
   clearTimers();
   hideLibrary();
@@ -1903,6 +1930,7 @@ async function startGame(game, { fresh = false } = {}) {
   }
 
   await ensureCore();
+  if (mySeq !== startGameSeq) return;
 
   const tf0 = performance.now();
   const questUrl = apiMode ? `./api/quest/${encodeURIComponent(game.id)}` : `../games/${game.file}`;
@@ -1910,8 +1938,11 @@ async function startGame(game, { fresh = false } = {}) {
     fetch(questUrl, { headers: apiMode ? apiHeaders() : undefined }),
     fresh ? Promise.resolve(null) : fetchInitialSave(game.id),
   ]);
+  if (mySeq !== startGameSeq) return;
   if (!res.ok) throw new Error(`HTTP ${res.status} при загрузке ${game.title || game.id}`);
-  curBytes = new Uint8Array(await res.arrayBuffer());
+  const fetchedBytes = new Uint8Array(await res.arrayBuffer());
+  if (mySeq !== startGameSeq) return;
+  curBytes = fetchedBytes;
   curQuestSha = res.headers.get("x-quest-sha256") || "";
   const hdrName = res.headers.get("x-quest-filename");
   const vname = hdrName
