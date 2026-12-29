@@ -230,15 +230,15 @@
         }
       }
     },
-    {
-      "id": "grunk",
-      "title": "Грунк и сыр",
-      "author": "Admiral Jota",
-      "description": "Короткая юмористическая история про орка Грунка в поисках еды и сыра.",
-      "file": "grunk/grunk_rus.qst",
-      "categories": ["translations"],
-      "disabled": true
-    },
+    // {
+    //   "id": "grunk",
+    //   "title": "Грунк и сыр",
+    //   "author": "Admiral Jota",
+    //   "description": "Короткая юмористическая история про орка Грунка в поисках еды и сыра.",
+    //   "file": "grunk/grunk_rus.qst",
+    //   "categories": ["translations"],
+    //   "disabled": true
+    // },
     {
       "id": "grunk_eng",
       "title": "Grunk and Cheese (EN)",
@@ -400,6 +400,15 @@
       "categories": ["2000s", "other"]
     },
     {
+      "id": "lamps",
+      "title": "Лампы Палладина",
+      "author": "Евг",
+      "year": 2025,
+      "description": "Победитель МурКон 0.4 (2025): логическая головоломка с пещерой и лампами.",
+      "file": "lamps/lamps.qst",
+      "categories": ["murq", "puzzles", "2020s"]
+    },
+    {
       "id": "dungeon",
       "title": "В зловещем подземелье...",
       "author": "NecRabbit",
@@ -435,15 +444,6 @@
           ]
         }
       }
-    },
-    {
-      "id": "lamps",
-      "title": "Лампы Палладина",
-      "author": "Евг",
-      "year": 2025,
-      "description": "Победитель МурКон 0.4 (2025): логическая головоломка с тремя цветными лампами в сокровищнице.",
-      "file": "lamps/lamps.qst",
-      "categories": ["murq", "puzzles", "2020s"]
     },
     {
       "id": "mines",
