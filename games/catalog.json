@@ -230,15 +230,6 @@
         }
       }
     },
-    // {
-    //   "id": "grunk",
-    //   "title": "Грунк и сыр",
-    //   "author": "Admiral Jota",
-    //   "description": "Короткая юмористическая история про орка Грунка в поисках еды и сыра.",
-    //   "file": "grunk/grunk_rus.qst",
-    //   "categories": ["translations"],
-    //   "disabled": true
-    // },
     {
       "id": "grunk_eng",
       "title": "Grunk and Cheese (EN)",
