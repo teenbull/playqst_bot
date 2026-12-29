@@ -661,13 +661,21 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
     if (btns.length > 0 && st !== "quit") {
       const box = document.createElement("div");
       box.className = "u-choices";
+      const setFocusedBtn = (target) => {
+        for (const x of box.querySelectorAll(".u-btn.is-focused")) {
+          if (x !== target) x.classList.remove("is-focused");
+        }
+        if (target) target.classList.add("is-focused");
+      };
       btns.forEach((b, idx) => {
         const el = document.createElement("button");
-        el.className = "u-btn";
+        el.className = idx === 0 ? "u-btn is-focused" : "u-btn";
         el.type = "button";
         el.dataset.idx = String(idx);
         el.textContent = b.text;
         const isMenuBtn = Boolean(b.is_menu);
+        el.addEventListener("pointerenter", () => setFocusedBtn(el));
+        el.addEventListener("focus", () => setFocusedBtn(el));
         el.addEventListener("click", () =>
           doStep(() => sess.action(b.action_id, b.text), {
             echoText: isMenuBtn ? "" : b.text,

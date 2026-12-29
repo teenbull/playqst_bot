@@ -314,33 +314,38 @@ html[data-theme="fireurq"] .u-btn {
   justify-content: flex-start;
 }
 
-/* DOS раскладка кнопок (как в jurq ascii.css: вровень с текстом, без рамок и раздутия) */
+/* DOS раскладка кнопок (точно как в jurq ascii.css: padding 0 0.5em, выделение .is-focused) */
 html[data-theme="urq_dos"] .u-choices {
   flex-direction: column;
   align-items: flex-start;
   gap: 0.1em;
-  margin-top: 0.35em;
+  margin-top: 1em;
 }
 html[data-theme="urq_dos"] .u-btn {
-  padding: 0.12em 0.45em;
-  margin-left: -0.45em;
+  padding: 0.05em 0.5em;
+  margin: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
+  color: var(--btn-fg);
   font-family: var(--font-mono);
   font-size: inherit;
-  line-height: var(--line-h);
+  line-height: 1.3;
   font-weight: 400;
 }
 html[data-theme="urq_dos"] .u-btn:hover,
-html[data-theme="urq_dos"] .u-btn:focus-visible {
+html[data-theme="urq_dos"] .u-btn:focus-visible,
+html[data-theme="urq_dos"] .u-btn.is-focused {
+  background: var(--btn-h-bg);
+  color: var(--btn-h-fg);
   font-weight: 700;
   transform: none;
 }
 html[data-theme="urq_dos"] .u-btn:active {
   transform: none;
 }
-html[data-theme="urq_dos"] .u-btn:hover .u-btn-key {
+html[data-theme="urq_dos"] .u-btn:hover .u-btn-key,
+html[data-theme="urq_dos"] .u-btn.is-focused .u-btn-key {
   color: var(--btn-h-fg);
 }
 
