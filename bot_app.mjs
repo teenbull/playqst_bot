@@ -322,6 +322,7 @@ export function loadCatalog() {
       icon: String(c.icon || "").trim(),
       description: String(c.description || "").trim(),
       cycle: Boolean(c.cycle),
+      chat: c.chat !== false,
       footer: typeof c.footer === "string" ? c.footer.trim() : null,
       emptyText: typeof c.emptyText === "string" ? c.emptyText.trim() : "",
     };
@@ -341,7 +342,7 @@ export function loadCatalog() {
         if (byTitle) {
           resolvedId = byTitle.id;
         } else {
-          const autoEntry = { id: tag, title: tag, icon: "", description: "", cycle: false, footer: null, emptyText: "" };
+          const autoEntry = { id: tag, title: tag, icon: "", description: "", cycle: false, chat: true, footer: null, emptyText: "" };
           categories.push(autoEntry);
           catById.set(tag, autoEntry);
         }
@@ -352,11 +353,19 @@ export function loadCatalog() {
     const nextId = g.next === null
       ? null
       : (typeof g.next === "string" ? g.next.trim() : undefined);
+    const yearNum = Number.parseInt(String(g.year ?? ""), 10);
+    const year = Number.isInteger(yearNum) && yearNum >= 1980 && yearNum <= 2100 ? yearNum : null;
+    const overflow = g.overflow === true
+      ? true
+      : (Array.isArray(g.overflow)
+        ? g.overflow.map((x) => String(x || "").trim()).filter(Boolean)
+        : false);
     return {
       ...g,
       id: String(g.id).trim(),
       title: String(g.title || "").trim(),
       author: String(g.author || "").trim(),
+      year,
       description: String(g.description || "").trim(),
       file: typeof g.file === "string" ? g.file.trim() : "",
       url: typeof g.url === "string" ? g.url.trim() : "",
@@ -366,6 +375,7 @@ export function loadCatalog() {
       chat: g.chat !== false,
       theme: typeof g.theme === "string" ? g.theme.trim() : "",
       monospace: Boolean(g.monospace),
+      overflow,
       features: Array.isArray(g.features) ? g.features.map((f) => String(f || "").trim()).filter(Boolean) : [],
       next: nextId,
       hooks,
@@ -373,9 +383,10 @@ export function loadCatalog() {
     };
   });
 
+  const mainCategories = categories.filter((c) => c.chat !== false);
   const chatGames = games.filter((g) => g.chat);
   const hasUncategorized = chatGames.some((g) => g.categories.length === 0);
-  const useCategories = categories.length >= 2 || (categories.length === 1 && hasUncategorized);
+  const useCategories = mainCategories.length >= 2 || (mainCategories.length === 1 && hasUncategorized);
 
   cachedCatalog = {
     title: parsed.title || "Текстовые квесты",
@@ -1194,8 +1205,9 @@ async function sendMainMenu(api, chatId, editMsgId = 0) {
       rows.push([{ text: withIcon("\u{1F552}", `${pTitle} (${played.length})`, cfg), callback_data: "g:played" }]);
       catIdx++;
     }
-    for (let i = 0; i < cat.categories.length; ++i) {
-      const c = cat.categories[i];
+    const mainCategories = cat.categories.filter((c) => c.chat !== false);
+    for (let i = 0; i < mainCategories.length; ++i) {
+      const c = mainCategories[i];
       const count = chatGames.filter((g) => g.categories.includes(c.id)).length;
       const catIcon = c.icon || "\u{1F4C2}";
       if (catIdx > 0) lines.push("");
@@ -2555,16 +2567,19 @@ export function getMiniAppCatalog(chatId = 0) {
       id: c.id,
       title: c.title,
       cycle: Boolean(c.cycle),
+      chat: c.chat !== false,
     })),
     games: cat.games.map((g) => ({
       id: g.id,
       title: g.title,
       author: g.author,
+      year: g.year || null,
       description: g.description,
       categories: g.categories,
       chat: g.chat,
       theme: g.theme,
       monospace: g.monospace,
+      overflow: g.overflow || false,
       features: g.features,
       next: g.next,
       hooks: g.hooks,

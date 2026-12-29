@@ -129,25 +129,38 @@ function applyOverflowScale(wrap, fitted) {
   return overflows;
 }
 
+function setCenterPillVisible(el, show) {
+  if (!el) return;
+  const want = Boolean(show);
+  const has = el.classList.contains("is-shown");
+  if (has === want) return;
+  el.classList.toggle("is-shown", want);
+  el.setAttribute("aria-hidden", want ? "false" : "true");
+  el.tabIndex = want ? 0 : -1;
+}
+
 function syncOverflowFitUI() {
   if (!elFitBtn) return;
+  const lbl = elFitBtn.querySelector(".pill-lbl");
   if (libraryOpen || !curTurnEl) {
-    elFitBtn.classList.add("hidden");
+    setCenterPillVisible(elFitBtn, false);
     return;
   }
   const wrap = curTurnEl.querySelector(":scope > .u-overflow-wrap");
   if (!wrap) {
-    elFitBtn.classList.add("hidden");
+    setCenterPillVisible(elFitBtn, false);
     elFitBtn.classList.remove("is-active");
     elFitBtn.setAttribute("aria-pressed", "false");
+    if (lbl) lbl.textContent = "Вписать";
     return;
   }
   const overflows = applyOverflowScale(wrap, overflowFitted);
-  elFitBtn.classList.toggle("hidden", !overflows);
+  setCenterPillVisible(elFitBtn, overflows);
   const active = overflows && overflowFitted;
   elFitBtn.classList.toggle("is-active", active);
   elFitBtn.setAttribute("aria-pressed", active ? "true" : "false");
   elFitBtn.title = active ? "Масштаб 1:1" : "Вписать в экран";
+  if (lbl) lbl.textContent = active ? "1:1" : "Вписать";
 }
 
 function scheduleOverflowFitCheck() {
@@ -618,8 +631,8 @@ function renderImagesInto(container, screen) {
 function syncInventoryUI() {
   if (libraryOpen || !sess) {
     curEnding = null;
-    elFitBtn?.classList.add("hidden");
-    elEndBtn?.classList.add("hidden");
+    setCenterPillVisible(elFitBtn, false);
+    setCenterPillVisible(elEndBtn, false);
     elInvBtn.classList.add("hidden");
     elInvCnt.textContent = "";
     return;
@@ -633,7 +646,7 @@ function syncInventoryUI() {
   const isEnd = Boolean(curEnding);
   const canInv = curScreen?.state === "end" || (curScreen?.state === "pause" && curScreen?.inventory_enabled !== false);
   const showInv = hasAny && canInv && !isEnd;
-  elEndBtn?.classList.toggle("hidden", !isEnd);
+  setCenterPillVisible(elEndBtn, isEnd);
   elInvBtn.classList.toggle("hidden", !showInv);
   elInvCnt.textContent = count > 0 ? String(count) : "";
   scheduleOverflowFitCheck();
@@ -1102,31 +1115,106 @@ function makeBookmarkSvg(filled) {
   return svg;
 }
 
+function filterLibraryByQuery(q) {
+  libTab = "catalog";
+  libCat = "all";
+  libQuery = String(q || "").trim();
+  renderLibrary();
+  elStage.scrollTop = 0;
+}
+
+function filterLibraryByCat(cid) {
+  const same = libTab === "catalog" && libCat === cid && !libQuery.trim();
+  libTab = "catalog";
+  libQuery = "";
+  libCat = same ? "all" : cid;
+  renderLibrary();
+  elStage.scrollTop = 0;
+}
+
 function makeGameRow(g, extraSub = "", catMap = null) {
   const playable = apiMode || Boolean(g.file);
   const row = document.createElement("div");
   row.className = "game-row" + (playable ? "" : " is-disabled");
 
-  const main = document.createElement("button");
-  main.className = "game-row-main";
-  main.type = "button";
-  main.disabled = !playable;
+  const launch = () => {
+    if (!playable) return;
+    hideLibrary();
+    startGame(g);
+  };
 
-  const t = document.createElement("div");
-  t.className = "game-row-title";
-  t.textContent = g.title + (curGame?.id === g.id ? " •" : "");
+  const main = document.createElement("div");
+  main.className = "game-row-main";
+  if (playable) {
+    main.addEventListener("click", (ev) => {
+      if (ev.target.closest("button")) return;
+      launch();
+    });
+  }
+
+  const titleBtn = document.createElement("button");
+  titleBtn.className = "game-title-btn";
+  titleBtn.type = "button";
+  titleBtn.disabled = !playable;
+  titleBtn.textContent = g.title + (curGame?.id === g.id ? " •" : "");
+  titleBtn.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    launch();
+  });
 
   const sub = document.createElement("div");
   sub.className = "game-row-sub";
+  const addSep = () => {
+    if (!sub.childNodes.length) return;
+    const sep = document.createElement("span");
+    sep.className = "game-sub-sep";
+    sep.textContent = "·";
+    sub.appendChild(sep);
+  };
+
   if (g.isUserUpload) {
     sub.textContent = g.origName || "Загруженная игра";
-  } else if (playable) {
-    const meta = [g.author, g.year].filter(Boolean).join(" · ");
-    sub.textContent = extraSub || meta || g.description || "";
   } else {
-    sub.textContent = `${g.author ? g.author + " · " : ""}через API VPS`;
+    if (g.author) {
+      const aBtn = document.createElement("button");
+      aBtn.type = "button";
+      aBtn.className = "row-chip game-author-btn";
+      aBtn.textContent = g.author;
+      aBtn.title = `Все игры автора: ${g.author}`;
+      aBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        filterLibraryByQuery(g.author);
+      });
+      sub.appendChild(aBtn);
+    }
+    if (g.year) {
+      addSep();
+      const yBtn = document.createElement("button");
+      yBtn.type = "button";
+      yBtn.className = "row-chip game-year-btn";
+      yBtn.textContent = String(g.year);
+      yBtn.title = `Игры ${g.year} года`;
+      yBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        filterLibraryByQuery(String(g.year));
+      });
+      sub.appendChild(yBtn);
+    }
+    if (extraSub) {
+      addSep();
+      const ex = document.createElement("span");
+      ex.textContent = extraSub;
+      sub.appendChild(ex);
+    } else if (!playable) {
+      addSep();
+      const ex = document.createElement("span");
+      ex.textContent = "через API VPS";
+      sub.appendChild(ex);
+    } else if (!sub.childNodes.length && g.description) {
+      sub.textContent = g.description;
+    }
   }
-  main.append(t, sub);
+  main.append(titleBtn, sub);
 
   if (catMap && Array.isArray(g.categories) && g.categories.length) {
     const tags = document.createElement("div");
@@ -1134,20 +1222,21 @@ function makeGameRow(g, extraSub = "", catMap = null) {
     for (const cid of g.categories) {
       const c = catMap.get(cid);
       if (!c) continue;
-      const sp = document.createElement("span");
-      sp.className = "game-tag" + (c.cycle ? " is-cycle" : "");
-      sp.textContent = (c.cycle ? "↻ " : "#") + shortCatLabel(c);
-      tags.appendChild(sp);
+      const tb = document.createElement("button");
+      tb.type = "button";
+      const isCur = libTab === "catalog" && libCat === cid;
+      tb.className = "row-chip game-tag" + (c.cycle ? " is-cycle" : "") + (isCur ? " is-active" : "");
+      tb.textContent = (c.cycle ? "↻ " : "#") + shortCatLabel(c);
+      tb.title = `Показать: ${c.title}`;
+      tb.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        filterLibraryByCat(cid);
+      });
+      tags.appendChild(tb);
     }
     if (tags.childElementCount) main.appendChild(tags);
   }
 
-  if (playable) {
-    main.addEventListener("click", () => {
-      hideLibrary();
-      startGame(g);
-    });
-  }
   row.appendChild(main);
 
   if (!g.isUserUpload) {
@@ -1280,11 +1369,12 @@ function renderLibrary() {
 
         const allBtn = document.createElement("button");
         allBtn.type = "button";
-        allBtn.className = "cloud-tag" + (libCat === "all" ? " active" : "");
+        allBtn.className = "cloud-tag" + (libCat === "all" && !libQuery.trim() ? " active" : "");
         allBtn.style.fontSize = "0.94em";
         allBtn.textContent = "Все";
         allBtn.addEventListener("click", () => {
           libCat = "all";
+          libQuery = "";
           renderLibrary();
         });
         cloud.appendChild(allBtn);
@@ -1314,9 +1404,7 @@ function renderLibrary() {
   list.className = "lib-list";
   if (libTab === "recent") {
     for (const item of recent) {
-      const meta = [item.game.author, item.game.year].filter(Boolean).join(" · ");
-      const extra = item.finished ? (meta ? `${meta} · завершена` : "завершена") : meta;
-      list.appendChild(makeGameRow(item.game, extra, catMap));
+      list.appendChild(makeGameRow(item.game, item.finished ? "завершена" : "", catMap));
     }
   } else if (libTab === "fav") {
     if (!favGames.length) {
