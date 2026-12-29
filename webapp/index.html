@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru" data-theme="jurq">
+<html lang="ru" data-theme="urq_dos">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
@@ -8,38 +8,47 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <header class="topbar">
+    <div class="topbar-row">
+      <div id="fab-wrap" class="fab-wrap">
+        <button id="fab" class="fab" type="button" aria-label="Меню" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="4" y1="7" x2="20" y2="7"/>
+            <line x1="4" y1="12" x2="20" y2="12"/>
+            <line x1="4" y1="17" x2="20" y2="17"/>
+          </svg>
+        </button>
+        <div id="fab-menu" class="fab-menu hidden" role="menu">
+          <button type="button" class="fab-item" data-act="theme">
+            <span>Тема</span><span id="mi-theme" class="fab-meta"></span>
+          </button>
+          <div class="fab-row">
+            <span class="fab-row-lbl">Шрифт</span>
+            <div class="fab-row-btns">
+              <button type="button" class="fab-mini" data-act="font-dec" aria-label="Уменьшить шрифт">A−</button>
+              <button type="button" class="fab-mini" data-act="font-inc" aria-label="Увеличить шрифт">A+</button>
+            </div>
+          </div>
+          <div class="fab-sep"></div>
+          <button type="button" class="fab-item" data-act="restart"><span>Заново</span></button>
+          <button type="button" class="fab-item" data-act="games"><span>Игры</span></button>
+        </div>
+      </div>
+
+      <button id="inv-btn" class="inv-btn hidden" type="button" aria-label="Инвентарь">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+          <path d="m3.3 7 8.7 5 8.7-5"/>
+          <path d="M12 22V12"/>
+        </svg>
+        <span id="inv-cnt" class="inv-cnt"></span>
+      </button>
+    </div>
+  </header>
+
   <main id="stage" class="stage">
     <div id="log" class="log" aria-live="polite"></div>
   </main>
-
-  <div id="fab-wrap" class="fab-wrap">
-    <button id="fab" class="fab" type="button" aria-label="Меню" aria-expanded="false">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-        <line x1="4" y1="7" x2="20" y2="7"/>
-        <line x1="4" y1="12" x2="20" y2="12"/>
-        <line x1="4" y1="17" x2="20" y2="17"/>
-      </svg>
-      <span id="fab-badge" class="fab-badge hidden"></span>
-    </button>
-    <div id="fab-menu" class="fab-menu hidden" role="menu">
-      <button type="button" class="fab-item" data-act="inv" id="mi-inv">
-        <span>Инвентарь</span><span id="mi-inv-cnt" class="fab-meta"></span>
-      </button>
-      <button type="button" class="fab-item" data-act="theme">
-        <span>Тема</span><span id="mi-theme" class="fab-meta"></span>
-      </button>
-      <div class="fab-row">
-        <span class="fab-row-lbl">Шрифт</span>
-        <div class="fab-row-btns">
-          <button type="button" class="fab-mini" data-act="font-dec" aria-label="Уменьшить шрифт">A−</button>
-          <button type="button" class="fab-mini" data-act="font-inc" aria-label="Увеличить шрифт">A+</button>
-        </div>
-      </div>
-      <div class="fab-sep"></div>
-      <button type="button" class="fab-item" data-act="restart"><span>Заново</span></button>
-      <button type="button" class="fab-item" data-act="games"><span>Игры</span></button>
-    </div>
-  </div>
 
   <div id="backdrop" class="backdrop hidden"></div>
   <section id="sheet" class="sheet hidden" role="dialog" aria-modal="true">

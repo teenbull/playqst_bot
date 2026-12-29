@@ -238,7 +238,7 @@ function verifyTelegramInitData(rawInitData) {
   return { chatId, user };
 }
 
-function serveStaticFile(res, rootDir, relPath, cacheControl = "no-cache") {
+function serveStaticFile(res, rootDir, relPath, cacheControl = "no-cache", headOnly = false) {
   const cleanRel = String(relPath || "").replace(/^\/+/, "");
   if (!cleanRel || cleanRel.includes("\0")) {
     return sendJson(res, 400, { ok: false, error: "bad_path" });
@@ -259,13 +259,13 @@ function serveStaticFile(res, rootDir, relPath, cacheControl = "no-cache") {
   }
   const ext = path.extname(fullResolved).toLowerCase();
   const mime = STATIC_MIME[ext] || "application/octet-stream";
-  const data = fs.readFileSync(fullResolved);
+  const data = headOnly ? null : fs.readFileSync(fullResolved);
   res.writeHead(200, {
     "content-type": mime,
-    "content-length": data.length,
+    "content-length": data ? data.length : st.size,
     "cache-control": cacheControl,
   });
-  res.end(data);
+  res.end(data || undefined);
 }
 
 function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
@@ -345,13 +345,15 @@ const server = http.createServer(async (req, res) => {
 
   if (reqUrl.pathname.startsWith(`${WEBAPP_PREFIX}/`)) {
     const subPath = reqUrl.pathname.slice(WEBAPP_PREFIX.length + 1);
+    const isReadMethod = req.method === "GET" || req.method === "HEAD";
+    const headOnly = req.method === "HEAD";
     try {
-      if (req.method === "GET" && subPath.startsWith("wasm/")) {
+      if (isReadMethod && subPath.startsWith("wasm/")) {
         const fn = subPath.slice("wasm/".length);
         if (!WASM_ALLOWLIST.has(fn)) {
           return sendJson(res, 404, { ok: false, error: "not_found" });
         }
-        return serveStaticFile(res, WASM_DIR, fn, "public, max-age=3600");
+        return serveStaticFile(res, WASM_DIR, fn, "public, max-age=3600", headOnly);
       }
 
       if (subPath.startsWith("api/")) {
@@ -395,9 +397,9 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 404, { ok: false, error: "api_not_found" });
       }
 
-      if (req.method === "GET") {
+      if (isReadMethod) {
         const rel = subPath || "index.html";
-        return serveStaticFile(res, WEBAPP_DIR, rel, "no-cache");
+        return serveStaticFile(res, WEBAPP_DIR, rel, "no-cache", headOnly);
       }
       return sendJson(res, 405, { ok: false, error: "method_not_allowed" });
     } catch (err) {
@@ -431,6 +433,12 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`[playqst-bot] listening on http://${HOST}:${PORT}${WEBHOOK_PATH}`);
+  if (typeof cachedHandlers?.syncMiniAppMenuButton === "function") {
+    cachedHandlers
+      .syncMiniAppMenuButton(api)
+      .then((res) => console.log(`[playqst-bot] menu button synced: ${res?.type || "ok"}`))
+      .catch((err) => console.warn("[playqst-bot] setChatMenuButton failed:", redact(err?.message || err)));
+  }
 });
 
 function flushAuditSafe() {

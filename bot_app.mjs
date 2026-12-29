@@ -2491,6 +2491,22 @@ export function resolveDeepLink(payload, cfg = getBotConfig()) {
 
 /* ===================== API-хелперы для Mini App ===================== */
 
+export async function syncMiniAppMenuButton(api) {
+  const cfg = getBotConfig();
+  if (cfg?.miniApp?.enabled && cfg?.miniApp?.baseUrl) {
+    await api.setChatMenuButton({
+      menu_button: {
+        type: "web_app",
+        text: cfg.miniApp.menuButtonText || "Играть",
+        web_app: { url: cfg.miniApp.baseUrl },
+      },
+    });
+    return { type: "web_app", url: cfg.miniApp.baseUrl };
+  }
+  await api.setChatMenuButton({ menu_button: { type: "default" } });
+  return { type: "default" };
+}
+
 export function getMiniAppCatalog(chatId = 0) {
   const cat = loadCatalog();
   const playedMap = new Map();

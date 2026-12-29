@@ -77,6 +77,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   miniApp: {
     enabled: true,
     baseUrl: "https://textgames.top/playqst/",
+    menuButtonText: "Играть",
   },
   texts: {
     btnContinue: "Продолжить: {title}",
@@ -113,7 +114,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     optTitleStart: "При старте",
     optTitleAlways: "Всегда",
     optTitleNever: "Выкл",
-    optEditOnCls: "Обновлять экран при очистке",
+    optEditOnCls: "Обновлять при очистке",
     optLivePause: "Паузы по таймеру",
     optSendImages: "Картинки",
     optEndingCard: "Сообщение о конце игры",
@@ -299,6 +300,9 @@ export function loadBotConfig(configPath) {
         baseUrl: typeof ma.baseUrl === "string" && /^https:\/\//i.test(ma.baseUrl.trim())
           ? ma.baseUrl.trim()
           : DEFAULT_CONFIG.miniApp.baseUrl,
+        menuButtonText: typeof ma.menuButtonText === "string" && ma.menuButtonText.trim()
+          ? ma.menuButtonText.trim().slice(0, 32)
+          : DEFAULT_CONFIG.miniApp.menuButtonText,
       },
       texts: mergedTexts,
     };

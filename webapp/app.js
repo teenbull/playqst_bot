@@ -35,10 +35,9 @@ const BENCH = params.get("bench") === "1";
 const elStage = document.getElementById("stage");
 const elLog = document.getElementById("log");
 const elFab = document.getElementById("fab");
-const elFabBadge = document.getElementById("fab-badge");
 const elFabMenu = document.getElementById("fab-menu");
-const elMiInv = document.getElementById("mi-inv");
-const elMiInvCnt = document.getElementById("mi-inv-cnt");
+const elInvBtn = document.getElementById("inv-btn");
+const elInvCnt = document.getElementById("inv-cnt");
 const elMiTheme = document.getElementById("mi-theme");
 const elBackdrop = document.getElementById("backdrop");
 const elSheet = document.getElementById("sheet");
@@ -70,11 +69,11 @@ function loadPrefs() {
   try {
     const raw = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
     return {
-      theme: THEMES.some((t) => t.id === raw.theme) ? raw.theme : "jurq",
+      theme: THEMES.some((t) => t.id === raw.theme) ? raw.theme : "urq_dos",
       fontScale: typeof raw.fontScale === "number" ? clamp(raw.fontScale, 0.75, 1.6) : 1,
     };
   } catch {
-    return { theme: "jurq", fontScale: 1 };
+    return { theme: "urq_dos", fontScale: 1 };
   }
 }
 
@@ -420,14 +419,10 @@ function syncInventoryUI() {
   const globals = curInv.global_actions || [];
   const count = items.length;
   const hasAny = count > 0 || globals.length > 0;
-  elMiInv.disabled = !hasAny || curScreen?.state !== "end";
-  elMiInvCnt.textContent = count > 0 ? String(count) : "";
-  if (count > 0 && curScreen?.state === "end") {
-    elFabBadge.textContent = String(count);
-    elFabBadge.classList.remove("hidden");
-  } else {
-    elFabBadge.classList.add("hidden");
-  }
+  const isEnd = Boolean(detectEnding(curGame, curScreen));
+  const showInv = hasAny && curScreen?.state === "end" && !isEnd;
+  elInvBtn.classList.toggle("hidden", !showInv);
+  elInvCnt.textContent = count > 0 ? String(count) : "";
 }
 
 function renderScreen(screen, { echoText = "", isInitial = false } = {}) {
@@ -442,25 +437,20 @@ function renderScreen(screen, { echoText = "", isInitial = false } = {}) {
     freezeOldInteractive();
   }
 
-  const turnEl = document.createElement("div");
-  turnEl.className = "u-turn";
-
-  if (isInitial && curGame) {
-    const t = String(screen?.title || curGame.title || "").trim();
-    if (t) {
-      const h = document.createElement("div");
-      h.className = "u-title";
-      h.textContent = t;
-      turnEl.appendChild(h);
-    }
-  }
-
   if (echoText && !screen?.cleared && !isInitial) {
+    const prevTurn = elLog.lastElementChild;
     const echo = document.createElement("div");
     echo.className = "u-echo";
     echo.textContent = `▸ ${echoText}`;
-    turnEl.appendChild(echo);
+    if (prevTurn) {
+      prevTurn.appendChild(echo);
+    } else {
+      elLog.appendChild(echo);
+    }
   }
+
+  const turnEl = document.createElement("div");
+  turnEl.className = "u-turn";
 
   renderImagesInto(turnEl, screen);
   renderSegmentsInto(turnEl, screen);
@@ -531,15 +521,7 @@ function renderScreen(screen, { echoText = "", isInitial = false } = {}) {
         el.className = "u-btn";
         el.type = "button";
         el.dataset.idx = String(idx);
-        if (idx < 9) {
-          const k = document.createElement("span");
-          k.className = "u-btn-key";
-          k.textContent = String(idx + 1);
-          el.appendChild(k);
-        }
-        const lbl = document.createElement("span");
-        lbl.textContent = b.text;
-        el.appendChild(lbl);
+        el.textContent = b.text;
         el.addEventListener("click", () => doStep(() => sess.action(b.action_id, b.text), b.text));
         box.appendChild(el);
       });
@@ -883,13 +865,16 @@ document.addEventListener("click", (ev) => {
   }
 });
 
+elInvBtn.addEventListener("click", () => {
+  closeFabMenu();
+  openInventory();
+});
+
 elFabMenu.addEventListener("click", (ev) => {
   const btn = ev.target.closest("[data-act]");
   if (!btn || btn.disabled) return;
   const act = btn.dataset.act;
-  if (act === "inv") {
-    openInventory();
-  } else if (act === "theme") {
+  if (act === "theme") {
     userPickedTheme = true;
     const cur = document.documentElement.dataset.theme;
     const idx = THEMES.findIndex((t) => t.id === cur);
@@ -951,7 +936,7 @@ document.addEventListener("keydown", (ev) => {
     }
     return;
   }
-  if ((ev.key === "i" || ev.key === "I" || ev.key === "ш" || ev.key === "Ш") && !elMiInv.disabled) {
+  if ((ev.key === "i" || ev.key === "I" || ev.key === "ш" || ev.key === "Ш") && !elInvBtn.classList.contains("hidden")) {
     ev.preventDefault();
     openInventory();
   }
@@ -959,11 +944,31 @@ document.addEventListener("keydown", (ev) => {
 
 /* ===================== Инициализация ===================== */
 
+function syncTelegramSafeArea() {
+  if (!tg || !tgInitData) return;
+  const top = (Number(tg.safeAreaInset?.top) || 0) + (Number(tg.contentSafeAreaInset?.top) || 0);
+  const bottom = (Number(tg.safeAreaInset?.bottom) || 0) + (Number(tg.contentSafeAreaInset?.bottom) || 0);
+  if (top > 0) {
+    document.documentElement.style.setProperty("--safe-top", `${top}px`);
+  }
+  if (bottom > 0) {
+    document.documentElement.style.setProperty("--safe-bottom", `${bottom}px`);
+  }
+}
+
 async function boot() {
   if (tg && tgInitData) {
     try {
       tg.ready?.();
       tg.expand?.();
+      tg.disableVerticalSwipes?.();
+      if (typeof tg.requestFullscreen === "function" && !tg.isFullscreen) {
+        tg.requestFullscreen();
+      }
+      syncTelegramSafeArea();
+      tg.onEvent?.("safeAreaChanged", syncTelegramSafeArea);
+      tg.onEvent?.("contentSafeAreaChanged", syncTelegramSafeArea);
+      tg.onEvent?.("fullscreenChanged", syncTelegramSafeArea);
       tg.BackButton?.onClick?.(() => {
         if (!elSheet.classList.contains("hidden")) closeSheet(true);
       });
