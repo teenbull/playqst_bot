@@ -42,6 +42,7 @@
     {
       "id": "murq",
       "title": "MURQ",
+      "cycle": true,
       "icon": "🐾",
       "description": "Игры платформы MURQ и конкурсов МурКон."
     },
