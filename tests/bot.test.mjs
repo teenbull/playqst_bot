@@ -310,3 +310,112 @@ describe("modular boundaries (bot_render & bot_catalog)", () => {
     cCache.close();
   });
 });
+
+describe("bot_miniapp API (catalog, quest bytes, saves/slots, feedback)", () => {
+  it("loads local quest bytes and enforces 401/404 guards", async () => {
+    const pkg = await botApp.getMiniAppQuestBytes(null, 0, "hamster1");
+    assert.ok(pkg.bytes.length > 500);
+    assert.equal(pkg.sha256.length, 64);
+    assert.equal(pkg.game.id, "hamster1");
+
+    await assert.rejects(
+      () => botApp.getMiniAppQuestBytes(null, 0, "u:abc"),
+      (err) => err?.statusCode === 401
+    );
+    await assert.rejects(
+      () => botApp.getMiniAppQuestBytes(null, 777001, "no_such_quest_42"),
+      (err) => err?.statusCode === 404
+    );
+  });
+
+  it("roundtrips Mini App saves, gss, slots, resetSlots and completed persistence", () => {
+    const cid = 777002;
+    const state1 = Buffer.from("FURQSF_TEST_STATE_1", "utf8").toString("base64");
+    const gss1 = Buffer.from("GSS_DATA_1", "utf8").toString("base64");
+    const slot2 = Buffer.from("SLOT2_BLOB", "utf8").toString("base64");
+
+    const r1 = botApp.putMiniAppSave(cid, "hamster1", {
+      state_b64: state1,
+      gss_b64: gss1,
+      screen_json: JSON.stringify({ state: "end", current_loc: "start", buttons: [{ text: "Идти" }] }),
+      turn: 3,
+      completed: false,
+      slots: { "2": slot2, "999": slot2, "bad": slot2 },
+    });
+    assert.deepEqual(r1, { ok: true, turn: 3, completed: false });
+
+    const loaded1 = botApp.getMiniAppSave(cid, "hamster1");
+    assert.equal(loaded1.state_b64, state1);
+    assert.equal(loaded1.gss_b64, gss1);
+    assert.equal(loaded1.turn, 3);
+    assert.equal(loaded1.completed, false);
+    assert.deepEqual(Object.keys(loaded1.slots), ["2"]);
+    assert.equal(loaded1.slots["2"], slot2);
+
+    botApp.putMiniAppSave(cid, "hamster1", {
+      state_b64: state1,
+      turn: 4,
+      completed: true,
+      finished: true,
+      resetSlots: true,
+    });
+    const loaded2 = botApp.getMiniAppSave(cid, "hamster1");
+    assert.equal(loaded2.completed, true);
+    assert.deepEqual(loaded2.slots, {});
+
+    /* Повторный старт (completed: false) не затирает накопленный флаг completed */
+    botApp.putMiniAppSave(cid, "hamster1", { state_b64: state1, turn: 1, completed: false });
+    const loaded3 = botApp.getMiniAppSave(cid, "hamster1");
+    assert.equal(loaded3.completed, true);
+
+    const cat = botApp.getMiniAppCatalog(cid);
+    const h1 = cat.games.find((g) => g.id === "hamster1");
+    assert.equal(h1?.completed, true);
+    assert.ok(cat.played.some((p) => p.id === "hamster1" && p.completed === true));
+
+    assert.throws(
+      () => botApp.putMiniAppSave(cid, "hamster1", { state_b64: "" }),
+      (err) => err?.statusCode === 400
+    );
+  });
+
+  it("saves Mini App feedback (comment/typo/bug) and rejects empty or unauthorized requests", async () => {
+    const cid = 777003;
+    const sentMsgs = [];
+    const fakeApi = {
+      async sendMessage(params) {
+        sentMsgs.push(params);
+        return { message_id: sentMsgs.length };
+      },
+    };
+    const res1 = await botApp.postMiniAppFeedback(fakeApi, cid, {
+      questId: "hamster1",
+      kind: "typo",
+      text: "Опечатка в слове",
+      loc: "start",
+      turn: 2,
+    });
+    assert.equal(res1.ok, true);
+    assert.equal(res1.kind, "typo");
+    assert.ok(res1.id > 0);
+
+    const res2 = await botApp.postMiniAppFeedback(fakeApi, cid, {
+      questId: "hamster1",
+      kind: "bug",
+      text: "Тестовый баг",
+      loc: "start",
+      turn: 2,
+    });
+    assert.equal(res2.ok, true);
+    assert.equal(res2.kind, "bug");
+
+    await assert.rejects(
+      () => botApp.postMiniAppFeedback(fakeApi, 0, { questId: "hamster1", text: "hi" }),
+      (err) => err?.statusCode === 401
+    );
+    await assert.rejects(
+      () => botApp.postMiniAppFeedback(fakeApi, cid, { questId: "hamster1", text: "   " }),
+      (err) => err?.statusCode === 400
+    );
+  });
+});

@@ -1,5 +1,11 @@
 # История изменений playqst_bot
 
+## 2026-12-30 — Выделение `bot_miniapp.mjs` и unit-тесты Mini App API
+- **Архитектура бэкенда (`bot_miniapp.mjs`, `bot_app.mjs`):**
+  - Все REST API-хелперы Mini App (`syncMiniAppMenuButton`, `getMiniAppCatalog`, `getMiniAppQuestBytes`, `getMiniAppSave`, `putMiniAppSave`, `postMiniAppFeedback`) вынесены из `bot_app.mjs` в отдельный модуль `bot_miniapp.mjs` с сохранением всех публичных экспортов.
+- **Автотесты (`tests/bot.test.mjs`):**
+  - Добавлен отдельный набор тестов `bot_miniapp API`: выдача байтов квеста + проверки `401`/`404`, полный цикл `putMiniAppSave`/`getMiniAppSave` (слоты `0..99`, `resetSlots`, сохранность `completed`, валидация `400`) и `postMiniAppFeedback` (`typo`/`bug`, `401`/`400`).
+
 ## 2026-12-30 — Декомпозиция бэкенда (`bot_render.mjs`, `bot_catalog.mjs`), `ETag`/`304` и симметрия shutdown
 - **Архитектура бэкенда (`bot_render.mjs`, `bot_catalog.mjs`, `bot_app.mjs`, `bot_uploads.mjs`):**
   - Из `bot_app.mjs` выделены два чистых модуля: `bot_render.mjs` (Telegram HTML-рендер, `textmarkup = 1`, клавиатуры, карточка концовки, балансировка HTML-чанков) и `bot_catalog.mjs` (hot-reload `catalog.json`, `hooks`, `detectScreenEnding`, циклы, deep links и загрузка пакетов игр с LRU-кэшем).
