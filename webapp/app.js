@@ -37,6 +37,7 @@ const elLog = document.getElementById("log");
 const elLibrary = document.getElementById("library");
 const elFab = document.getElementById("fab");
 const elFabMenu = document.getElementById("fab-menu");
+const elEndBtn = document.getElementById("end-btn");
 const elInvBtn = document.getElementById("inv-btn");
 const elInvCnt = document.getElementById("inv-cnt");
 const elMiTheme = document.getElementById("mi-theme");
@@ -54,6 +55,13 @@ let core = null;
 let catalog = null;
 let curGame = null;
 let curBytes = null;
+let curEnding = null;
+
+elEndBtn?.addEventListener("click", () => {
+  if (!curEnding) return;
+  closeFabMenu();
+  openEndingMenu(curEnding);
+});
 let sess = null;
 let curScreen = null;
 let curInv = { items: [], global_actions: [] };
@@ -458,7 +466,7 @@ function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
 }
 
 function removeActiveControls() {
-  for (const old of elLog.querySelectorAll(".u-choices, .u-input-row, .u-pause, .u-anykey, .u-end-wrap")) {
+  for (const old of elLog.querySelectorAll(".u-choices, .u-input-row, .u-pause, .u-anykey")) {
     old.remove();
   }
 }
@@ -495,6 +503,8 @@ function renderImagesInto(container, screen) {
 
 function syncInventoryUI() {
   if (libraryOpen || !sess) {
+    curEnding = null;
+    elEndBtn?.classList.add("hidden");
     elInvBtn.classList.add("hidden");
     elInvCnt.textContent = "";
     return;
@@ -504,9 +514,11 @@ function syncInventoryUI() {
   const globals = curInv.global_actions || [];
   const count = items.length;
   const hasAny = count > 0 || globals.length > 0;
-  const isEnd = Boolean(detectEnding(curGame, curScreen));
+  curEnding = detectEnding(curGame, curScreen);
+  const isEnd = Boolean(curEnding);
   const canInv = curScreen?.state === "end" || (curScreen?.state === "pause" && curScreen?.inventory_enabled !== false);
   const showInv = hasAny && canInv && !isEnd;
+  elEndBtn?.classList.toggle("hidden", !isEnd);
   elInvBtn.classList.toggle("hidden", !showInv);
   elInvCnt.textContent = count > 0 ? String(count) : "";
 }
@@ -704,24 +716,6 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
         curLineEl = null;
       }
       activeTimer = setTimeout(() => doStep(() => sess.continuePause(), { isPauseTick: true }), ms);
-    } else {
-      const ending = detectEnding(curGame, screen);
-      if (ending) {
-        const endWrap = document.createElement("div");
-        endWrap.className = "u-end-wrap";
-        const dot = document.createElement("button");
-        dot.className = "u-end-dot";
-        dot.type = "button";
-        dot.title = "Конец игры";
-        dot.setAttribute("aria-label", "Конец игры — открыть действия");
-        const coreDot = document.createElement("span");
-        coreDot.className = "u-end-dot-core";
-        dot.appendChild(coreDot);
-        dot.addEventListener("click", () => openEndingMenu(ending));
-        endWrap.appendChild(dot);
-        turnEl.appendChild(endWrap);
-        curLineEl = null;
-      }
     }
   }
 
@@ -950,7 +944,8 @@ function makeGameRow(g, extraSub = "") {
   if (g.isUserUpload) {
     sub.textContent = g.origName || "Загруженная игра";
   } else if (playable) {
-    sub.textContent = extraSub || g.author || g.description || "";
+    const meta = [g.author, g.year].filter(Boolean).join(" · ");
+    sub.textContent = extraSub || meta || g.description || "";
   } else {
     sub.textContent = `${g.author ? g.author + " · " : ""}через API VPS`;
   }

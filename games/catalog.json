@@ -52,16 +52,28 @@
       "description": "Текстовые квесты 2000-х годов."
     },
     {
+      "id": "2010s",
+      "title": "2010-е",
+      "icon": "🗓",
+      "description": "Текстовые квесты 2010-х годов."
+    },
+    {
+      "id": "2020s",
+      "title": "2020-е",
+      "icon": "🗓",
+      "description": "Текстовые квесты 2020-х годов."
+    },
+    {
       "id": "puzzles",
       "title": "Головоломки",
       "icon": "🧩",
       "description": "Логические задачи и текстовые мини-игры на URQ."
     },
     {
-      "id": "humor",
-      "title": "Юмор и миниатюры",
-      "icon": "🎭",
-      "description": "Шуточные квесты, докучные сказки и короткие миниатюры."
+      "id": "other",
+      "title": "Другое",
+      "icon": "🗂",
+      "description": "Шуточные квесты, миниатюры и прочие игры."
     }
   ],
   "games": [
@@ -238,6 +250,7 @@
       "id": "piramida",
       "title": "Пирамида",
       "author": "Korwin",
+      "year": 2004,
       "description": "Приключение в древней пирамиде (ЛОК 2004).",
       "url": "http://rilarhiv.ru/urq/Piramida.rar",
       "entry": "New_Piramid.qst",
@@ -265,10 +278,11 @@
       "id": "riverkross",
       "title": "Тень над Риверкроссом",
       "author": "AlSid и CaINE",
+      "year": 2014,
       "description": "Детективно-мистическая история в городке Риверкросс.",
       "url": "http://rilarhiv.ru/urq/Riverkross_2014.zip",
       "entry": "*(furq).qst",
-      "categories": ["classic"]
+      "categories": ["classic", "2010s"]
     },
     {
       "id": "monkey_ship",
@@ -336,6 +350,7 @@
       "id": "dvl",
       "title": "Дверь в лето",
       "author": "Demon",
+      "year": 2004,
       "description": "Большая текстовая RPG с ASCII-заставкой и исправленными паузами (для Mini App).",
       "file": "dvl/dvl.qst",
       "categories": ["classic", "2000s"],
@@ -348,6 +363,7 @@
       "id": "geroj",
       "title": "Герой",
       "author": "Sмерть VoVka",
+      "year": 2002,
       "description": "Классический юмористический квест про деревенского паренька (2002–2003, ред. 1.0+).",
       "file": "geroj/geroj.qst",
       "categories": ["classic", "2000s"],
@@ -367,9 +383,10 @@
       "id": "dungeon",
       "title": "В зловещем подземелье...",
       "author": "NecRabbit",
+      "year": 2025,
       "description": "Победитель МурКон 0.5 (2025): побег из зловещего подземелья с загадками и предметами.",
       "file": "dungeon/dungeon.qst",
-      "categories": ["murq"],
+      "categories": ["murq", "2020s"],
       "theme": "urq_dos",
       "hooks": {
         "fin1": {
@@ -384,9 +401,10 @@
       "id": "murq_team",
       "title": "Команда MURQ: Последний шанс прокрастинатора",
       "author": "Мария Лис (Лисмарика)",
+      "year": 2026,
       "description": "Победитель МурКон 0.7 (2026): мета-квест о попытке дописать текстовую игру к бою курантов.",
       "file": "murq_team_pro/murq_team_1.0.qst",
-      "categories": ["murq"],
+      "categories": ["murq", "2020s"],
       "theme": "urq_dos",
       "monospace": true,
       "features": ["pause_anim", "ascii"],
@@ -402,14 +420,16 @@
       "id": "lamps",
       "title": "Лампы Палладина",
       "author": "Евг",
+      "year": 2025,
       "description": "Победитель МурКон 0.4 (2025): логическая головоломка с тремя цветными лампами в сокровищнице.",
       "file": "lamps/lamps.qst",
-      "categories": ["murq", "puzzles"]
+      "categories": ["murq", "puzzles", "2020s"]
     },
     {
       "id": "mines",
       "title": "Сапёр",
       "author": "Виктор Корянов (редизайн: Евг)",
+      "year": 2005,
       "description": "Классический «Сапёр» на URQ с кликабельным полем и настройкой параметров (для Mini App).",
       "file": "mines/mines3.qst",
       "categories": ["puzzles", "2000s"],
@@ -436,7 +456,7 @@
       "author": "Агент 007",
       "description": "Шуточный квест «20+++» про тигра в зоопарке.",
       "file": "20/20.qst",
-      "categories": ["humor", "2000s"]
+      "categories": ["other", "2000s"]
     },
     {
       "id": "teenbull",
@@ -444,7 +464,7 @@
       "author": "Евгений Бычков",
       "description": "Первая в URQ докучная сказка.",
       "file": "teenbull/teenbull.qst",
-      "categories": ["humor"]
+      "categories": ["other"]
     }
   ]
 }
