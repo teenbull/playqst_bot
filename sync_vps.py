@@ -63,14 +63,11 @@ def build_tarball(content_only=False):
             ti.size = len(pkg_bytes)
             ti.mode = 0o644
             tf.addfile(ti, io.BytesIO(pkg_bytes))
-            files = [
-                ("server.mjs", 0o755),
-                ("bot_app.mjs", 0o644),
-                ("bot_uploads.mjs", 0o644),
-                ("bot_import.mjs", 0o644),
-                ("bot_audit.mjs", 0o644),
-                ("config.json", 0o644),
-            ]
+            bot_mods = sorted(
+                fn for fn in os.listdir(BOT_LOCAL_DIR)
+                if fn.startswith("bot_") and fn.endswith(".mjs")
+            )
+            files = [("server.mjs", 0o755)] + [(fn, 0o644) for fn in bot_mods] + [("config.json", 0o644)]
 
         for name, mode in files:
             src = os.path.join(BOT_LOCAL_DIR, name)
@@ -155,17 +152,14 @@ def main():
                 "tar -xzf /tmp/playqst_sync.tar.gz -C \"$TMP\"; "
                 "chmod -R a+rX,ug+w \"$TMP\"; "
                 "node --check \"$TMP/server.mjs\"; "
-                "node --check \"$TMP/bot_uploads.mjs\"; "
-                "node --check \"$TMP/bot_import.mjs\"; "
-                "node --check \"$TMP/bot_audit.mjs\"; "
-                "node --check \"$TMP/bot_app.mjs\"; "
+                "for f in \"$TMP\"/bot_*.mjs; do node --check \"$f\"; done; "
                 "[ ! -f \"$TMP/webapp/app.js\" ] || node --check \"$TMP/webapp/app.js\"; "
                 f"rm -rf {REMOTE_DIR}/games.prev; "
                 f"[ -d {REMOTE_DIR}/games ] && mv {REMOTE_DIR}/games {REMOTE_DIR}/games.prev; "
                 f"mv \"$TMP/games\" {REMOTE_DIR}/games; "
                 f"rm -rf {REMOTE_DIR}/games.prev; "
                 f"if [ -d \"$TMP/webapp\" ]; then rm -rf {REMOTE_DIR}/webapp.prev; [ -d {REMOTE_DIR}/webapp ] && mv {REMOTE_DIR}/webapp {REMOTE_DIR}/webapp.prev; mv \"$TMP/webapp\" {REMOTE_DIR}/webapp; rm -rf {REMOTE_DIR}/webapp.prev; fi; "
-                f"for f in package.json config.json server.mjs bot_uploads.mjs bot_import.mjs bot_audit.mjs bot_app.mjs; do mv -f \"$TMP/$f\" {REMOTE_DIR}/$f; done; "
+                f"for f in \"$TMP\"/package.json \"$TMP\"/config.json \"$TMP\"/server.mjs \"$TMP\"/bot_*.mjs; do mv -f \"$f\" {REMOTE_DIR}/\"$(basename \"$f\")\"; done; "
                 f"node -e 'import(\"{REMOTE_DIR}/bot_import.mjs\").then(m=>console.log(\"ARCHIVERS:\",JSON.stringify(m.detectArchiverTools())))'; "
                 f"DATA_DIR=\"$SMOKE\" CATALOG_CACHE_DIR={REMOTE_DIR}/data/catalog_cache BOT_ROOT_DIR={REMOTE_DIR} "
                 f"node -e 'import(\"{REMOTE_DIR}/bot_app.mjs\").then(m=>m.smokeTestAllGames()).then(r=>{{for(const x of r)console.log(\"GAME:\",JSON.stringify(x));console.log(\"SMOKE_TOTAL:\",r.length);}})'; "

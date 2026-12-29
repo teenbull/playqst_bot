@@ -32,10 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           node --check server.mjs
-          node --check bot_uploads.mjs
-          node --check bot_import.mjs
-          node --check bot_audit.mjs
-          node --check bot_app.mjs
+          for f in bot_*.mjs; do node --check "$f"; done
           [ ! -f webapp/app.js ] || node --check webapp/app.js
           [ ! -f tests/bot.test.mjs ] || node --test tests/bot.test.mjs
           node -e '
@@ -85,7 +82,7 @@ jobs:
           rm -rf /tmp/playqst_stage /tmp/playqst_bot_deploy.tar.gz
           mkdir -p /tmp/playqst_stage
           printf '{"type":"module"}\n' > /tmp/playqst_stage/package.json
-          cp server.mjs bot_app.mjs bot_uploads.mjs bot_import.mjs bot_audit.mjs config.json /tmp/playqst_stage/
+          cp server.mjs bot_*.mjs config.json /tmp/playqst_stage/
           chmod 755 /tmp/playqst_stage/server.mjs
           chmod 644 /tmp/playqst_stage/bot_*.mjs /tmp/playqst_stage/config.json /tmp/playqst_stage/package.json
           cp -a games /tmp/playqst_stage/games
@@ -121,5 +118,5 @@ jobs:
 
           ssh -p "$PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes -T \
             "${VPS_USER}@${VPS_HOST}" \
-            'set -eu; BASE=/srv/bots/playqst_bot; TMP="$BASE/.incoming_$$"; SMOKE="/tmp/playqst_smoke_$$"; trap "rm -rf \"$TMP\" \"$SMOKE\"" EXIT; mkdir -p "$TMP" "$SMOKE" "$BASE/data/catalog_cache"; tar -xzf - -C "$TMP"; chmod -R a+rX,ug+w "$TMP"; node --check "$TMP/server.mjs"; node --check "$TMP/bot_uploads.mjs"; node --check "$TMP/bot_import.mjs"; node --check "$TMP/bot_audit.mjs"; node --check "$TMP/bot_app.mjs"; [ ! -f "$TMP/webapp/app.js" ] || node --check "$TMP/webapp/app.js"; rm -rf "$BASE/games.prev"; [ -d "$BASE/games" ] && mv "$BASE/games" "$BASE/games.prev"; mv "$TMP/games" "$BASE/games"; rm -rf "$BASE/games.prev"; if [ -d "$TMP/webapp" ]; then rm -rf "$BASE/webapp.prev"; [ -d "$BASE/webapp" ] && mv "$BASE/webapp" "$BASE/webapp.prev"; mv "$TMP/webapp" "$BASE/webapp"; rm -rf "$BASE/webapp.prev"; fi; for f in package.json config.json server.mjs bot_uploads.mjs bot_import.mjs bot_audit.mjs bot_app.mjs; do mv -f "$TMP/$f" "$BASE/$f"; done; DATA_DIR="$SMOKE" CATALOG_CACHE_DIR="$BASE/data/catalog_cache" BOT_ROOT_DIR="$BASE" node -e "import(\"/srv/bots/playqst_bot/bot_app.mjs\").then(m=>m.smokeTestAllGames()).then(r=>console.log(\"SMOKE_OK:\",r.length))"; if [ -f "$TMP/.need_restart" ]; then sudo -n /usr/bin/systemctl restart playqst-bot; sleep 3; else echo "[deploy] Content/config only - skipping service restart"; fi; systemctl is-active playqst-bot; curl -fsS http://127.0.0.1:8081/healthz; echo ""' \
+            'set -eu; BASE=/srv/bots/playqst_bot; TMP="$BASE/.incoming_$$"; SMOKE="/tmp/playqst_smoke_$$"; trap "rm -rf \"$TMP\" \"$SMOKE\"" EXIT; mkdir -p "$TMP" "$SMOKE" "$BASE/data/catalog_cache"; tar -xzf - -C "$TMP"; chmod -R a+rX,ug+w "$TMP"; node --check "$TMP/server.mjs"; for f in "$TMP"/bot_*.mjs; do node --check "$f"; done; [ ! -f "$TMP/webapp/app.js" ] || node --check "$TMP/webapp/app.js"; rm -rf "$BASE/games.prev"; [ -d "$BASE/games" ] && mv "$BASE/games" "$BASE/games.prev"; mv "$TMP/games" "$BASE/games"; rm -rf "$BASE/games.prev"; if [ -d "$TMP/webapp" ]; then rm -rf "$BASE/webapp.prev"; [ -d "$BASE/webapp" ] && mv "$BASE/webapp" "$BASE/webapp.prev"; mv "$TMP/webapp" "$BASE/webapp"; rm -rf "$BASE/webapp.prev"; fi; for f in "$TMP"/package.json "$TMP"/config.json "$TMP"/server.mjs "$TMP"/bot_*.mjs; do mv -f "$f" "$BASE/$(basename "$f")"; done; DATA_DIR="$SMOKE" CATALOG_CACHE_DIR="$BASE/data/catalog_cache" BOT_ROOT_DIR="$BASE" node -e "import(\"/srv/bots/playqst_bot/bot_app.mjs\").then(m=>m.smokeTestAllGames()).then(r=>console.log(\"SMOKE_OK:\",r.length))"; if [ -f "$TMP/.need_restart" ]; then sudo -n /usr/bin/systemctl restart playqst-bot; sleep 3; else echo "[deploy] Content/config only - skipping service restart"; fi; systemctl is-active playqst-bot; curl -fsS http://127.0.0.1:8081/healthz; echo ""' \
             < /tmp/playqst_bot_deploy.tar.gz

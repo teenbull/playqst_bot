@@ -15,13 +15,15 @@ process.env.GAMES_DIR = path.join(ROOT_DIR, "games");
 process.env.BOT_CONFIG_PATH = path.join(ROOT_DIR, "config.json");
 
 const botApp = await import(pathToFileURL(path.join(ROOT_DIR, "bot_app.mjs")).href);
+const botRender = await import(pathToFileURL(path.join(ROOT_DIR, "bot_render.mjs")).href);
+const botCatalog = await import(pathToFileURL(path.join(ROOT_DIR, "bot_catalog.mjs")).href);
 const botUploads = await import(pathToFileURL(path.join(ROOT_DIR, "bot_uploads.mjs")).href);
 const botImport = await import(pathToFileURL(path.join(ROOT_DIR, "bot_import.mjs")).href);
 const botAudit = await import(pathToFileURL(path.join(ROOT_DIR, "bot_audit.mjs")).href);
 
 after(() => {
   try {
-    botApp.flushAudit();
+    botApp.closeAll();
   } catch {
     /* ignore */
   }
@@ -264,5 +266,47 @@ describe("bot_audit", () => {
     assert.ok(fs.existsSync(path.join(auditDir, "global.sqlite")));
     assert.ok(fs.existsSync(path.join(auditDir, "games", "unit_game.sqlite")));
     assert.ok(fs.existsSync(path.join(auditDir, "blobs", `${sha}.gz`)));
+  });
+});
+
+describe("modular boundaries (bot_render & bot_catalog)", () => {
+  it("re-exports pure render/catalog functions cleanly from bot_app", () => {
+    assert.equal(botApp.renderScreenHtml, botRender.renderScreenHtml);
+    assert.equal(botApp.buildGameKeyboard, botRender.buildGameKeyboard);
+    assert.equal(botApp.buildEndingCard, botRender.buildEndingCard);
+    assert.equal(botApp.splitHtmlSafely, botRender.splitHtmlSafely);
+    assert.equal(botApp.detectScreenEnding, botCatalog.detectScreenEnding);
+  });
+
+  it("normalizes hooks case-insensitively and preserves next: null", () => {
+    const { hooks, hooksByLower } = botCatalog.normalizeGameHooks({
+      FinalLoc: { ending: true, message: "Победа!", next: null, effects: [{ type: "fx", name: "firework" }] },
+      ShortBool: true,
+    });
+    assert.equal(hooks.FinalLoc.next, null);
+    assert.equal(hooksByLower.get("finalloc")?.message, "Победа!");
+    assert.equal(hooksByLower.get("shortbool")?.ending, true);
+  });
+
+  it("bounds local questBytesCache via LRU without breaking repeated reads", async () => {
+    const cacheDir = path.join(TMP_DATA, "cat_cache_lru");
+    const cCache = botUploads.createCatalogCache(cacheDir);
+    const mgr = botCatalog.createCatalogManager({
+      gamesDir: path.join(ROOT_DIR, "games"),
+      catalogCache: cCache,
+      uploads: null,
+      getBotConfig: () => botUploads.DEFAULT_CONFIG,
+      maxQuestCache: 4,
+    });
+    const cat = mgr.loadCatalog();
+    const locals = cat.games.filter((g) => g.file).slice(0, 6);
+    assert.ok(locals.length >= 5, "need at least 5 local games");
+    for (const g of locals) {
+      const pkg = await mgr.loadQuestPackageForGame(null, g, botUploads.DEFAULT_CONFIG);
+      assert.ok(pkg.bytes.length > 0 && pkg.sha256.length === 64);
+    }
+    const pkgAgain = await mgr.loadQuestPackageForGame(null, locals[0], botUploads.DEFAULT_CONFIG);
+    assert.ok(pkgAgain.bytes.length > 0);
+    cCache.close();
   });
 });

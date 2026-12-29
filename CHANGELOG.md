@@ -1,5 +1,13 @@
 # История изменений playqst_bot
 
+## 2026-12-30 — Декомпозиция бэкенда (`bot_render.mjs`, `bot_catalog.mjs`), `ETag`/`304` и симметрия shutdown
+- **Архитектура бэкенда (`bot_render.mjs`, `bot_catalog.mjs`, `bot_app.mjs`, `bot_uploads.mjs`):**
+  - Из `bot_app.mjs` выделены два чистых модуля: `bot_render.mjs` (Telegram HTML-рендер, `textmarkup = 1`, клавиатуры, карточка концовки, балансировка HTML-чанков) и `bot_catalog.mjs` (hot-reload `catalog.json`, `hooks`, `detectScreenEnding`, циклы, deep links и загрузка пакетов игр с LRU-кэшем).
+  - Убран хардкод `ROOT_DIR`, ограничены in-memory кэши (`userPrefsCache` LRU 500, очистка `pendingUrlChoices` и `chatLastActionAt`), добавлен симметричный `closeAll()` (таймеры, `audit.close()`, `catalogCache.close()`, `sessions.sqlite`).
+- **HTTP и деплой (`server.mjs`, `sync_vps.py`, `.github/workflows/deploy.yml`, `tests/bot.test.mjs`):**
+  - В `server.mjs` добавлены `ETag` + `304 Not Modified` для всей статики Mini App, 7-дневный `cache-control` для `/playqst/fonts/*` и единый `shutdownClean()` с вызовом `closeAll()`.
+  - `sync_vps.py` и `deploy.yml` переведены на автоматический glob `bot_*.mjs` вместо ручного перечисления файлов; `tests/bot.test.mjs` дополнен тестами модульных границ, `normalizeGameHooks` и LRU-кэша.
+
 ## 2026-12-30 — Защита чата от спама (лимит чанков + балансировка HTML) и правки пауз
 - **Чат-бот (`bot_app.mjs`, `bot_uploads.mjs`, `config.json`):**
   - Добавлен лимит `ui.maxMessagesPerTurn` (`3` по умолчанию): квесты с гигантскими простынями текста (например, «Самый наглый квест» `20.qst`) больше не отправляют десятки сообщений подряд в чат — бот обрезает хвост с пометкой `texts.chatMessagesTruncated` и добавляет кнопку `[Веб-плеер]` для чтения целиком в Mini App.

@@ -758,5 +758,14 @@ export function createCatalogCache(cacheDir) {
     return res;
   }
 
-  return { get, put };
+  function close() {
+    mem.clear();
+    try {
+      cdb.close();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  return { get, put, close };
 }

@@ -251,7 +251,7 @@ function verifyTelegramInitData(rawInitData) {
   return { chatId, user };
 }
 
-function serveStaticFile(res, rootDir, relPath, cacheControl = "no-cache", headOnly = false) {
+function serveStaticFile(req, res, rootDir, relPath, cacheControl = "no-cache", headOnly = false) {
   const cleanRel = String(relPath || "").replace(/^\/+/, "");
   if (!cleanRel || cleanRel.includes("\0")) {
     return sendJson(res, 400, { ok: false, error: "bad_path" });
@@ -272,10 +272,21 @@ function serveStaticFile(res, rootDir, relPath, cacheControl = "no-cache", headO
   }
   const ext = path.extname(fullResolved).toLowerCase();
   const mime = STATIC_MIME[ext] || "application/octet-stream";
+  const etag = `W/"${st.size}-${Math.floor(st.mtimeMs)}"`;
+  const inm = String(req?.headers?.["if-none-match"] || "");
+  if (inm && inm.includes(etag)) {
+    res.writeHead(304, {
+      "etag": etag,
+      "cache-control": cacheControl,
+    });
+    res.end();
+    return;
+  }
   const data = headOnly ? null : fs.readFileSync(fullResolved);
   res.writeHead(200, {
     "content-type": mime,
     "content-length": data ? data.length : st.size,
+    "etag": etag,
     "cache-control": cacheControl,
   });
   res.end(data || undefined);
@@ -366,7 +377,7 @@ const server = http.createServer(async (req, res) => {
         if (!WASM_ALLOWLIST.has(fn)) {
           return sendJson(res, 404, { ok: false, error: "not_found" });
         }
-        return serveStaticFile(res, WASM_DIR, fn, "no-cache", headOnly);
+        return serveStaticFile(req, res, WASM_DIR, fn, "no-cache", headOnly);
       }
 
       if (subPath.startsWith("api/")) {
@@ -426,7 +437,8 @@ const server = http.createServer(async (req, res) => {
 
       if (isReadMethod) {
         const rel = subPath || "index.html";
-        return serveStaticFile(res, WEBAPP_DIR, rel, "no-cache", headOnly);
+        const cc = rel.startsWith("fonts/") ? "public, max-age=604800" : "no-cache";
+        return serveStaticFile(req, res, WEBAPP_DIR, rel, cc, headOnly);
       }
       return sendJson(res, 405, { ok: false, error: "method_not_allowed" });
     } catch (err) {
@@ -476,30 +488,32 @@ function flushAuditSafe() {
   }
 }
 
-for (const sig of ["SIGINT", "SIGTERM"]) {
-  process.on(sig, () => {
-    console.log(`[playqst-bot] received ${sig}, shutting down`);
-    flushAuditSafe();
-    server.close(() => {
-      flushAuditSafe();
-      process.exit(0);
-    });
-    setTimeout(() => {
-      flushAuditSafe();
-      process.exit(0);
-    }, 5000).unref();
-  });
+let shuttingDown = false;
+function shutdownClean(sig, exitCode) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[playqst-bot] received ${sig}, shutting down`);
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    try {
+      if (typeof cachedHandlers?.closeAll === "function") {
+        cachedHandlers.closeAll();
+      } else {
+        cachedHandlers?.flushAudit?.();
+      }
+    } catch (err) {
+      console.error("[playqst-bot] shutdown closeAll error:", redact(err?.stack || err));
+    }
+    process.exit(exitCode);
+  };
+  flushAuditSafe();
+  server.close(finish);
+  setTimeout(finish, exitCode === 0 ? 5000 : 3000).unref();
 }
 
-process.on("SIGUSR1", () => {
-  console.log("[playqst-bot] received SIGUSR1, exiting for systemd restart");
-  flushAuditSafe();
-  server.close(() => {
-    flushAuditSafe();
-    process.exit(1);
-  });
-  setTimeout(() => {
-    flushAuditSafe();
-    process.exit(1);
-  }, 3000).unref();
-});
+for (const sig of ["SIGINT", "SIGTERM"]) {
+  process.on(sig, () => shutdownClean(sig, 0));
+}
+process.on("SIGUSR1", () => shutdownClean("SIGUSR1", 1));

@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   createCatalogCache,
   createUploadManager,
@@ -18,15 +18,44 @@ import {
   toVirtualQuestName,
 } from "./bot_uploads.mjs";
 import {
-  buildQszZip,
   convertArchiveToQuestBytes,
   extractQuestLinksFromHtml,
   fetchSafeUrl,
   needsArchiveConversion,
 } from "./bot_import.mjs";
 import { createAuditManager, resolveAdminIds } from "./bot_audit.mjs";
+import {
+  createCatalogManager,
+  detectScreenEnding,
+  isScreenFinished,
+} from "./bot_catalog.mjs";
+import {
+  CLOCK_FRAMES,
+  buildEndingCard,
+  buildGameKeyboard,
+  escapeHtml,
+  escapeHtmlAttr,
+  fmtText,
+  getGameDisplayName,
+  getGameMetaTitle,
+  primaryScreenLoc,
+  renderScreenHtml,
+  splitHtmlChunks,
+  splitHtmlSafely,
+  sysBtnText,
+  withIcon,
+} from "./bot_render.mjs";
 
-const ROOT_DIR = process.env.BOT_ROOT_DIR || "/srv/bots/playqst_bot";
+export {
+  buildEndingCard,
+  buildGameKeyboard,
+  detectScreenEnding,
+  renderScreenHtml,
+  splitHtmlSafely,
+};
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = process.env.BOT_ROOT_DIR || __dirname;
 const GAMES_DIR = process.env.GAMES_DIR || path.join(ROOT_DIR, "games");
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT_DIR, "data");
 const UPLOADS_DIR = process.env.UPLOADS_DIR || path.join(DATA_DIR, "uploads");
@@ -116,6 +145,26 @@ export function flushAudit() {
   audit.flush();
 }
 
+export function closeAll() {
+  for (const chatId of Array.from(activePauses.keys())) cancelChatPause(chatId);
+  for (const chatId of Array.from(pendingEndingCards.keys())) cancelChatEndingCard(chatId);
+  try {
+    audit.close();
+  } catch {
+    /* ignore */
+  }
+  try {
+    catalogCache.close?.();
+  } catch {
+    /* ignore */
+  }
+  try {
+    db.close();
+  } catch {
+    /* ignore */
+  }
+}
+
 const stClearActive = db.prepare("DELETE FROM user_active WHERE chat_id = ? AND quest_id = ?");
 const stGetSave = db.prepare(
   "SELECT state_blob, gss_blob, screen_json, turn, last_msg_id, audit_run_id, quest_sha256, completed FROM user_saves WHERE chat_id = ? AND quest_id = ?"
@@ -157,10 +206,25 @@ const stUpsertUserSettings = db.prepare(
 );
 
 const userPrefsCache = new Map();
+const MAX_USER_PREFS_CACHE = 500;
+
+function setUserPrefsCache(chatId, prefs) {
+  if (userPrefsCache.has(chatId)) userPrefsCache.delete(chatId);
+  userPrefsCache.set(chatId, prefs);
+  while (userPrefsCache.size > MAX_USER_PREFS_CACHE) {
+    const oldest = userPrefsCache.keys().next().value;
+    userPrefsCache.delete(oldest);
+  }
+}
 
 function getUserPrefs(chatId) {
   if (!chatId) return {};
-  if (userPrefsCache.has(chatId)) return userPrefsCache.get(chatId);
+  if (userPrefsCache.has(chatId)) {
+    const hit = userPrefsCache.get(chatId);
+    userPrefsCache.delete(chatId);
+    userPrefsCache.set(chatId, hit);
+    return hit;
+  }
   const row = stGetUserSettings.get(chatId);
   let prefs = {};
   if (row?.prefs_json) {
@@ -173,13 +237,13 @@ function getUserPrefs(chatId) {
       prefs = {};
     }
   }
-  userPrefsCache.set(chatId, prefs);
+  setUserPrefsCache(chatId, prefs);
   return prefs;
 }
 
 function saveUserPrefs(chatId, prefs) {
   const clean = { ...prefs };
-  userPrefsCache.set(chatId, clean);
+  setUserPrefsCache(chatId, clean);
   stUpsertUserSettings.run(chatId, JSON.stringify(clean), Date.now());
 }
 
@@ -238,334 +302,33 @@ function toggleUserSetting(chatId, key) {
   return true;
 }
 
-/* ===================== Загрузка каталога и файлов игр ===================== */
+/* ===================== Каталог и пакеты игр (bot_catalog.mjs) ===================== */
 
-let cachedCatalog = null;
-let cachedCatalogMtime = -1;
-const questBytesCache = new Map();
-
-function normalizeGameHooks(rawHooks) {
-  const hooks = {};
-  const hooksByLower = new Map();
-  if (!rawHooks || typeof rawHooks !== "object" || Array.isArray(rawHooks)) {
-    return { hooks, hooksByLower };
-  }
-  for (const [rawKey, rawVal] of Object.entries(rawHooks)) {
-    const key = String(rawKey || "").trim();
-    if (!key || !rawVal) continue;
-    let entry = null;
-    if (rawVal === true) {
-      entry = { ending: true, message: "", next: undefined, effects: [] };
-    } else if (typeof rawVal === "string") {
-      if (rawVal.trim()) entry = { ending: true, message: "", next: undefined, effects: [] };
-    } else if (typeof rawVal === "object" && !Array.isArray(rawVal)) {
-      const ending = typeof rawVal.ending === "string"
-        ? Boolean(rawVal.ending.trim())
-        : Boolean(rawVal.ending);
-      entry = {
-        ending,
-        message: typeof rawVal.message === "string" ? rawVal.message.trim() : "",
-        next: rawVal.next === null
-          ? null
-          : (typeof rawVal.next === "string" ? rawVal.next.trim() : undefined),
-        effects: Array.isArray(rawVal.effects) ? rawVal.effects : [],
-      };
-    }
-    if (!entry) continue;
-    hooks[key] = entry;
-    hooksByLower.set(key.toLowerCase(), { label: key, ...entry });
-  }
-  return { hooks, hooksByLower };
-}
+const catalog = createCatalogManager({
+  gamesDir: GAMES_DIR,
+  catalogCache,
+  uploads,
+  getBotConfig,
+});
 
 export function loadCatalog() {
-  const catPath = path.join(GAMES_DIR, "catalog.json");
-  if (!fs.existsSync(catPath)) {
-    return {
-      title: "Текстовые квесты",
-      greeting: "Каталог игр пока пуст.",
-      footer: null,
-      links: [],
-      categories: [],
-      useCategories: false,
-      games: [],
-    };
-  }
-  const st = fs.statSync(catPath);
-  if (cachedCatalog && st.mtimeMs === cachedCatalogMtime) {
-    return cachedCatalog;
-  }
-  const parsed = JSON.parse(fs.readFileSync(catPath, "utf8"));
-  const rawGames = Array.isArray(parsed.games)
-    ? parsed.games.filter((g) => g && g.id && !g.disabled && (g.file || g.url))
-    : [];
-  const rawCats = Array.isArray(parsed.categories) ? parsed.categories : [];
-  const rawLinks = Array.isArray(parsed.links) ? parsed.links : [];
-
-  const links = rawLinks
-    .filter((l) => l && typeof l.url === "string" && /^https?:\/\//i.test(l.url.trim()))
-    .map((l) => ({
-      title: String(l.title || l.url).trim(),
-      url: l.url.trim(),
-    }));
-
-  const categories = [];
-  const catById = new Map();
-  for (const c of rawCats) {
-    if (!c || !c.id) continue;
-    const id = String(c.id).trim();
-    if (!id || catById.has(id)) continue;
-    const entry = {
-      id,
-      title: String(c.title || id).trim(),
-      icon: String(c.icon || "").trim(),
-      description: String(c.description || "").trim(),
-      cycle: Boolean(c.cycle),
-      chat: c.chat !== false,
-      footer: typeof c.footer === "string" ? c.footer.trim() : null,
-      emptyText: typeof c.emptyText === "string" ? c.emptyText.trim() : "",
-    };
-    categories.push(entry);
-    catById.set(id, entry);
-  }
-
-  const games = rawGames.map((g) => {
-    const rawTags = Array.isArray(g.categories) ? g.categories : [];
-    const tagIds = [];
-    for (const rt of rawTags) {
-      const tag = String(rt || "").trim();
-      if (!tag) continue;
-      let resolvedId = tag;
-      if (!catById.has(tag)) {
-        const byTitle = categories.find((c) => c.title.toLowerCase() === tag.toLowerCase());
-        if (byTitle) {
-          resolvedId = byTitle.id;
-        } else {
-          const autoEntry = { id: tag, title: tag, icon: "", description: "", cycle: false, chat: true, footer: null, emptyText: "" };
-          categories.push(autoEntry);
-          catById.set(tag, autoEntry);
-        }
-      }
-      if (!tagIds.includes(resolvedId)) tagIds.push(resolvedId);
-    }
-    const { hooks, hooksByLower } = normalizeGameHooks(g.hooks);
-    const nextId = g.next === null
-      ? null
-      : (typeof g.next === "string" ? g.next.trim() : undefined);
-    const yearNum = Number.parseInt(String(g.year ?? ""), 10);
-    const year = Number.isInteger(yearNum) && yearNum >= 1980 && yearNum <= 2100 ? yearNum : null;
-    const overflow = g.overflow === true
-      ? true
-      : (Array.isArray(g.overflow)
-        ? g.overflow.map((x) => String(x || "").trim()).filter(Boolean)
-        : false);
-    return {
-      ...g,
-      id: String(g.id).trim(),
-      title: String(g.title || "").trim(),
-      author: String(g.author || "").trim(),
-      year,
-      description: String(g.description || "").trim(),
-      file: typeof g.file === "string" ? g.file.trim() : "",
-      url: typeof g.url === "string" ? g.url.trim() : "",
-      entry: typeof g.entry === "string" ? g.entry.trim() : "",
-      sha256: typeof g.sha256 === "string" ? g.sha256.trim().toLowerCase() : "",
-      categories: tagIds,
-      chat: g.chat !== false,
-      theme: typeof g.theme === "string" ? g.theme.trim() : "",
-      monospace: Boolean(g.monospace),
-      overflow,
-      features: Array.isArray(g.features) ? g.features.map((f) => String(f || "").trim()).filter(Boolean) : [],
-      next: nextId,
-      hooks,
-      hooksByLower,
-    };
-  });
-
-  const mainCategories = categories.filter((c) => c.chat !== false);
-  const chatGames = games.filter((g) => g.chat);
-  const hasUncategorized = chatGames.some((g) => g.categories.length === 0);
-  const useCategories = mainCategories.length >= 2 || (mainCategories.length === 1 && hasUncategorized);
-
-  cachedCatalog = {
-    title: parsed.title || "Текстовые квесты",
-    greeting: parsed.greeting || "Выбирай историю и играй прямо в чате.",
-    footer: typeof parsed.footer === "string" ? parsed.footer.trim() : null,
-    links,
-    categories,
-    useCategories,
-    games,
-  };
-  cachedCatalogMtime = st.mtimeMs;
-  return cachedCatalog;
+  return catalog.loadCatalog();
 }
 
-function findCategory(catId) {
-  const cat = loadCatalog();
-  return cat.categories.find((c) => c.id === catId) || null;
+export function resolveNextCycleGame(game, ending) {
+  return catalog.resolveNextCycleGame(game, ending);
 }
 
-function findGame(questId) {
-  const cat = loadCatalog();
-  return cat.games.find((g) => g.id === questId) || null;
+export function resolveDeepLink(payload, cfg = getBotConfig()) {
+  return catalog.resolveDeepLink(payload, cfg);
 }
 
 function resolveGame(chatId, questId) {
-  if (!questId) return null;
-  if (String(questId).startsWith("u:")) {
-    return uploads.getUserQuest(chatId, questId);
-  }
-  return findGame(questId);
+  return catalog.resolveGame(chatId, questId);
 }
 
-const SKIP_GAME_FILES = new Set([".ds_store", "thumbs.db", "catalog.json"]);
-
-function collectDirFiles(rootDir) {
-  const out = [];
-  function walk(dir, prefix) {
-    const names = fs.readdirSync(dir).sort();
-    for (const name of names) {
-      const low = name.toLowerCase();
-      if (SKIP_GAME_FILES.has(low) || low.endsWith(".bak") || low.endsWith(".tmp")) continue;
-      const full = path.join(dir, name);
-      const st = fs.lstatSync(full);
-      if (st.isSymbolicLink()) continue;
-      const rel = prefix ? `${prefix}/${name}` : name;
-      if (st.isDirectory()) {
-        walk(full, rel);
-      } else if (st.isFile()) {
-        out.push({ rel, full, size: st.size, mtimeMs: st.mtimeMs });
-      }
-    }
-  }
-  walk(rootDir, "");
-  return out;
-}
-
-function isDedicatedGameDir(game, gameDir) {
-  const gamesRoot = path.resolve(GAMES_DIR);
-  const resolvedDir = path.resolve(gameDir);
-  if (resolvedDir === gamesRoot) return false;
-  const cat = loadCatalog();
-  for (const other of cat.games) {
-    if (other.id === game.id || !other.file) continue;
-    const otherDir = path.resolve(path.dirname(path.join(GAMES_DIR, other.file)));
-    if (otherDir === resolvedDir) return false;
-  }
-  return true;
-}
-
-function loadQuestPackage(game) {
-  const fullPath = path.join(GAMES_DIR, game.file);
-  const gameDir = path.dirname(fullPath);
-  const ext = path.extname(fullPath).toLowerCase();
-
-  if (!isArchiveExt(ext) && isDedicatedGameDir(game, gameDir)) {
-    const files = collectDirFiles(gameDir);
-    if (files.length > 1) {
-      const sig = files.map((f) => `${f.rel}:${f.size}:${f.mtimeMs}`).join("|");
-      const cached = questBytesCache.get(game.id);
-      if (cached && cached.sig === sig && cached.file === game.file) {
-        return { bytes: cached.bytes, virtualFile: cached.virtualFile };
-      }
-      const entryRel = path.relative(gameDir, fullPath).replace(/\\/g, "/");
-      const ordered = [
-        ...files.filter((f) => f.rel.toLowerCase() === entryRel.toLowerCase()),
-        ...files.filter((f) => f.rel.toLowerCase() !== entryRel.toLowerCase()),
-      ];
-      const bytes = buildQszZip(ordered.map((f) => ({ name: f.rel, data: fs.readFileSync(f.full) })));
-      const virtualFile = `${path.basename(gameDir)}.qsz`;
-      questBytesCache.set(game.id, { file: game.file, sig, bytes, virtualFile });
-      return { bytes, virtualFile };
-    }
-  }
-
-  const st = fs.statSync(fullPath);
-  const sig = `single:${st.size}:${st.mtimeMs}`;
-  const cached = questBytesCache.get(game.id);
-  if (cached && cached.sig === sig && cached.file === game.file) {
-    return { bytes: cached.bytes, virtualFile: cached.virtualFile };
-  }
-  const bytes = new Uint8Array(fs.readFileSync(fullPath));
-  const virtualFile = path.basename(game.file);
-  questBytesCache.set(game.id, { file: game.file, sig, bytes, virtualFile });
-  return { bytes, virtualFile };
-}
-
-async function refetchUrlQuestBytes(sourceUrl, game, cfg) {
-  const fetched = await fetchSafeUrl(sourceUrl, cfg.urlImport);
-  if (fetched.isHtml) {
-    throw new Error("По сохранённой ссылке больше не отдаётся файл квеста.");
-  }
-  const fext = fetched.detectedExt || path.extname(fetched.filename || "").toLowerCase();
-  if (needsArchiveConversion(fext) || (fext === ".zip" && game.ext !== ".zip")) {
-    const conv = await convertArchiveToQuestBytes(fetched.bytes, fetched.filename, fext, cfg);
-    return conv.bytes;
-  }
-  return fetched.bytes;
-}
-
-async function loadCatalogUrlPackage(game, cfg, rawUrlCache = null) {
-  const cached = catalogCache.get(game.id, game.url, game.entry || "", game.sha256 || "");
-  if (cached) {
-    return { bytes: cached.bytes, virtualFile: cached.virtualFile, sha256: cached.sha256, fromCache: true };
-  }
-
-  let fetched = rawUrlCache ? rawUrlCache.get(game.url) : null;
-  if (!fetched) {
-    fetched = await fetchSafeUrl(game.url, cfg.urlImport);
-    if (fetched.isHtml) {
-      throw new Error(`Ссылка каталога для «${game.id}» вернула HTML вместо файла квеста.`);
-    }
-    if (rawUrlCache) rawUrlCache.set(game.url, fetched);
-  }
-
-  const fext = (fetched.detectedExt || path.extname(fetched.filename || "") || ".qst").toLowerCase();
-  let bytes = fetched.bytes;
-  let ext = fext;
-  let virtualFile = path.basename(fetched.filename || `${game.id}${fext}`);
-
-  if (needsArchiveConversion(fext) || (fext === ".zip" && game.entry)) {
-    const conv = await convertArchiveToQuestBytes(fetched.bytes, fetched.filename, fext, cfg, {
-      entry: game.entry || "",
-    });
-    bytes = conv.bytes;
-    ext = conv.ext;
-    virtualFile = conv.virtualName;
-  } else if (fext === ".zip") {
-    virtualFile = toVirtualQuestName(fetched.filename, ".zip");
-  }
-
-  const actualSha = sha256Hex(bytes);
-  if (game.sha256 && actualSha !== game.sha256) {
-    throw new Error(`Несовпадение SHA-256 для «${game.id}»: ожидалось ${game.sha256.slice(0, 12)}, получено ${actualSha.slice(0, 12)}`);
-  }
-
-  const stored = catalogCache.put({
-    questId: game.id,
-    sourceUrl: game.url,
-    entryName: game.entry || "",
-    bytes,
-    ext,
-    virtualFile,
-  });
-  return { bytes: stored.bytes, virtualFile: stored.virtualFile, sha256: stored.sha256, fromCache: false };
-}
-
-async function loadQuestPackageForGame(api, game, cfg, rawUrlCache = null) {
-  if (game?.isUserUpload) {
-    const bytes = await uploads.loadUserQuestBytes(api, game, cfg, refetchUrlQuestBytes);
-    return { bytes, virtualFile: path.basename(game.file), sha256: game.sha256 || sha256Hex(bytes) };
-  }
-  if (game?.url && !game?.file) {
-    return loadCatalogUrlPackage(game, cfg, rawUrlCache);
-  }
-  const pkg = loadQuestPackage(game);
-  const actualSha = sha256Hex(pkg.bytes);
-  if (game?.sha256 && actualSha !== game.sha256) {
-    throw new Error(`Несовпадение SHA-256 локального файла «${game.id}»`);
-  }
-  return { ...pkg, sha256: actualSha };
+function loadQuestPackageForGame(api, game, cfg, rawUrlCache = null) {
+  return catalog.loadQuestPackageForGame(api, game, cfg, rawUrlCache);
 }
 
 /* ===================== Инициализация движка ===================== */
@@ -599,386 +362,7 @@ function withChatLock(chatId, fn) {
   return next;
 }
 
-/* ===================== Форматирование для Telegram ===================== */
-
-function escapeHtml(str) {
-  return String(str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
-function escapeHtmlAttr(str) {
-  return escapeHtml(str).replace(/"/g, "&quot;");
-}
-
-function fmtText(tpl, vars = {}) {
-  return String(tpl || "").replace(/\{(\w+)\}/g, (_m, k) => (vars[k] !== undefined ? String(vars[k]) : ""));
-}
-
-function withIcon(icon, text, cfg) {
-  const cleanText = String(text || "").trim();
-  if (cfg?.ui?.useEmoji && icon) {
-    return cleanText ? `${icon} ${cleanText}` : icon;
-  }
-  return cleanText;
-}
-
-function sysBtnText(icon, text, cfg) {
-  const cleanText = String(text || "").trim();
-  if (cfg?.ui?.useEmoji && icon) {
-    return cleanText ? `${icon} ${cleanText}` : icon;
-  }
-  return cleanText ? `[${cleanText}]` : "";
-}
-
-const FMT_BITS = Object.freeze({
-  BOLD: 1,
-  ITALIC: 2,
-  UNDERLINE: 4,
-  STRIKE: 8,
-  CODE: 16,
-  SUP: 32,
-  SUB: 64,
-});
-
-const SUP_MAP = {
-  "0": "\u2070", "1": "\u00B9", "2": "\u00B2", "3": "\u00B3", "4": "\u2074",
-  "5": "\u2075", "6": "\u2076", "7": "\u2077", "8": "\u2078", "9": "\u2079",
-  "+": "\u207A", "-": "\u207B", "=": "\u207C", "(": "\u207D", ")": "\u207E",
-  "n": "\u207F", "i": "\u2071",
-};
-
-const SUB_MAP = {
-  "0": "\u2080", "1": "\u2081", "2": "\u2082", "3": "\u2083", "4": "\u2084",
-  "5": "\u2085", "6": "\u2086", "7": "\u2087", "8": "\u2088", "9": "\u2089",
-  "+": "\u208A", "-": "\u208B", "=": "\u208C", "(": "\u208D", ")": "\u208E",
-};
-
-function mapScriptChars(str, tbl) {
-  let out = "";
-  for (const ch of String(str || "")) {
-    out += tbl[ch] || ch;
-  }
-  return out;
-}
-
-function formatSegmentInnerHtml(sg, skipUnderline = false) {
-  const fmt = Number(sg?.fmt) || 0;
-  let raw = String(sg?.text || "");
-  if (fmt & FMT_BITS.SUP) raw = mapScriptChars(raw, SUP_MAP);
-  else if (fmt & FMT_BITS.SUB) raw = mapScriptChars(raw, SUB_MAP);
-  let html = escapeHtml(raw);
-  if (!html) return "";
-  if (fmt & FMT_BITS.CODE) html = `<code>${html}</code>`;
-  if ((fmt & FMT_BITS.UNDERLINE) && !skipUnderline) html = `<u>${html}</u>`;
-  if (fmt & FMT_BITS.STRIKE) html = `<s>${html}</s>`;
-  if (fmt & FMT_BITS.ITALIC) html = `<i>${html}</i>`;
-  if (fmt & FMT_BITS.BOLD) html = `<b>${html}</b>`;
-  if (sg?.url && /^https?:\/\//i.test(String(sg.url))) {
-    html = `<a href="${escapeHtmlAttr(sg.url)}">${html}</a>`;
-  }
-  return html;
-}
-
-function getGameDisplayName(game) {
-  return String(game?.displayName || game?.title || game?.origName || game?.id || "Квест").trim();
-}
-
-function getGameMetaTitle(game, screen) {
-  if (game && !game.isUserUpload && game.title) {
-    return String(game.title).trim();
-  }
-  const scrTitle = String(screen?.title || "").trim();
-  if (scrTitle) return scrTitle;
-  return String(game?.title || "").trim();
-}
-
-export function renderScreenHtml(metaTitle, screen, cfg, showTitle = true) {
-  const t = cfg?.texts || {};
-  const cleanTitle = showTitle ? String(metaTitle || "").trim() : "";
-  const heading = cleanTitle ? `<b>${escapeHtml(cleanTitle)}</b>` : "";
-  if (!screen) {
-    const empty = `<i>${escapeHtml(t.emptyScreen || "(пустой экран)")}</i>`;
-    return heading ? `${heading}\n\n${empty}` : empty;
-  }
-
-  const segs = Array.isArray(screen.segments) ? screen.segments : [];
-  let body = "";
-  if (segs.length > 0) {
-    let i = 0;
-    while (i < segs.length) {
-      const sg = segs[i];
-      if (sg.is_link && sg.link_index >= 0) {
-        const lidx = sg.link_index;
-        let inner = "";
-        while (i < segs.length && segs[i].is_link && segs[i].link_index === lidx) {
-          inner += formatSegmentInnerHtml(segs[i], true);
-          i++;
-        }
-        body += `<u>${inner}</u> <b>[${lidx + 1}]</b>`;
-      } else {
-        body += formatSegmentInnerHtml(sg, false);
-        i++;
-      }
-    }
-    body = body.trim();
-  } else {
-    body = escapeHtml((screen.text || screen.location_text || "").trim());
-  }
-
-  let suffix = "";
-  if (screen.state === "input") {
-    const hint = screen.input_hint ? ` (${escapeHtml(screen.input_hint)})` : "";
-    const promptText = fmtText(t.inputPrompt || "Введите ответ сообщением в чат{hint}", { hint });
-    const prefix = cfg?.ui?.useEmoji ? "✏️ " : "";
-    suffix = `\n\n${prefix}<i>${promptText}</i>`;
-  } else if (screen.state === "quit" && !body) {
-    const prefix = cfg?.ui?.useEmoji ? "\u{1F3C1} " : "";
-    suffix = `\n\n${prefix}<i>${escapeHtml(t.questFinished || "История завершена.")}</i>`;
-  }
-
-  if (screen.truncated) {
-    suffix += `\n\n<i>${escapeHtml(t.textTruncated || "(Текст хода сокращён из-за большого объёма.)")}</i>`;
-  }
-
-  const parts = [];
-  if (heading) parts.push(heading);
-  if (body) parts.push(body);
-  let out = parts.join("\n\n");
-  if (suffix) {
-    out = out ? `${out}${suffix}` : suffix.replace(/^\n+/, "");
-  }
-  return out || "…";
-}
-
-const CLOCK_FRAMES = ["🕛", "🕑", "🕓", "🕕", "🕗", "🕙"];
-
-export function buildGameKeyboard(screen, hasInventory, turn = 0, clockFrame = "🕛", cfg = getBotConfig(), nextGame = null, opts = {}) {
-  const t = cfg?.texts || {};
-  const useEmoji = Boolean(cfg?.ui?.useEmoji);
-  const rows = [];
-  const state = screen?.state || "end";
-
-  if (state === "menu") {
-    const items = Array.isArray(screen.menu_items) ? screen.menu_items : [];
-    for (let i = 0; i < items.length; ++i) {
-      if (items[i].is_phantom) continue;
-      rows.push([{ text: String(items[i].text), callback_data: `g:m:${turn}:${i}` }]);
-    }
-    rows.push([{ text: sysBtnText("\u21A9", t.btnCancel || "Отмена", cfg), callback_data: `g:mc:${turn}` }]);
-  } else if (state === "anykey") {
-    const anykeyLabel = useEmoji ? "\u2328\uFE0F" : sysBtnText("", t.btnAnykey || "Продолжить", cfg);
-    rows.push([{ text: anykeyLabel, callback_data: `g:ak:${turn}` }]);
-  } else if (state === "input") {
-    if (screen.input_default) {
-      const defLabel = String(screen.input_default).slice(0, 32);
-      rows.push([{ text: withIcon("✔", defLabel, cfg), callback_data: `g:id:${turn}` }]);
-    }
-  } else if (state !== "quit") {
-    const links = Array.isArray(screen?.links) ? screen.links : [];
-    if (links.length > 0) {
-      let row = [];
-      for (let i = 0; i < links.length; ++i) {
-        if (links[i].is_phantom) continue;
-        const aid = String(links[i].action_id || "");
-        const cb = aid && aid.length <= 56 ? `g:a:${aid}` : `g:l:${turn}:${i}`;
-        row.push({ text: `[${i + 1}] ${links[i].text}`, callback_data: cb });
-        if (row.length === 2) {
-          rows.push(row);
-          row = [];
-        }
-      }
-      if (row.length > 0) rows.push(row);
-    }
-
-    const btns = Array.isArray(screen?.buttons) ? screen.buttons : [];
-    for (let i = 0; i < btns.length; ++i) {
-      if (btns[i].is_phantom) continue;
-      rows.push([{ text: btns[i].text, callback_data: `g:b:${turn}:${i}` }]);
-    }
-
-    if (state === "pause") {
-      const pauseLabel = useEmoji ? (clockFrame || "\u{1F55B}") : sysBtnText("", t.btnPause || "Подождите...", cfg);
-      rows.push([{ text: pauseLabel, callback_data: `g:p:${turn}` }]);
-    }
-  }
-
-  if (opts?.omitNav) {
-    return rows.length > 0 ? { inline_keyboard: rows } : undefined;
-  }
-
-  const navRow = [];
-  if (hasInventory && state !== "quit" && state !== "menu") {
-    navRow.push({ text: sysBtnText("\u{1F392}", t.btnInventory || "Инвентарь", cfg), callback_data: "g:inv" });
-  }
-  navRow.push({ text: sysBtnText("\u{1F504}", t.btnRestart || "Заново", cfg), callback_data: restartCallbackFor(opts?.restartGameId) });
-  navRow.push({ text: sysBtnText("\u{1F4DA}", t.btnGames || "Игры", cfg), callback_data: "g:menu" });
-  rows.push(navRow);
-
-  const nextRow = buildNextCycleRow(nextGame, cfg);
-  if (nextRow) rows.push(nextRow);
-
-  return { inline_keyboard: rows };
-}
-
-function restartCallbackFor(gameId) {
-  return gameId && `g:urest:${gameId}`.length <= 64 ? `g:urest:${gameId}` : "g:restart";
-}
-
-function buildNextCycleRow(nextGame, cfg) {
-  if (!nextGame) return null;
-  const t = cfg?.texts || {};
-  const nextTitle = getGameDisplayName(nextGame).slice(0, 48);
-  const nextLabel = fmtText(t.btnNextInCycle || "Далее: {title}", { title: nextTitle });
-  return [{ text: sysBtnText("\u27A1", nextLabel, cfg), callback_data: `g:play:${nextGame.id}` }];
-}
-
-export function buildEndingCard(game, ending, nextGame, cfg) {
-  const t = cfg?.texts || {};
-  const titleText = ending?.hook?.message || t.questFinished || "История завершена.";
-  const prefix = cfg?.ui?.useEmoji ? "\u{1F3C1} " : "";
-  const lines = [`${prefix}<b>${escapeHtml(titleText)}</b>`];
-  if (t.endingFeedbackHint) {
-    lines.push("", `<i>${escapeHtml(t.endingFeedbackHint)}</i>`);
-  }
-  const rows = [
-    [
-      { text: sysBtnText("\u{1F504}", t.btnRestart || "Заново", cfg), callback_data: restartCallbackFor(game?.id) },
-      { text: sysBtnText("\u{1F4DA}", t.btnGames || "Игры", cfg), callback_data: "g:menu" },
-    ],
-  ];
-  const nextRow = buildNextCycleRow(nextGame, cfg);
-  if (nextRow) rows.push(nextRow);
-  return { html: lines.join("\n"), replyMarkup: { inline_keyboard: rows } };
-}
-
-function cutHtmlSafeIndex(str, maxLen) {
-  if (str.length <= maxLen) return str.length;
-  let cut = maxLen;
-  const sp = str.lastIndexOf(" ", cut);
-  if (sp > Math.floor(maxLen * 0.5)) cut = sp;
-  const openLt = str.lastIndexOf("<", cut - 1);
-  const closeGt = str.lastIndexOf(">", cut - 1);
-  if (openLt > closeGt && openLt > 0) cut = openLt;
-  const openAmp = str.lastIndexOf("&", cut - 1);
-  const closeSemi = str.lastIndexOf(";", cut - 1);
-  if (openAmp > closeSemi && openAmp >= cut - 8 && openAmp > 0) cut = openAmp;
-  return cut > 0 ? cut : maxLen;
-}
-
-function splitLongLineSafe(line, maxLen) {
-  if (line.length <= maxLen) return [line];
-  const out = [];
-  let rest = line;
-  while (rest.length > maxLen) {
-    const idx = cutHtmlSafeIndex(rest, maxLen);
-    out.push(rest.slice(0, idx).trimEnd());
-    rest = rest.slice(idx).trimStart();
-  }
-  if (rest.length > 0) out.push(rest);
-  return out;
-}
-
-const HTML_TAG_RE = /<(\/?)(b|i|u|s|code|a)\b[^>]*>/gi;
-
-function updateHtmlTagStack(str, stack) {
-  HTML_TAG_RE.lastIndex = 0;
-  let m;
-  while ((m = HTML_TAG_RE.exec(str)) !== null) {
-    const isClose = m[1] === "/";
-    const name = m[2].toLowerCase();
-    if (!isClose) {
-      stack.push({ name, openTag: m[0] });
-    } else {
-      for (let i = stack.length - 1; i >= 0; --i) {
-        if (stack[i].name === name) {
-          stack.splice(i, 1);
-          break;
-        }
-      }
-    }
-  }
-}
-
-function splitHtmlChunks(html, maxLen = 3850, maxChunks = 0, truncatedSuffix = "") {
-  const src = String(html || "");
-  if (src.length <= maxLen) return { chunks: [src], clamped: false };
-  const sliceMax = maxLen > 320 ? maxLen - 120 : maxLen;
-  const rawParts = [];
-  const paragraphs = src.split("\n\n");
-  let current = "";
-  for (const para of paragraphs) {
-    if (current.length === 0) {
-      if (para.length <= sliceMax) {
-        current = para;
-      } else {
-        for (const rawLn of para.split("\n")) {
-          for (const ln of splitLongLineSafe(rawLn, sliceMax)) {
-            if (current.length + ln.length + 1 > sliceMax && current.length > 0) {
-              rawParts.push(current);
-              current = ln;
-            } else {
-              current = current ? `${current}\n${ln}` : ln;
-            }
-          }
-        }
-      }
-    } else if (current.length + para.length + 2 <= sliceMax) {
-      current = `${current}\n\n${para}`;
-    } else {
-      rawParts.push(current);
-      if (para.length <= sliceMax) {
-        current = para;
-      } else {
-        current = "";
-        for (const rawLn of para.split("\n")) {
-          for (const ln of splitLongLineSafe(rawLn, sliceMax)) {
-            if (current.length + ln.length + 1 > sliceMax && current.length > 0) {
-              rawParts.push(current);
-              current = ln;
-            } else {
-              current = current ? `${current}\n${ln}` : ln;
-            }
-          }
-        }
-      }
-    }
-  }
-  if (current.length > 0) rawParts.push(current);
-  if (rawParts.length === 0) rawParts.push(src.slice(0, sliceMax));
-
-  const limit = Number.isInteger(maxChunks) && maxChunks > 0 ? maxChunks : 0;
-  const clamped = limit > 0 && rawParts.length > limit;
-  const kept = clamped ? rawParts.slice(0, limit) : rawParts;
-
-  const stack = [];
-  const chunks = [];
-  for (let i = 0; i < kept.length; ++i) {
-    const prefix = stack.map((t) => t.openTag).join("");
-    let body = kept[i];
-    if (clamped && i === kept.length - 1) {
-      const suffixBlock = truncatedSuffix ? `\n\n${truncatedSuffix}` : "";
-      const closeReserve = stack.length * 8 + 64;
-      const room = Math.max(64, maxLen - prefix.length - suffixBlock.length - closeReserve);
-      if (body.length > room) {
-        body = body.slice(0, cutHtmlSafeIndex(body, room)).trimEnd() + "…";
-      }
-    }
-    updateHtmlTagStack(body, stack);
-    const closing = [...stack].reverse().map((t) => `</${t.name}>`).join("");
-    let chunk = prefix + body + closing;
-    if (clamped && i === kept.length - 1 && truncatedSuffix) {
-      chunk += `\n\n${truncatedSuffix}`;
-    }
-    chunks.push(chunk);
-  }
-  return { chunks, clamped };
-}
-
-export function splitHtmlSafely(html, maxLen = 3850, maxChunks = 0, truncatedSuffix = "") {
-  return splitHtmlChunks(html, maxLen, maxChunks, truncatedSuffix).chunks;
-}
+/* ===================== Антифлуд и лимиты чата ===================== */
 
 const chatRateLimitUntil = new Map();
 const chatLastActionAt = new Map();
@@ -1004,6 +388,11 @@ function isFloodingChat(chatId, minIntervalMs) {
   const now = Date.now();
   const prev = chatLastActionAt.get(chatId) || 0;
   if (now - prev < gap) return true;
+  if (chatLastActionAt.size > 1000) {
+    for (const [k, ts] of chatLastActionAt.entries()) {
+      if (now - ts > 60000) chatLastActionAt.delete(k);
+    }
+  }
   chatLastActionAt.set(chatId, now);
   return false;
 }
@@ -1086,77 +475,7 @@ function parseScreenJson(raw) {
   }
 }
 
-export function detectScreenEnding(game, screen) {
-  if (!screen) return null;
-  const settled = screen.state === "end" || screen.state === "quit";
-
-  if (settled && game?.hooksByLower instanceof Map && game.hooksByLower.size > 0) {
-    const visited = Array.isArray(screen.visited_locs) ? screen.visited_locs : [];
-    const seen = new Set();
-    for (let i = visited.length - 1; i >= 0; --i) {
-      const low = String(visited[i] || "").trim().toLowerCase();
-      if (!low || seen.has(low)) continue;
-      seen.add(low);
-      const hit = game.hooksByLower.get(low);
-      if (hit && hit.ending) {
-        return { source: "hook", label: hit.label, hook: hit };
-      }
-    }
-    const curLow = String(screen.current_loc || "").trim().toLowerCase();
-    if (curLow && !seen.has(curLow)) {
-      const hit = game.hooksByLower.get(curLow);
-      if (hit && hit.ending) {
-        return { source: "hook", label: hit.label, hook: hit };
-      }
-    }
-  }
-
-  if (screen.state === "quit") {
-    return { source: "quit", label: "", hook: null };
-  }
-  if (screen.state === "end") {
-    const btns = Array.isArray(screen.buttons) ? screen.buttons.filter((b) => !b.is_phantom) : [];
-    const lnks = Array.isArray(screen.links) ? screen.links.filter((l) => !l.is_phantom) : [];
-    const hasInvActions = typeof screen.has_inventory_actions === "boolean"
-      ? screen.has_inventory_actions
-      : Boolean(screen.has_inventory);
-    if (btns.length === 0 && lnks.length === 0 && !hasInvActions) {
-      return { source: "deadend", label: "", hook: null };
-    }
-  }
-  return null;
-}
-
-export function resolveNextCycleGame(game, ending) {
-  if (!game || game.isUserUpload || !ending) return null;
-
-  let nextId;
-  if (ending.hook && ending.hook.next !== undefined) {
-    nextId = ending.hook.next;
-  } else if (game.next !== undefined) {
-    nextId = game.next;
-  } else {
-    const cat = loadCatalog();
-    const gameCats = Array.isArray(game.categories) ? game.categories : [];
-    const cycleCat = cat.categories.find((c) => c.cycle && gameCats.includes(c.id));
-    if (cycleCat) {
-      const cycleGames = cat.games.filter((g) => g.chat && g.categories.includes(cycleCat.id));
-      const idx = cycleGames.findIndex((g) => g.id === game.id);
-      if (idx >= 0 && idx + 1 < cycleGames.length) {
-        nextId = cycleGames[idx + 1].id;
-      }
-    }
-  }
-
-  if (!nextId) return null;
-  const nextGame = findGame(nextId);
-  if (!nextGame || !nextGame.chat || nextGame.id === game.id) return null;
-  return nextGame;
-}
-
-function isScreenFinished(screen, game = null) {
-  return Boolean(detectScreenEnding(game, screen));
-}
+/* detectScreenEnding / resolveNextCycleGame / isScreenFinished импортируются из bot_catalog.mjs */
 
 function listPlayedGames(chatId) {
   const rows = stListPlayedSaves.all(chatId);
@@ -1463,13 +782,6 @@ function extractTurnPhotos(sess, virtualFile, qBytes, screen, cfg) {
     }
   }
   return photos;
-}
-
-function primaryScreenLoc(screen) {
-  if (!screen) return "";
-  const v = Array.isArray(screen.visited_locs) ? screen.visited_locs : [];
-  if (v.length > 0 && v[v.length - 1]) return String(v[v.length - 1]);
-  return String(screen.current_loc || "");
 }
 
 function questSourceKind(game) {
@@ -2100,10 +1412,16 @@ const pendingUrlChoices = new Map();
 const URL_PICKER_TTL_MS = 15 * 60 * 1000;
 
 function setPendingUrlChoices(chatId, pageHost, items) {
+  const now = Date.now();
+  if (pendingUrlChoices.size > 200) {
+    for (const [k, rec] of pendingUrlChoices.entries()) {
+      if (now > rec.expiresAt) pendingUrlChoices.delete(k);
+    }
+  }
   pendingUrlChoices.set(chatId, {
     pageHost,
     items,
-    expiresAt: Date.now() + URL_PICKER_TTL_MS,
+    expiresAt: now + URL_PICKER_TTL_MS,
   });
 }
 
@@ -2524,71 +1842,7 @@ async function handleUrlImport(api, chatId, rawUrl, allowPageScan = true, opts =
   });
 }
 
-function resolveSiteRelativePath(baseUrlStr, b64Token) {
-  if (!baseUrlStr || !/^[A-Za-z0-9_-]{1,64}$/.test(b64Token || "")) {
-    return null;
-  }
-  let relPath;
-  try {
-    relPath = Buffer.from(b64Token, "base64url").toString("utf8").trim();
-  } catch {
-    return null;
-  }
-  if (!relPath || /[\x00-\x1f\x7f\\]/.test(relPath)) return null;
-  if (relPath.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(relPath)) return null;
-  const cleanRel = relPath.replace(/^\/+/, "");
-  if (cleanRel.split("/").some((seg) => seg === "..")) return null;
-  try {
-    const baseObj = new URL(baseUrlStr);
-    const fullObj = new URL(cleanRel, baseObj);
-    if (fullObj.origin !== baseObj.origin) return null;
-    return fullObj.href;
-  } catch {
-    return null;
-  }
-}
-
-export function resolveDeepLink(payload, cfg = getBotConfig()) {
-  const raw = String(payload || "").trim();
-  if (!raw) return null;
-
-  if (raw.startsWith("play_")) {
-    const g = findGame(raw.slice(5));
-    if (g) return { kind: "game", game: g };
-  }
-  if (raw.startsWith("cat_")) {
-    const c = findCategory(raw.slice(4));
-    if (c) return { kind: "category", catId: c.id };
-  }
-  const directGame = findGame(raw);
-  if (directGame) return { kind: "game", game: directGame };
-
-  const dl = cfg?.deepLinks;
-  if (!dl?.enabled) return null;
-
-  if (dl.aliases && typeof dl.aliases[raw] === "string" && dl.aliases[raw]) {
-    return { kind: "url", url: dl.aliases[raw] };
-  }
-
-  if (raw.startsWith("u_")) {
-    const url = resolveSiteRelativePath(dl.defaultSiteBaseUrl, raw.slice(2));
-    if (url) return { kind: "url", url };
-  }
-
-  if (raw.startsWith("s_")) {
-    const rest = raw.slice(2);
-    const us = rest.indexOf("_");
-    if (us > 0) {
-      const siteKey = rest.slice(0, us);
-      const token = rest.slice(us + 1);
-      const base = dl.allowedSites?.[siteKey];
-      const url = resolveSiteRelativePath(base, token);
-      if (url) return { kind: "url", url };
-    }
-  }
-
-  return null;
-}
+/* resolveDeepLink делегируется в bot_catalog.mjs */
 
 /* ===================== API-хелперы для Mini App ===================== */
 
