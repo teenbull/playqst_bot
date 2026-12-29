@@ -40,10 +40,16 @@
       "description": "Переводы зарубежных текстовых игр."
     },
     {
-      "id": "modern",
-      "title": "Современные",
-      "icon": "✨",
-      "description": "Новые квесты 2025–2026 годов и работы конкурсов МурКон."
+      "id": "murq",
+      "title": "MURQ",
+      "icon": "🐾",
+      "description": "Игры платформы MURQ и конкурсов МурКон."
+    },
+    {
+      "id": "2000s",
+      "title": "2000-е",
+      "icon": "🗓",
+      "description": "Текстовые квесты 2000-х годов."
     },
     {
       "id": "puzzles",
@@ -65,7 +71,7 @@
       "author": "RipOs",
       "description": "Самый первый квест в истории URQ: спасите планету от коварного Штора.",
       "file": "megaquest/megaquest.qst",
-      "categories": ["classic"],
+      "categories": ["classic", "2000s"],
       "theme": "urq_dos"
     },
     {
@@ -235,7 +241,7 @@
       "description": "Приключение в древней пирамиде (ЛОК 2004).",
       "url": "http://rilarhiv.ru/urq/Piramida.rar",
       "entry": "New_Piramid.qst",
-      "categories": ["classic"]
+      "categories": ["classic", "2000s"]
     },
     {
       "id": "vinnypuh",
@@ -332,7 +338,7 @@
       "author": "Demon",
       "description": "Большая текстовая RPG с ASCII-заставкой и исправленными паузами (для Mini App).",
       "file": "dvl/dvl.qst",
-      "categories": ["classic"],
+      "categories": ["classic", "2000s"],
       "chat": false,
       "theme": "urq_dos",
       "monospace": true,
@@ -344,7 +350,7 @@
       "author": "Sмерть VoVka",
       "description": "Классический юмористический квест про деревенского паренька (2002–2003, ред. 1.0+).",
       "file": "geroj/geroj.qst",
-      "categories": ["classic"],
+      "categories": ["classic", "2000s"],
       "theme": "urq_dos",
       "monospace": true,
       "features": ["ascii"]
@@ -353,9 +359,9 @@
       "id": "themagicrill",
       "title": "Магический родник: Становление",
       "author": "Олег «сэр Ольгерд» Мушта",
-      "description": "Классическое фэнтези-приключение с параметрами и инвентарём (ред. 1.0.1).",
+      "description": "Фэнтези-приключение эпохи URQ_DOS с параметрами и инвентарём (ред. 1.0.1).",
       "file": "themagicrill/the_magic_rill.qst",
-      "categories": ["classic"]
+      "categories": ["2000s"]
     },
     {
       "id": "dungeon",
@@ -363,7 +369,7 @@
       "author": "NecRabbit",
       "description": "Победитель МурКон 0.5 (2025): побег из зловещего подземелья с загадками и предметами.",
       "file": "dungeon/dungeon.qst",
-      "categories": ["modern"],
+      "categories": ["murq"],
       "theme": "urq_dos",
       "hooks": {
         "fin1": {
@@ -380,7 +386,7 @@
       "author": "Мария Лис (Лисмарика)",
       "description": "Победитель МурКон 0.7 (2026): мета-квест о попытке дописать текстовую игру к бою курантов.",
       "file": "murq_team_pro/murq_team_1.0.qst",
-      "categories": ["modern"],
+      "categories": ["murq"],
       "theme": "urq_dos",
       "monospace": true,
       "features": ["pause_anim", "ascii"],
@@ -398,7 +404,7 @@
       "author": "Евг",
       "description": "Победитель МурКон 0.4 (2025): логическая головоломка с тремя цветными лампами в сокровищнице.",
       "file": "lamps/lamps.qst",
-      "categories": ["modern", "puzzles"]
+      "categories": ["murq", "puzzles"]
     },
     {
       "id": "mines",
@@ -406,7 +412,7 @@
       "author": "Виктор Корянов (редизайн: Евг)",
       "description": "Классический «Сапёр» на URQ с кликабельным полем и настройкой параметров (для Mini App).",
       "file": "mines/mines3.qst",
-      "categories": ["puzzles"],
+      "categories": ["puzzles", "2000s"],
       "chat": false,
       "theme": "urq_dos",
       "monospace": true,
@@ -430,7 +436,7 @@
       "author": "Агент 007",
       "description": "Шуточный квест «20+++» про тигра в зоопарке.",
       "file": "20/20.qst",
-      "categories": ["humor"]
+      "categories": ["humor", "2000s"]
     },
     {
       "id": "teenbull",
