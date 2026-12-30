@@ -1,5 +1,15 @@
 # История изменений playqst_bot
 
+## 2026-12-30 — «Автоподгон», ленивые эффекты hooks (Canvas 2D + Haptic) и обновление каталога (witch + годы)
+- **Меню Mini App (`webapp/index.html`):** пункт «Автофит» переименован в «Автоподгон».
+- **Визуальные и тактильные эффекты `hooks` (`webapp/logic.mjs`, `webapp/fx.mjs`, `webapp/app.mjs`):**
+  - Чистый `extractScreenEffects(game, screen)` вынесен в `webapp/logic.mjs`, а сам движок `webapp/fx.mjs` подгружается лениво (`import("./fx.mjs")`) только при первом срабатывании эффекта (0 КБ на старте и 0 лишних правил в `style.css`).
+  - Реализованы `firework` (3 залпа частиц с гравитацией, шлейфами и цветами активной темы), `blast` (ударная волна + искры), `boom` (двойная волна + осколки + тряска + вспышка), `earthquake` (затухающая тряска через Web Animations API) и `flash`, плюс нативный `Telegram.WebApp.HapticFeedback`, дедупликация по локации/ходу (без повторного срабатывания на F5/Undo) и уважение `prefers-reduced-motion`.
+- **Каталог (`games/catalog.json`, `tests/bot.test.mjs`, `TODO.md`):**
+  - «В тени Сумрачного леса» (`witch`) переведена на локальный `witch/witch.qsz` (`year: 2011`, `2010s`).
+  - У категории `murq` убран ошибочный флаг `cycle: true` (конкурсные игры разных авторов больше не склеиваются в цикл).
+  - Проставлены подтверждённые по IFWiki годы выхода (`year`) и десятилетия для 19 игр каталога (`megaquest`, `dagger1..25`, `hamster1`, `hamster_sam`, `hamster_return`, `grunk_eng`, `qquest`, `vinnypuh`, `surrealizm`, `monkey_ship`, `witch`, `lift1..4`, `themagicrill`, `nagly`); добавлен автотест (**38/38**).
+
 ## 2026-12-30 — Точечный автофит: изоляция обычной прозы и приоритет правил из catalog.json
 - **Автофит (`webapp/app.mjs`):**
   - Удалён глобальный `userFitOverride`, который перебивал `"autofit"` из `catalog.json` при возврате на локацию и мешал обычной прозе.

@@ -42,7 +42,6 @@
     {
       "id": "murq",
       "title": "MURQ",
-      "cycle": true,
       "icon": "🐾",
       "description": "Игры платформы MURQ и конкурсов МурКон."
     },
@@ -86,6 +85,7 @@
       "id": "megaquest",
       "title": "Mega Quest",
       "author": "RipOs",
+      "year": 2000,
       "description": "Самый первый квест в истории URQ: спасите планету от коварного Штора.",
       "file": "megaquest/megaquest.qst",
       "categories": ["classic", "2000s"],
@@ -95,34 +95,38 @@
       "id": "dagger1",
       "title": "Древний кинжал",
       "author": "Кащей",
+      "year": 2000,
       "description": "Классическое фэнтези-приключение: загадки, предметы и путешествие.",
       "file": "dagger1/dagger1.qst",
-      "categories": ["classic", "dagger"]
+      "categories": ["classic", "dagger", "2000s"]
     },
     {
       "id": "dagger2",
       "title": "Древний кинжал 2",
       "author": "Кащей",
+      "year": 2001,
       "description": "Продолжение приключений хоббита Фреда.",
       "file": "dagger2/dagger2.qst",
-      "categories": ["classic", "dagger"]
+      "categories": ["classic", "dagger", "2000s"]
     },
     {
       "id": "dagger25",
       "title": "Мост через Стикс",
       "author": "Saint",
+      "year": 2013,
       "description": "Неофициальное продолжение истории о Древнем кинжале (2.5).",
       "url": "http://rilarhiv.ru/urq/DK2,5.rar",
       "entry": "DK+2.5v3.qsz",
-      "categories": ["dagger"]
+      "categories": ["dagger", "2010s"]
     },
     {
       "id": "hamster1",
       "title": "Хомяк Семён: Побег",
       "author": "Triangle",
+      "year": 2001,
       "description": "Короткий юмористический квест про побег отважного хомяка из клетки.",
       "file": "hamster/hamster1.qst",
-      "categories": ["classic", "hamster"]
+      "categories": ["classic", "hamster", "2000s"]
     },
     {
       "id": "hamster2",
@@ -204,20 +208,22 @@
       "id": "hamster_sam",
       "title": "В поисках Сэма",
       "author": "Сборник",
+      "year": 2004,
       "description": "История из сборника о хомяке Семёне.",
       "url": "http://rilarhiv.ru/urq/Semen.rar",
       "entry": "Sam.qst",
-      "categories": ["hamster"],
+      "categories": ["hamster", "2000s"],
       "next": null
     },
     {
       "id": "hamster_return",
       "title": "Возвращение хомяка Семёна",
       "author": "Klit и Korwin",
+      "year": 2008,
       "description": "Новые приключения Семёна от Klit и Korwin.",
       "url": "http://rilarhiv.ru/urq/ROTH.rar",
       "entry": "ROTH.qst",
-      "categories": ["hamster"],
+      "categories": ["hamster", "2000s"],
       "next": null
     },
     {
@@ -240,9 +246,10 @@
       "id": "grunk_eng",
       "title": "Grunk and Cheese (EN)",
       "author": "Admiral Jota",
+      "year": 2015,
       "description": "Short humorous interactive fiction about Grunk the orc looking for food and cheese (English original).",
       "file": "grunk/grunk_eng.qst",
-      "categories": ["translations"]
+      "categories": ["translations", "2010s"]
     },
     {
       "id": "turnir",
@@ -257,10 +264,11 @@
       "id": "qquest",
       "title": "Q-Quest",
       "author": "Korwin",
+      "year": 2006,
       "description": "Юмористическая фантастика от Евгения Туголукова.",
       "url": "http://rilarhiv.ru/urq/Q-QUEST.rar",
       "entry": "Q.qst",
-      "categories": ["classic"]
+      "categories": ["classic", "2000s"]
     },
     {
       "id": "piramida",
@@ -276,19 +284,21 @@
       "id": "vinnypuh",
       "title": "Винни-Пух и другие звери",
       "author": "Korwin",
+      "year": 2004,
       "description": "Ироничная сказка по мотивам историй о Винни-Пухе.",
       "url": "http://rilarhiv.ru/urq/VinnyPuh.rar",
       "entry": "VinnyPuh.qst",
-      "categories": ["classic"]
+      "categories": ["classic", "2000s"]
     },
     {
       "id": "surrealizm",
       "title": "Сюрреализм, или Старинные часы",
       "author": "Warlock",
+      "year": 2003,
       "description": "Атмосферный сюрреалистичный квест (расширенная версия).",
       "url": "http://rilarhiv.ru/urq/Surrealizm.rar",
       "entry": "unreal2.qst",
-      "categories": ["classic"]
+      "categories": ["classic", "2000s"]
     },
     {
       "id": "riverkross",
@@ -304,18 +314,19 @@
       "id": "monkey_ship",
       "title": "The Secret Of Monkey Ship",
       "author": "Demon",
+      "year": 2007,
       "description": "Пиратская пародия и приключение в духе Monkey Island.",
       "url": "http://rilarhiv.ru/urq/The%20Secret%20Of%20Monkey%20Ship.rar",
-      "categories": ["classic"]
+      "categories": ["classic", "2000s"]
     },
     {
       "id": "witch",
       "title": "В тени Сумрачного леса",
       "author": "Ajenta Arrow",
+      "year": 2011,
       "description": "Мрачная фэнтези-история о тайнах Сумрачного леса.",
-      "url": "http://rilarhiv.ru/urq/Witch.rar",
-      "entry": "Witch.qsz",
-      "categories": ["classic"]
+      "file": "witch/witch.qsz",
+      "categories": ["classic", "2010s"]
     },
     {
       "id": "vzh8",
@@ -330,37 +341,41 @@
       "id": "lift1",
       "title": "Лифт",
       "author": "Larry Baggins",
+      "year": 2004,
       "description": "Первая история из цикла «Лифт».",
       "url": "http://rilarhiv.ru/urq/Lift.rar",
       "entry": "Lift/lift.qst",
-      "categories": ["classic", "lift"]
+      "categories": ["classic", "lift", "2000s"]
     },
     {
       "id": "lift2",
       "title": "Фантом лифта",
       "author": "Larry Baggins",
+      "year": 2005,
       "description": "Вторая часть цикла «Лифт».",
       "url": "http://rilarhiv.ru/urq/Lift.rar",
       "entry": "Lift-2/lift-2.qst",
-      "categories": ["lift"]
+      "categories": ["lift", "2000s"]
     },
     {
       "id": "lift3",
       "title": "Лифт-3",
       "author": "Larry Baggins",
+      "year": 2005,
       "description": "Третья часть цикла «Лифт».",
       "url": "http://rilarhiv.ru/urq/Lift.rar",
       "entry": "Lift-3/lift-3.qst",
-      "categories": ["lift"]
+      "categories": ["lift", "2000s"]
     },
     {
       "id": "lift4",
       "title": "Лифт-4",
       "author": "Larry Baggins",
+      "year": 2005,
       "description": "Четвёртая часть цикла «Лифт».",
       "url": "http://rilarhiv.ru/urq/Lift.rar",
       "entry": "Lift-4/lift-4.qst",
-      "categories": ["lift"]
+      "categories": ["lift", "2000s"]
     },
     {
       "id": "dvl",
@@ -394,6 +409,7 @@
       "id": "themagicrill",
       "title": "Магический родник: Становление",
       "author": "Олег «сэр Ольгерд» Мушта",
+      "year": 2005,
       "description": "Фэнтези-приключение эпохи URQ_DOS с параметрами и инвентарём (ред. 1.0.1).",
       "file": "themagicrill/the_magic_rill.qst",
       "categories": ["2000s", "other"]
@@ -475,6 +491,7 @@
       "id": "nagly",
       "title": "Самый наглый квест",
       "author": "Агент 007",
+      "year": 2006,
       "description": "Шуточный квест «20+++» про тигра в зоопарке.",
       "file": "20/20.qst",
       "categories": ["other", "2000s"]

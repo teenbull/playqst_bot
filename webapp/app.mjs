@@ -9,6 +9,7 @@ import {
   b64ToBytes,
   clamp,
   detectEnding,
+  extractScreenEffects,
   isAutofitLoc,
   isClipLongLoc,
   isOverflowLoc,
@@ -179,6 +180,43 @@ let userPickedTheme = false;
 let curTurnEl = null;
 let curLineEl = null;
 let libraryOpen = false;
+let fxCtrl = null;
+let fxLoadPromise = null;
+let lastFxSig = "";
+
+function clearScreenFx() {
+  fxCtrl?.clearFx?.();
+}
+
+function triggerScreenFx(effects) {
+  if (!Array.isArray(effects) || !effects.length) return;
+  if (fxCtrl) {
+    fxCtrl.triggerEffects(effects);
+    return;
+  }
+  if (!fxLoadPromise) {
+    fxLoadPromise = import("./fx.mjs")
+      .then((mod) => {
+        fxCtrl = mod.createFxController({
+          stageEl: elStage,
+          tg,
+          isReducedMotion: () => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches),
+        });
+        return fxCtrl;
+      })
+      .catch((err) => {
+        fxLoadPromise = null;
+        console.warn("[playqst-web] fx.mjs load failed:", err);
+        return null;
+      });
+  }
+  const runSeq = startGameSeq;
+  fxLoadPromise.then((ctrl) => {
+    if (ctrl && !libraryOpen && runSeq === startGameSeq) {
+      ctrl.triggerEffects(effects);
+    }
+  });
+}
 
 function syncTopBarTitle() {
   const inGame = !libraryOpen && Boolean(curGame) && Boolean(sess);
@@ -522,6 +560,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
   if (cleared || isInitial) {
     elLog.innerHTML = "";
     revokeBlobs();
+    clearScreenFx();
     curTurnEl = null;
     curLineEl = null;
   } else if (sameFlow) {
@@ -723,6 +762,20 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
 
   if (!sameFlow || shouldEmitSegments) {
     syncFitButtonUI(applyWrapFit(wrap));
+  }
+  if (!isMenuOp) {
+    const fxList = extractScreenEffects(curGame, screen);
+    const fxSig = fxList.length
+      ? `${fxList.map((e) => e.name).join(",")}@${primaryScreenLoc(screen).toLowerCase()}#${curTurn}`
+      : "";
+    if (isInitial) {
+      lastFxSig = fxSig;
+    } else if (fxSig && fxSig !== lastFxSig) {
+      lastFxSig = fxSig;
+      triggerScreenFx(fxList);
+    } else if (!fxSig) {
+      lastFxSig = "";
+    }
   }
   syncInventoryUI({ skipFitCheck: true });
 
@@ -988,6 +1041,8 @@ let startGameSeq = 0;
 function prepareGameSwitch() {
   clearTimers();
   revokeBlobs();
+  clearScreenFx();
+  lastFxSig = "";
   closeFabMenu();
   closeSheet();
   undoStack.clear();
@@ -1027,6 +1082,7 @@ function launchGameFromLibrary(g) {
 
 function showLibrary() {
   startGameSeq++;
+  clearScreenFx();
   closeFabMenu();
   closeSheet();
   overlays.setToolsOpen(false);

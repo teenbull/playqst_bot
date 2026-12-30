@@ -1131,6 +1131,45 @@ describe("Audit fixes (contract, initData HMAC, SSRF/encoding, toggleDone & paus
     const ovDef = checkModule("overlays.mjs");
     assert.ok(appDef.has("isAutofitLoc"), "webapp/app.mjs must import isAutofitLoc");
     assert.ok(appDef.has("isClipLongLoc"), "webapp/app.mjs must import isClipLongLoc");
+    assert.ok(appDef.has("extractScreenEffects"), "webapp/app.mjs must import extractScreenEffects");
     assert.ok(ovDef.has("primaryScreenLoc"), "webapp/overlays.mjs must import primaryScreenLoc");
+  });
+
+  it("extracts valid hook effects with params, lazy-loads fx.mjs and validates witch/murq catalog metadata", async () => {
+    const game = {
+      hooks: {
+        "Уровень3": {
+          effects: [
+            { type: "fx", name: "firework", count: 60 },
+            { type: "fx", name: "unknown_fx" },
+            { type: "other", name: "flash" },
+          ],
+        },
+        "BoomLoc": {
+          effects: [{ type: "fx", name: "boom", intensity: 1.4 }],
+        },
+      },
+    };
+    const found = webappLogic.extractScreenEffects(game, {
+      current_loc: "уровень3",
+      visited_locs: ["boomloc", "уровень3"],
+    });
+    assert.deepEqual(found, [
+      { name: "firework", count: 60 },
+      { name: "boom", intensity: 1.4 },
+    ]);
+
+    const fxMod = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "fx.mjs")).href);
+    assert.equal(typeof fxMod.createFxController, "function");
+    const appSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "app.mjs"), "utf8");
+    assert.equal(/import\s+[\s\S]*?from\s+["']\.\/fx\.mjs["']/.test(appSrc), false, "app.mjs must lazy-load fx.mjs");
+    assert.ok(appSrc.includes('import("./fx.mjs")'), "app.mjs must dynamically import ./fx.mjs");
+
+    const cat = botApp.loadCatalog();
+    const murqCat = cat.categories.find((c) => c.id === "murq");
+    assert.equal(murqCat?.cycle, false, "murq is a contest tag, not a sequential cycle");
+    const witch = cat.games.find((g) => g.id === "witch");
+    assert.equal(witch?.file, "witch/witch.qsz");
+    assert.equal(witch?.year, 2011);
   });
 });

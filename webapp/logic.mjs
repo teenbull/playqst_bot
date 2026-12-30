@@ -139,3 +139,51 @@ export function buildOrganicCloudOrder(items) {
   }
   return out;
 }
+
+export const VALID_FX_NAMES = Object.freeze(["firework", "blast", "boom", "earthquake", "flash"]);
+const VALID_FX_SET = new Set(VALID_FX_NAMES);
+
+export function extractScreenEffects(game, screen) {
+  const out = [];
+  const seen = new Set();
+  const pushList = (list) => {
+    if (!Array.isArray(list)) return;
+    for (const item of list) {
+      if (!item || typeof item !== "object") continue;
+      if (item.type && String(item.type).trim().toLowerCase() !== "fx") continue;
+      const name = String(item.name || item.fx || "").trim().toLowerCase();
+      if (!name || !VALID_FX_SET.has(name) || seen.has(name)) continue;
+      seen.add(name);
+      const entry = { name };
+      if (typeof item.duration === "number" && item.duration > 0) entry.duration = item.duration;
+      if (typeof item.intensity === "number" && item.intensity > 0) entry.intensity = item.intensity;
+      if (typeof item.count === "number" && item.count > 0) entry.count = item.count;
+      if (typeof item.color === "string" && item.color.trim()) entry.color = item.color.trim();
+      out.push(entry);
+    }
+  };
+
+  if (Array.isArray(screen?.effects)) pushList(screen.effects);
+
+  const hooks = game?.hooks;
+  if (hooks && typeof hooks === "object") {
+    const byLow = new Map();
+    for (const [k, v] of Object.entries(hooks)) {
+      if (k && v && typeof v === "object") byLow.set(String(k).trim().toLowerCase(), v);
+    }
+    const locs = [];
+    if (Array.isArray(screen?.visited_locs)) {
+      for (let i = screen.visited_locs.length - 1; i >= 0; --i) {
+        const v = String(screen.visited_locs[i] || "").trim().toLowerCase();
+        if (v && !locs.includes(v)) locs.push(v);
+      }
+    }
+    const cur = String(screen?.current_loc || "").trim().toLowerCase();
+    if (cur && !locs.includes(cur)) locs.unshift(cur);
+    for (const loc of locs) {
+      const hit = byLow.get(loc);
+      if (hit && Array.isArray(hit.effects)) pushList(hit.effects);
+    }
+  }
+  return out;
+}
