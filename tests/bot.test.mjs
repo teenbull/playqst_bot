@@ -1173,5 +1173,12 @@ describe("Audit fixes (contract, initData HMAC, SSRF/encoding, toggleDone & paus
     assert.equal(witch?.year, 2011);
     const teenbull = cat.games.find((g) => g.id === "teenbull");
     assert.equal(teenbull?.year, 2002);
+    const activeGames = cat.games.filter((g) => !g.disabled);
+    const missingYears = activeGames.filter((g) => !Number.isInteger(g.year) || g.year < 1995);
+    assert.deepEqual(
+      missingYears.map((g) => g.id),
+      [],
+      "every active catalog game must declare a valid release year"
+    );
   });
 });

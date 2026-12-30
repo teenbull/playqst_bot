@@ -173,10 +173,11 @@
       "id": "hamster5",
       "title": "Хомяк Семён: На дороге",
       "author": "Apromix",
+      "year": 2014,
       "description": "Пятая часть цикла о хомяке Семёне.",
       "url": "http://rilarhiv.ru/urq/hamster5.rar",
       "entry": "hamster5.qst",
-      "categories": ["hamster"],
+      "categories": ["hamster", "2010s"],
       "hooks": {
         "final": {
           "ending": true

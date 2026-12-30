@@ -1,5 +1,9 @@
 # История изменений playqst_bot
 
+## 2026-12-31 — Завершены годы выхода каталога (37/37, hamster5 = 2014) и роадмап SSOT
+- **Каталог (`games/catalog.json`, `tests/bot.test.mjs`, `TODO.md`):** по дате `hamster5.qst` в архиве `rilarhiv.ru/urq/hamster5.rar` проставлены `"year": 2014` и тег `"2010s"` — заполнены все **37/37** игр (#186 закрыт и защищён автотестом в `tests/bot.test.mjs`).
+- **Архитектура (`ROADMAP_ARCHITECTURE.md`):** зафиксирован единый SSOT-роадмап WASM ↔ Mini App (Этапы A–E).
+
 ## 2026-12-31 — Годы выхода и десятилетия по архивам rilarhiv.ru (36/37 игр каталога)
 - **Каталог (`games/catalog.json`, `TODO.md`):** по датам оригинальных `.qst`/`.qsz` внутри архивов `rilarhiv.ru` проставлены годы (`year`) и теги десятилетий ещё для 8 игр: `hamster2` (`2001`), `hamster3` (`2002`), `hamster4` (`2006`), `hamster_twilight` (`2004`), `hamster6` (`2012`), `ayk` (`2008`), `turnir` (`2002`), `vzh8` (`2011`) — всего заполнено 36/37 игр.
 
