@@ -108,6 +108,14 @@ def build_tarball(content_only=False):
                     info.mode = 0o644
                     info.mtime = int(os.path.getmtime(full))
                     tf.addfile(info, io.BytesIO(raw))
+        test_src = os.path.join(BOT_LOCAL_DIR, "tests", "bot.test.mjs")
+        if not content_only and os.path.isfile(test_src):
+            raw = open(test_src, "rb").read().replace(b"\r\n", b"\n")
+            info = tarfile.TarInfo("tests/bot.test.mjs")
+            info.size = len(raw)
+            info.mode = 0o644
+            info.mtime = int(os.path.getmtime(test_src))
+            tf.addfile(info, io.BytesIO(raw))
     return tar_path
 
 
@@ -159,6 +167,7 @@ def main():
                 "node --check \"$TMP/server.mjs\"; "
                 "for f in \"$TMP\"/bot_*.mjs; do node --check \"$f\"; done; "
                 "for f in \"$TMP\"/webapp/*.js \"$TMP\"/webapp/*.mjs; do if [ -f \"$f\" ]; then node --check \"$f\"; fi; done; "
+                "if [ -f \"$TMP/tests/bot.test.mjs\" ]; then BOT_ROOT_DIR=\"$TMP\" node --test \"$TMP/tests/bot.test.mjs\"; fi; "
                 f"rm -rf {REMOTE_DIR}/games.prev; "
                 f"[ -d {REMOTE_DIR}/games ] && mv {REMOTE_DIR}/games {REMOTE_DIR}/games.prev; "
                 f"mv \"$TMP/games\" {REMOTE_DIR}/games; "

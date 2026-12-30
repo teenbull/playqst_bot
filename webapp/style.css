@@ -319,8 +319,8 @@ html.show-topbar .stage {
 }
 
 html[data-theme="urq_dos"] .stage {
-  padding-left: clamp(0.45rem, 2.2vw, 1.5rem);
-  padding-right: clamp(0.45rem, 2.2vw, 1.5rem);
+  padding-left: max(clamp(0.45rem, 2.2vw, 1.5rem), var(--safe-left));
+  padding-right: max(clamp(0.45rem, 2.2vw, 1.5rem), var(--safe-right));
 }
 
 html[data-theme="urq_dos"] .log {
@@ -2189,8 +2189,8 @@ html[data-theme="urq_dos"] .fb-send {
     grid-column: 1;
     grid-row: 1;
     padding-top: max(0.5rem, var(--safe-top));
-    padding-left: max(0.85rem, var(--safe-left));
-    padding-right: 0.75rem;
+    padding-left: max(2.85rem, var(--safe-left));
+    padding-right: max(0.75rem, var(--safe-right));
     padding-bottom: max(0.9rem, var(--safe-bottom));
   }
 

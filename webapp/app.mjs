@@ -9,6 +9,8 @@ import {
   b64ToBytes,
   clamp,
   detectEnding,
+  isAutofitLoc,
+  isClipLongLoc,
   isOverflowLoc,
   primaryScreenLoc,
   resolveNextGame as resolveNextGameFromCatalog,
@@ -70,8 +72,6 @@ const marksStore = createMarksStore(undefined, {
   getInitData: () => tgInitData,
   apiHeaders,
 });
-const userMarks = marksStore.data;
-const saveMarks = () => marksStore.save();
 const getGameDoneState = (g) => marksStore.getDoneState(g);
 const isGameFav = (g) => marksStore.isFav(g);
 const toggleGameDone = (g) => marksStore.toggleDone(g);
@@ -168,11 +168,16 @@ applyPrefs();
 
 /* ===================== Настройки и удалённые сохранения ===================== */
 
+function syncClipLongClass(screen = curScreen) {
+  const locClip = !libraryOpen && Boolean(curGame) && isClipLongLoc(curGame, screen);
+  document.documentElement.classList.toggle("clip-long", Boolean(prefs.clipLong || locClip));
+}
+
 function applyPrefs(themeOverride = "") {
   const th = themeOverride && THEMES.some((t) => t.id === themeOverride) ? themeOverride : prefs.theme;
   document.documentElement.dataset.theme = th;
   document.documentElement.style.setProperty("--font-scale", String(prefs.fontScale));
-  document.documentElement.classList.toggle("clip-long", Boolean(prefs.clipLong));
+  syncClipLongClass();
   document.documentElement.classList.toggle("show-topbar", Boolean(prefs.showTopBar));
   elTopBar?.setAttribute("aria-hidden", prefs.showTopBar ? "false" : "true");
   const info = THEMES.find((t) => t.id === th) || THEMES[0];
@@ -497,8 +502,9 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
     curLineEl = null;
   }
 
+  const autofitLocActive = isAutofitLoc(curGame, screen);
   if (!sameFlow) {
-    overflowFitted = false;
+    overflowFitted = autofitLocActive;
     overlays.resetEndingNotice();
   }
 
@@ -511,7 +517,8 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
   const turnEl = curTurnEl;
   const hasNewText = Boolean(screen?.text);
   const shouldEmitSegments = !sameFlow || hasNewText;
-  const overflowActive = manualOverflow || isOverflowLoc(curGame, screen);
+  syncClipLongClass(screen);
+  const overflowActive = manualOverflow || autofitLocActive || isOverflowLoc(curGame, screen);
   let textTarget = turnEl;
   if (overflowActive) {
     let wrap = turnEl.querySelector(":scope > .u-overflow-wrap");
@@ -912,7 +919,6 @@ const libraryCtrl = createLibraryController({
   onHideLibrary: () => hideLibrary(),
   onStartGame: (g) => launchGameFromLibrary(g),
 });
-const listRecentGames = () => libraryCtrl.listRecentGames();
 const renderLibrary = () => libraryCtrl.render();
 
 let startGameSeq = 0;
@@ -965,6 +971,7 @@ function showLibrary() {
   playlog.pauseRun({ keepalive: false });
   flushRemoteSave();
   libraryOpen = true;
+  syncClipLongClass();
   elLog.classList.add("hidden");
   elLibrary.classList.remove("hidden");
   renderLibrary();
@@ -976,6 +983,7 @@ function showLibrary() {
 
 function hideLibrary() {
   libraryOpen = false;
+  syncClipLongClass();
   elLibrary.classList.add("hidden");
   elLog.classList.remove("hidden");
   playlog.resumeRun();

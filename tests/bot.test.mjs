@@ -1069,4 +1069,52 @@ describe("Audit fixes (contract, initData HMAC, SSRF/encoding, toggleDone & paus
       assert.equal(re.test(appSrc), false, `webapp/app.mjs still has bare reference to ${sym}`);
     }
   });
+
+  it("evaluates matchGameLocRule (overflow/autofit/clipLong) and exposes rules in getMiniAppCatalog", () => {
+    assert.equal(webappLogic.matchGameLocRule(true, null), true);
+    assert.equal(webappLogic.matchGameLocRule(false, { current_loc: "begin" }), false);
+    assert.equal(webappLogic.isAutofitLoc({ autofit: ["begin"] }, { visited_locs: ["BEGIN"] }), true);
+    assert.equal(webappLogic.isClipLongLoc({ clipLong: ["begin"] }, { current_loc: "begin" }), true);
+    assert.equal(webappLogic.isClipLongLoc({ clipLong: ["begin"] }, { current_loc: "other" }), false);
+
+    const cat = botApp.getMiniAppCatalog(0);
+    const geroj = cat.games.find((g) => g.id === "geroj");
+    const murq = cat.games.find((g) => g.id === "murq_team");
+    const mines = cat.games.find((g) => g.id === "mines");
+    assert.deepEqual(geroj?.overflow, ["begin"]);
+    assert.deepEqual(geroj?.autofit, ["begin"]);
+    assert.deepEqual(murq?.clipLong, ["begin"]);
+    assert.equal(mines?.overflow, true);
+  });
+
+  it("imports every exported logic/storage function called directly by webapp/app.mjs", () => {
+    const appSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "app.mjs"), "utf8");
+    const stripped = appSrc
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+    const defined = new Set();
+    for (const m of stripped.matchAll(/import\s*\{([\s\S]*?)\}\s*from\s*["'][^"']+["']\s*;/g)) {
+      for (const part of m[1].split(",")) {
+        const clean = part.trim();
+        if (!clean) continue;
+        const asMatch = /\bas\s+([A-Za-z_$][\w$]*)$/.exec(clean);
+        defined.add(asMatch ? asMatch[1] : clean);
+      }
+    }
+    for (const m of stripped.matchAll(/\b(?:function|const|let|var)\s+([A-Za-z_$][\w$]*)\b/g)) {
+      defined.add(m[1]);
+    }
+    const body = stripped.replace(/import\s*\{[\s\S]*?\}\s*from\s*["'][^"']+["']\s*;/g, "");
+    for (const mod of [webappLogic, webappStorage]) {
+      for (const [sym, val] of Object.entries(mod)) {
+        if (typeof val !== "function") continue;
+        const callRe = new RegExp(`(?<![.\\w$])${sym}\\s*\\(`);
+        if (callRe.test(body)) {
+          assert.ok(defined.has(sym), `webapp/app.mjs calls ${sym}() without importing or declaring it`);
+        }
+      }
+    }
+    assert.ok(defined.has("isAutofitLoc"), "webapp/app.mjs must import isAutofitLoc");
+    assert.ok(defined.has("isClipLongLoc"), "webapp/app.mjs must import isClipLongLoc");
+  });
 });

@@ -1,5 +1,16 @@
 # История изменений playqst_bot
 
+## 2026-12-30 — Фикс отступа слева в landscape, clipLong/autofit по локациям, импорты app.mjs и тест-барьер деплоя
+- **Безопасный левый отступ в landscape (`webapp/style.css`):**
+  - В `html[data-theme="urq_dos"] .stage` добавлен учёт `var(--safe-left)` / `var(--safe-right)`, а в альбомной ориентации (`max-height: 540px`) задан минимум `max(2.85rem, var(--safe-left))`, чтобы системные кнопки телефона слева не налезали на текст и кнопки игры.
+- **Правила по игре или списку локаций (`games/catalog.json`, `bot_catalog.mjs`, `bot_miniapp.mjs`, `webapp/logic.mjs`, `webapp/app.mjs`):**
+  - В `bot_catalog.mjs` введена единая нормализация `normalizeLocRule()` для `overflow`, `autofit` и `clipLong`; поля прокинуты в `bot_miniapp.mjs` (плюс применены `user_marks` для `userQuests`).
+  - В `webapp/logic.mjs` введён единый хелпер `matchGameLocRule(rule, screen)`, на котором построены `isOverflowLoc`, `isAutofitLoc` и `isClipLongLoc`; в `games/catalog.json` добавлены `"clipLong": ["begin"]` у `murq_team` и `"autofit": ["begin"]` у `geroj`.
+  - В `webapp/app.mjs` добавлены импорты `isAutofitLoc` и `isClipLongLoc`, вынесен единый `syncClipLongClass()` (не перетирается в `applyPrefs()` и не утекает в библиотеку), `autofit` применяется только при входе на новую локацию (`!sameFlow`, не перебивая ручной клик `⤢`), удалены неиспользуемые `userMarks`/`saveMarks`/`listRecentGames`.
+- **Тесты, деплой и план (`tests/bot.test.mjs`, `sync_vps.py`, `TODO.md`):**
+  - В `tests/bot.test.mjs` добавлены тесты `matchGameLocRule` + `getMiniAppCatalog()` и автопроверка, что все вызываемые в `webapp/app.mjs` экспорты `logic.mjs`/`storage.mjs` реально импортированы (**37/37**).
+  - В полный деплой `sync_vps.py` добавлен прогон `node --test tests/bot.test.mjs` внутри `$TMP` до перезаписи файлов на VPS; в `TODO.md` синхронизирован Этап 4 и зафиксированы все свежие UI-заметки.
+
 ## 2026-12-30 — Возврат графики модального окна и автор над названием
 - **Модальное окно (`webapp/style.css`, `webapp/index.html`):**
   - Откачены лишние правки дизайна модалки из Этапа 4.2B: возвращены исходные рамки и разделители `.sheet`, `.sheet-head`, `.sys-btn`, `.fb-box`, `.fb-kind`, `.fb-input`, `.fb-send` и `.inv-item`.

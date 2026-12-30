@@ -387,6 +387,7 @@
       "theme": "urq_dos",
       "monospace": true,
       "overflow": ["begin"],
+      "autofit": ["begin"],
       "features": ["ascii"]
     },
     {
@@ -434,6 +435,7 @@
       "categories": ["murq", "2020s"],
       "theme": "urq_dos",
       "monospace": true,
+      "clipLong": ["begin"],
       "features": ["pause_anim", "ascii"],
       "hooks": {
         "уровень3": {

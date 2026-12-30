@@ -44,11 +44,10 @@ export function b64ToBytes(b64) {
   return out;
 }
 
-export function isOverflowLoc(game, screen) {
-  const ov = game?.overflow;
-  if (!ov) return false;
-  if (ov === true) return true;
-  if (!Array.isArray(ov) || !ov.length) return false;
+export function matchGameLocRule(rule, screen) {
+  if (!rule) return false;
+  if (rule === true) return true;
+  if (!Array.isArray(rule) || !rule.length) return false;
   const locs = new Set();
   const cur = String(screen?.current_loc || "").trim().toLowerCase();
   if (cur) locs.add(cur);
@@ -59,7 +58,19 @@ export function isOverflowLoc(game, screen) {
     }
   }
   if (!locs.size) return false;
-  return ov.some((x) => locs.has(String(x || "").trim().toLowerCase()));
+  return rule.some((x) => locs.has(String(x || "").trim().toLowerCase()));
+}
+
+export function isOverflowLoc(game, screen) {
+  return matchGameLocRule(game?.overflow, screen);
+}
+
+export function isAutofitLoc(game, screen) {
+  return matchGameLocRule(game?.autofit, screen);
+}
+
+export function isClipLongLoc(game, screen) {
+  return matchGameLocRule(game?.clipLong, screen);
 }
 
 export function detectEnding(game, screen) {

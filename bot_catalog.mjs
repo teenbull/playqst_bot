@@ -241,11 +241,14 @@ export function createCatalogManager({
         : (typeof g.next === "string" ? g.next.trim() : undefined);
       const yearNum = Number.parseInt(String(g.year ?? ""), 10);
       const year = Number.isInteger(yearNum) && yearNum >= 1980 && yearNum <= 2100 ? yearNum : null;
-      const overflow = g.overflow === true
+      const normalizeLocRule = (val) => (val === true
         ? true
-        : (Array.isArray(g.overflow)
-          ? g.overflow.map((x) => String(x || "").trim()).filter(Boolean)
-          : false);
+        : (Array.isArray(val)
+          ? val.map((x) => String(x || "").trim()).filter(Boolean)
+          : false));
+      const overflow = normalizeLocRule(g.overflow);
+      const autofit = normalizeLocRule(g.autofit);
+      const clipLong = normalizeLocRule(g.clipLong);
       return {
         ...g,
         id: String(g.id).trim(),
@@ -262,6 +265,8 @@ export function createCatalogManager({
         theme: typeof g.theme === "string" ? g.theme.trim() : "",
         monospace: Boolean(g.monospace),
         overflow,
+        autofit,
+        clipLong,
         features: Array.isArray(g.features) ? g.features.map((f) => String(f || "").trim()).filter(Boolean) : [],
         next: nextId,
         hooks,

@@ -136,13 +136,18 @@ export function createMiniAppApi({
           };
         }
       }
-      userQuests = uploads.listUserQuests(chatId).map((q) => ({
-        id: q.id,
-        title: getGameDisplayName(q),
-        origName: q.origName || "",
-        isUserUpload: true,
-        completed: Boolean(playedMap.get(q.id)?.completed),
-      }));
+      userQuests = uploads.listUserQuests(chatId).map((q) => {
+        const mk = marksObj[q.id] || null;
+        return {
+          id: q.id,
+          title: getGameDisplayName(q),
+          origName: q.origName || "",
+          isUserUpload: true,
+          completed: Boolean(playedMap.get(q.id)?.completed),
+          doneOverride: mk ? mk.done : null,
+          fav: mk ? mk.fav : false,
+        };
+      });
     }
     return {
       title: cat.title,
@@ -166,6 +171,8 @@ export function createMiniAppApi({
           theme: g.theme,
           monospace: g.monospace,
           overflow: g.overflow || false,
+          autofit: g.autofit || false,
+          clipLong: g.clipLong || false,
           features: g.features,
           next: g.next,
           hooks: g.hooks,
