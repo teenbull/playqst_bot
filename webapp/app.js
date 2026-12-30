@@ -1606,14 +1606,19 @@ document.addEventListener("keydown", (ev) => {
 
 function syncTelegramSafeArea() {
   if (!tg || !tgInitData) return;
-  const top = (Number(tg.safeAreaInset?.top) || 0) + (Number(tg.contentSafeAreaInset?.top) || 0);
-  const bottom = (Number(tg.safeAreaInset?.bottom) || 0) + (Number(tg.contentSafeAreaInset?.bottom) || 0);
-  if (top > 0) {
-    document.documentElement.style.setProperty("--safe-top", `${top}px`);
-  }
-  if (bottom > 0) {
-    document.documentElement.style.setProperty("--safe-bottom", `${bottom}px`);
-  }
+  const sa = tg.safeAreaInset;
+  const csa = tg.contentSafeAreaInset;
+  const hasInsets = Boolean((sa && typeof sa === "object") || (csa && typeof csa === "object"));
+  if (!hasInsets) return;
+  const root = document.documentElement.style;
+  const top = (Number(sa?.top) || 0) + (Number(csa?.top) || 0);
+  const bottom = (Number(sa?.bottom) || 0) + (Number(csa?.bottom) || 0);
+  const left = (Number(sa?.left) || 0) + (Number(csa?.left) || 0);
+  const right = (Number(sa?.right) || 0) + (Number(csa?.right) || 0);
+  root.setProperty("--safe-top", `${Math.max(0, Math.round(top))}px`);
+  root.setProperty("--safe-bottom", `${Math.max(0, Math.round(bottom))}px`);
+  root.setProperty("--safe-left", `${Math.max(0, Math.round(left))}px`);
+  root.setProperty("--safe-right", `${Math.max(0, Math.round(right))}px`);
 }
 
 async function boot() {
@@ -1629,6 +1634,8 @@ async function boot() {
       tg.onEvent?.("safeAreaChanged", syncTelegramSafeArea);
       tg.onEvent?.("contentSafeAreaChanged", syncTelegramSafeArea);
       tg.onEvent?.("fullscreenChanged", syncTelegramSafeArea);
+      window.addEventListener("orientationchange", () => setTimeout(syncTelegramSafeArea, 120));
+      window.addEventListener("resize", syncTelegramSafeArea);
       tg.BackButton?.onClick?.(() => {
         if (!elSheet.classList.contains("hidden")) closeSheet(true);
         else if (libraryOpen && curGame && sess) hideLibrary();

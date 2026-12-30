@@ -1007,5 +1007,6 @@ describe("Audit fixes (contract, initData HMAC, SSRF/encoding, toggleDone & paus
     now += 3000;
     const think = pl.recordEvent({ eventType: "btn", turn: 2, locFrom: "a", locTo: "b" });
     assert.equal(think, 3000);
+    await pl.flush();
   });
 });
