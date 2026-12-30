@@ -18,12 +18,14 @@ import {
   createMarksStore,
   createPlaylogClient,
   createRemoteSaver,
+  createUndoStack,
   loadPrefs,
   persistLocalSave,
   readLocalSave,
   savePrefs as savePrefsStore,
 } from "./storage.mjs";
 import { createLibraryController } from "./library.mjs";
+import { createOverlaysController } from "./overlays.mjs";
 
 const tg = window.Telegram?.WebApp || null;
 const tgInitData = tg?.initData || "";
@@ -34,16 +36,22 @@ let curTurn = 0;
 const params = new URLSearchParams(location.search);
 const BENCH = params.get("bench") === "1";
 
+const elTopBar = document.getElementById("top-bar");
+const elTopTitle = document.getElementById("top-title");
 const elStage = document.getElementById("stage");
 const elLog = document.getElementById("log");
 const elLibrary = document.getElementById("library");
 const elFab = document.getElementById("fab");
 const elFabMenu = document.getElementById("fab-menu");
+const elUndoBtn = document.getElementById("undo-btn");
+const elOvBtn = document.getElementById("ov-btn");
+const elMuteBtn = document.getElementById("mute-btn");
 const elFitBtn = document.getElementById("fit-btn");
 const elEndBtn = document.getElementById("end-btn");
 const elInvBtn = document.getElementById("inv-btn");
 const elInvCnt = document.getElementById("inv-cnt");
 const elMiTheme = document.getElementById("mi-theme");
+const elMiTopBar = document.getElementById("mi-topbar");
 const elMiClipBtn = document.getElementById("mi-clip-btn");
 const elMiClip = document.getElementById("mi-clip");
 const elBackdrop = document.getElementById("backdrop");
@@ -92,96 +100,6 @@ function applyOverflowScale(wrap, fitted) {
   return overflows;
 }
 
-let endingAwake = false;
-let endingNudgeDismissed = false;
-let endingNudgeTimer = null;
-let endingNudgeClearTimer = null;
-let endingCheckTimer = null;
-
-function stopEndingNudge() {
-  if (endingNudgeTimer) {
-    clearInterval(endingNudgeTimer);
-    endingNudgeTimer = null;
-  }
-  if (endingNudgeClearTimer) {
-    clearTimeout(endingNudgeClearTimer);
-    endingNudgeClearTimer = null;
-  }
-  if (endingCheckTimer) {
-    clearTimeout(endingCheckTimer);
-    endingCheckTimer = null;
-  }
-  elEndBtn?.classList.remove("is-nudging");
-}
-
-function isStageAtBottom() {
-  if (!elStage) return true;
-  return (elStage.scrollHeight - elStage.scrollTop - elStage.clientHeight) <= 48;
-}
-
-function triggerEndingNudgeOnce() {
-  if (!elEndBtn || !curEnding || libraryOpen || sheetKind || endingNudgeDismissed || !isStageAtBottom()) {
-    return;
-  }
-  elEndBtn.classList.remove("is-nudging");
-  void elEndBtn.offsetWidth;
-  elEndBtn.classList.add("is-nudging");
-  if (endingNudgeClearTimer) clearTimeout(endingNudgeClearTimer);
-  endingNudgeClearTimer = setTimeout(() => {
-    endingNudgeClearTimer = null;
-    elEndBtn?.classList.remove("is-nudging");
-  }, 600);
-}
-
-function startEndingNudgeLoop() {
-  if (endingNudgeTimer || endingNudgeDismissed) return;
-  endingNudgeTimer = setInterval(() => {
-    if (!curEnding || libraryOpen || endingNudgeDismissed || !endingAwake) {
-      stopEndingNudge();
-      return;
-    }
-    if (!sheetKind && isStageAtBottom()) {
-      triggerEndingNudgeOnce();
-    }
-  }, 5000);
-}
-
-function syncGamePillUI() {
-  if (!elEndBtn) return;
-  const visible = !libraryOpen && Boolean(sess) && Boolean(curGame);
-  elEndBtn.classList.toggle("is-shown", visible);
-  elEndBtn.setAttribute("aria-hidden", visible ? "false" : "true");
-  elEndBtn.tabIndex = visible ? 0 : -1;
-
-  if (!visible) {
-    endingAwake = false;
-    elEndBtn.classList.remove("is-ending-awake", "is-nudging");
-    stopEndingNudge();
-    return;
-  }
-
-  const shouldAwake = Boolean(curEnding) && isStageAtBottom();
-  if (shouldAwake) {
-    if (!endingAwake) {
-      endingAwake = true;
-      elEndBtn.classList.add("is-ending-awake");
-    }
-    elEndBtn.title = "Конец игры — действия и отзыв";
-    elEndBtn.setAttribute("aria-label", "Конец игры — открыть действия и отзыв");
-    if (!endingNudgeDismissed && !sheetKind) {
-      startEndingNudgeLoop();
-    }
-  } else {
-    if (endingAwake) {
-      endingAwake = false;
-      elEndBtn.classList.remove("is-ending-awake");
-    }
-    stopEndingNudge();
-    elEndBtn.title = "Статус игры и отзыв";
-    elEndBtn.setAttribute("aria-label", elEndBtn.title);
-  }
-}
-
 function syncOverflowFitUI() {
   if (!elFitBtn) return;
   if (libraryOpen || !curTurnEl) {
@@ -209,7 +127,7 @@ function scheduleOverflowFitCheck() {
   overflowFitRaf = requestAnimationFrame(() => {
     overflowFitRaf = 0;
     syncOverflowFitUI();
-    syncGamePillUI();
+    overlays.syncGamePillUI();
   });
 }
 
@@ -218,56 +136,13 @@ let catalog = null;
 let curGame = null;
 let curBytes = null;
 let curEnding = null;
+let manualOverflow = false;
+const undoStack = createUndoStack(40);
 
 elFitBtn?.addEventListener("click", () => {
   overflowFitted = !overflowFitted;
   syncOverflowFitUI();
 });
-
-let pendingQuoteText = "";
-
-function readLogSelection() {
-  try {
-    const sel = window.getSelection?.();
-    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return "";
-    const inLog =
-      (sel.anchorNode && elLog.contains(sel.anchorNode)) ||
-      (sel.focusNode && elLog.contains(sel.focusNode));
-    if (!inLog) return "";
-    const raw = String(sel.toString() || "")
-      .replace(/\r\n?/g, "\n")
-      .replace(/[ \t]+\n/g, "\n")
-      .trim();
-    return raw.slice(0, 600);
-  } catch {
-    return "";
-  }
-}
-
-elEndBtn?.addEventListener("pointerdown", () => {
-  pendingQuoteText = readLogSelection();
-});
-
-elEndBtn?.addEventListener("click", () => {
-  if (!curGame || !sess || libraryOpen) return;
-  const quote = pendingQuoteText || readLogSelection();
-  pendingQuoteText = "";
-  if (quote) {
-    try { window.getSelection?.()?.removeAllRanges?.(); } catch { /* ignore */ }
-  }
-  if (curEnding) {
-    endingNudgeDismissed = true;
-    stopEndingNudge();
-  }
-  closeFabMenu();
-  openEndingMenu(curEnding, { quote });
-});
-
-elStage?.addEventListener("scroll", () => {
-  if (curEnding && !libraryOpen) {
-    syncGamePillUI();
-  }
-}, { passive: true });
 
 window.addEventListener("resize", () => scheduleOverflowFitCheck());
 let sess = null;
@@ -278,8 +153,15 @@ let activeBlobUrls = [];
 let userPickedTheme = false;
 let curTurnEl = null;
 let curLineEl = null;
-let sheetKind = "";
 let libraryOpen = false;
+
+function syncTopBarTitle() {
+  if (!elTopTitle) return;
+  const text = (!libraryOpen && curGame)
+    ? (curGame.title || "")
+    : (catalog?.title || "Текстовые квесты");
+  elTopTitle.textContent = text;
+}
 const prefs = loadPrefs();
 const savePrefs = () => savePrefsStore(prefs);
 applyPrefs();
@@ -291,8 +173,11 @@ function applyPrefs(themeOverride = "") {
   document.documentElement.dataset.theme = th;
   document.documentElement.style.setProperty("--font-scale", String(prefs.fontScale));
   document.documentElement.classList.toggle("clip-long", Boolean(prefs.clipLong));
+  document.documentElement.classList.toggle("show-topbar", Boolean(prefs.showTopBar));
+  elTopBar?.setAttribute("aria-hidden", prefs.showTopBar ? "false" : "true");
   const info = THEMES.find((t) => t.id === th) || THEMES[0];
   elMiTheme.textContent = info.label;
+  if (elMiTopBar) elMiTopBar.textContent = prefs.showTopBar ? "Название" : "Скрыта";
   if (elMiClip) elMiClip.textContent = prefs.clipLong ? "Вкл" : "Выкл";
   if (tg && tgInitData && info.bg) {
     try {
@@ -534,11 +419,34 @@ function renderImagesInto(container, screen) {
   }
 }
 
+function syncToolsUI() {
+  const inGame = !libraryOpen && Boolean(sess) && Boolean(curGame);
+  const open = inGame && overlays.isToolsOpen();
+  if (elUndoBtn) {
+    elUndoBtn.classList.toggle("hidden", !open);
+    elUndoBtn.disabled = !undoStack.canUndo();
+  }
+  if (elOvBtn) {
+    const ovOn = manualOverflow || isOverflowLoc(curGame, curScreen);
+    elOvBtn.classList.toggle("hidden", !open);
+    elOvBtn.classList.toggle("is-active", ovOn);
+    elOvBtn.setAttribute("aria-pressed", ovOn ? "true" : "false");
+  }
+  if (elMuteBtn) {
+    const muted = Boolean(prefs.muted);
+    elMuteBtn.classList.toggle("hidden", !open);
+    elMuteBtn.classList.toggle("is-muted", muted);
+    elMuteBtn.setAttribute("aria-pressed", muted ? "true" : "false");
+    elMuteBtn.title = muted ? "Включить звук" : "Выключить звук";
+  }
+}
+
 function syncInventoryUI() {
   if (libraryOpen || !sess) {
     curEnding = null;
     elFitBtn?.classList.add("hidden");
-    syncGamePillUI();
+    overlays.syncGamePillUI();
+    syncToolsUI();
     elInvBtn.classList.add("hidden");
     elInvCnt.textContent = "";
     return;
@@ -551,284 +459,13 @@ function syncInventoryUI() {
   const prevEnd = Boolean(curEnding);
   curEnding = detectEnding(curGame, curScreen);
   const isEnd = Boolean(curEnding);
-  if (isEnd && !prevEnd) {
-    endingAwake = false;
-    endingNudgeDismissed = false;
-    if (endingCheckTimer) clearTimeout(endingCheckTimer);
-    endingCheckTimer = setTimeout(() => {
-      endingCheckTimer = null;
-      syncGamePillUI();
-    }, 320);
-  } else if (!isEnd && prevEnd) {
-    endingAwake = false;
-    endingNudgeDismissed = false;
-    stopEndingNudge();
-  }
+  overlays.onEndingTransition(prevEnd, isEnd);
   const canInv = curScreen?.state === "end" || (curScreen?.state === "pause" && curScreen?.inventory_enabled !== false);
   const showInv = hasAny && canInv && !isEnd;
   elInvBtn.classList.toggle("hidden", !showInv);
   elInvCnt.textContent = count > 0 ? String(count) : "";
+  syncToolsUI();
   scheduleOverflowFitCheck();
-}
-
-function openEndingMenu(ending, { quote = "" } = {}) {
-  if (!curGame) return;
-  const cleanQuote = String(quote || "").trim();
-  const frag = document.createDocumentFragment();
-
-  if (ending?.hook?.message) {
-    const p = document.createElement("p");
-    p.className = "u-end-msg";
-    p.textContent = ending.hook.message;
-    frag.appendChild(p);
-  }
-
-  const nextGame = ending ? resolveNextGame(curGame, ending) : null;
-  if (nextGame && (apiMode || nextGame.file)) {
-    const bNext = document.createElement("button");
-    bNext.className = "sys-btn sys-btn-primary";
-    bNext.type = "button";
-    bNext.textContent = `Далее: ${nextGame.title} →`;
-    bNext.addEventListener("click", () => {
-      closeSheet();
-      prepareGameSwitch();
-      startGame(nextGame);
-    });
-    frag.appendChild(bNext);
-  }
-
-  const navRow = document.createElement("div");
-  navRow.className = "sheet-row-2";
-
-  const bRest = document.createElement("button");
-  bRest.className = "sys-btn";
-  bRest.type = "button";
-  bRest.textContent = "Заново";
-  bRest.addEventListener("click", () => {
-    closeSheet();
-    if (curGame) startGame(curGame, { fresh: true });
-  });
-
-  const bLib = document.createElement("button");
-  bLib.className = "sys-btn";
-  bLib.type = "button";
-  bLib.textContent = "Игры";
-  bLib.addEventListener("click", () => {
-    closeSheet();
-    showLibrary();
-  });
-
-  navRow.append(bRest, bLib);
-  frag.appendChild(navRow);
-
-  if (!curGame.isUserUpload) {
-    const doneBtn = document.createElement("button");
-    doneBtn.type = "button";
-    doneBtn.className = "done-toggle";
-
-    const left = document.createElement("span");
-    left.className = "done-toggle-left";
-    const badge = document.createElement("span");
-    badge.className = "done-badge";
-    badge.setAttribute("aria-hidden", "true");
-    badge.textContent = "✓";
-    const lbl = document.createElement("span");
-    left.append(badge, lbl);
-
-    const hint = document.createElement("span");
-    hint.className = "done-toggle-hint";
-    doneBtn.append(left, hint);
-
-    const syncDoneRow = () => {
-      const st = getGameDoneState(curGame);
-      doneBtn.classList.toggle("is-done", st === "user");
-      doneBtn.classList.toggle("is-auto", st === "auto");
-      doneBtn.setAttribute("aria-pressed", st === "user" ? "true" : "false");
-      lbl.textContent = st === "user" ? "Игра пройдена" : "Отметить пройденной";
-      hint.textContent = st === "user" ? "снять" : (st === "auto" ? "авто" : "");
-    };
-    syncDoneRow();
-    doneBtn.addEventListener("click", () => {
-      toggleGameDone(curGame);
-      syncDoneRow();
-    });
-    frag.appendChild(doneBtn);
-  }
-
-  const fbBox = document.createElement("div");
-  fbBox.className = "fb-box";
-
-  const fbToggle = document.createElement("button");
-  fbToggle.type = "button";
-  fbToggle.className = "fb-toggle";
-  fbToggle.setAttribute("aria-expanded", "false");
-  const fbTglLbl = document.createElement("span");
-  fbTglLbl.textContent = "Отзыв автору / опечатка или баг";
-  const fbChev = document.createElement("span");
-  fbChev.className = "fb-chev";
-  fbChev.textContent = "▾";
-  fbToggle.append(fbTglLbl, fbChev);
-
-  const fbDrawer = document.createElement("div");
-  fbDrawer.className = "fb-drawer";
-  const fbInner = document.createElement("form");
-  fbInner.className = "fb-drawer-inner";
-
-  const kindDefs = [
-    { id: "comment", label: "Отзыв", ph: "Поделитесь впечатлениями — автор увидит заметку…" },
-    { id: "typo", label: "Опечатка", ph: "Укажите фразу с опечаткой или неточностью…" },
-    { id: "bug", label: "Баг", ph: "Опишите, что пошло не так — локация приложится автоматически…" },
-  ];
-  let curKind = cleanQuote ? "typo" : (ending ? "comment" : "bug");
-
-  const kindsRow = document.createElement("div");
-  kindsRow.className = "fb-kinds";
-  const kindBtns = [];
-
-  const ta = document.createElement("textarea");
-  ta.className = "fb-input";
-  ta.rows = 3;
-  ta.maxLength = 2000;
-
-  const syncKinds = () => {
-    for (const kb of kindBtns) {
-      kb.el.classList.toggle("is-active", kb.def.id === curKind);
-    }
-    const activeDef = kindDefs.find((d) => d.id === curKind) || kindDefs[0];
-    ta.placeholder = activeDef.ph;
-  };
-
-  for (const kd of kindDefs) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "fb-kind";
-    b.textContent = kd.label;
-    b.addEventListener("click", () => {
-      curKind = kd.id;
-      syncKinds();
-      ta.focus();
-    });
-    kindsRow.appendChild(b);
-    kindBtns.push({ def: kd, el: b });
-  }
-  syncKinds();
-
-  const fbFoot = document.createElement("div");
-  fbFoot.className = "fb-foot";
-  const locName = curScreen?.current_loc || "";
-  const fbMeta = document.createElement("span");
-  fbMeta.className = "fb-meta";
-  fbMeta.textContent = [locName ? `:${locName}` : "", curTurn ? `ход ${curTurn}` : ""].filter(Boolean).join(" · ");
-
-  const sendBtn = document.createElement("button");
-  sendBtn.type = "submit";
-  sendBtn.className = "fb-send";
-  sendBtn.textContent = "Отправить";
-  sendBtn.disabled = true;
-
-  fbFoot.append(fbMeta, sendBtn);
-
-  const fbStatus = document.createElement("div");
-  fbStatus.className = "fb-status";
-
-  ta.addEventListener("input", () => {
-    sendBtn.disabled = !ta.value.trim();
-    if (fbStatus.classList.contains("is-err")) {
-      fbStatus.textContent = "";
-      fbStatus.className = "fb-status";
-    }
-  });
-  ta.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape") return;
-    ev.stopPropagation();
-    if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter" && !sendBtn.disabled) {
-      ev.preventDefault();
-      fbInner.requestSubmit();
-    }
-  });
-
-  fbInner.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const txt = ta.value.trim();
-    if (!txt) return;
-    if (!apiMode || !tgInitData) {
-      fbStatus.textContent = "Отправка отзывов работает при запуске внутри Telegram.";
-      fbStatus.className = "fb-status is-err";
-      return;
-    }
-    sendBtn.disabled = true;
-    fbStatus.textContent = "Отправляю…";
-    fbStatus.className = "fb-status";
-    try {
-      const res = await fetch("./api/feedback", {
-        method: "POST",
-        headers: apiHeaders({ "content-type": "application/json" }),
-        body: JSON.stringify({
-          questId: curGame.id,
-          kind: curKind,
-          text: txt,
-          loc: locName,
-          turn: curTurn,
-          visitedLocs: Array.isArray(curScreen?.visited_locs) ? curScreen.visited_locs : [],
-          quest_sha256: curQuestSha,
-          screen_json: JSON.stringify(curScreen || null),
-        }),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.ok) {
-        throw new Error(data?.error || `HTTP ${res.status}`);
-      }
-      ta.value = "";
-      sendBtn.disabled = true;
-      fbStatus.textContent = curKind === "bug"
-        ? "✓ Багрепорт отправлен, спасибо!"
-        : "✓ Заметка записана, спасибо!";
-      fbStatus.className = "fb-status is-ok";
-    } catch (err) {
-      sendBtn.disabled = !ta.value.trim();
-      fbStatus.textContent = `Не удалось отправить: ${err?.message || "ошибка сети"}`;
-      fbStatus.className = "fb-status is-err";
-    }
-  });
-
-  fbInner.append(kindsRow, ta, fbFoot, fbStatus);
-  fbDrawer.appendChild(fbInner);
-
-  fbToggle.addEventListener("click", () => {
-    const open = fbBox.classList.toggle("is-open");
-    fbToggle.setAttribute("aria-expanded", open ? "true" : "false");
-    if (open) {
-      setTimeout(() => ta.focus(), 140);
-    }
-  });
-
-  if (cleanQuote) {
-    const quoted = cleanQuote.split("\n").map((line) => `> ${line}`).join("\n");
-    ta.value = `${quoted}\n\n`;
-    sendBtn.disabled = false;
-    fbBox.classList.add("is-open");
-    fbToggle.setAttribute("aria-expanded", "true");
-  }
-
-  fbBox.append(fbToggle, fbDrawer);
-  frag.appendChild(fbBox);
-
-  const sheetTitle = ending
-    ? `Конец игры · ${curGame.title}`
-    : (curGame.title || "Игра");
-  openSheet(sheetTitle, frag, null, "endmenu");
-
-  if (cleanQuote) {
-    requestAnimationFrame(() => {
-      ta.focus();
-      try {
-        const endPos = ta.value.length;
-        ta.setSelectionRange(endPos, endPos);
-      } catch {
-        /* ignore */
-      }
-    });
-  }
 }
 
 function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = false, isMenuOp = false } = {}) {
@@ -876,7 +513,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
   const turnEl = curTurnEl;
   const hasNewText = Boolean(screen?.text);
   const shouldEmitSegments = !sameFlow || hasNewText;
-  const overflowActive = isOverflowLoc(curGame, screen);
+  const overflowActive = manualOverflow || isOverflowLoc(curGame, screen);
   let textTarget = turnEl;
   if (overflowActive) {
     let wrap = turnEl.querySelector(":scope > .u-overflow-wrap");
@@ -961,7 +598,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
     });
     turnEl.appendChild(row);
     curLineEl = null;
-    if (!libraryOpen && !sheetKind) {
+    if (!libraryOpen && !overlays.getSheetKind()) {
       requestAnimationFrame(() => {
         inp.focus();
         selectDefaultText();
@@ -1043,7 +680,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
 
   if (!libraryOpen) {
     if (cleared || isInitial) {
-      if (!isPauseTick || !sheetKind) elStage.scrollTop = 0;
+      if (!isPauseTick || !overlays.getSheetKind()) elStage.scrollTop = 0;
     } else if (!sameFlow) {
       turnEl.scrollIntoView({ behavior: "smooth", block: "start" });
     }
@@ -1054,6 +691,41 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
   updateBench();
 }
 
+function performUndo() {
+  if (!sess || !curGame || libraryOpen || !undoStack.canUndo()) return false;
+  const sk = overlays.getSheetKind();
+  if (sk === "menu" || sk === "inv" || sk === "endmenu") {
+    overlays.closeSheet();
+  }
+  clearTimers();
+  const snap = undoStack.pop();
+  if (!snap) return false;
+  const locFrom = primaryScreenLoc(curScreen);
+  const restored = sess.loadState(snap.state, true);
+  if (!restored || !restored.ok || !restored.screen) {
+    syncToolsUI();
+    return false;
+  }
+  curTurn = snap.turn;
+  const locTo = primaryScreenLoc(restored.screen);
+  const ending = detectEnding(curGame, restored.screen);
+  playlog.recordEvent({
+    eventType: "undo",
+    turn: curTurn,
+    locFrom,
+    locTo,
+    visitedLocs: Array.isArray(restored.screen.visited_locs) ? restored.screen.visited_locs : [],
+    vmState: restored.screen.state || "",
+    endingKind: ending?.source || "",
+    endingLoc: ending?.label || (ending ? locTo : ""),
+  });
+  persistLocalSave(curGame.id, sess);
+  scheduleRemoteSave(curGame, sess, restored.screen, ending);
+  renderScreen(restored.screen, { isInitial: true });
+  syncToolsUI();
+  return true;
+}
+
 function doStep(fn, optsOrEcho = "") {
   if (!sess) return;
   const opts = typeof optsOrEcho === "string" ? { echoText: optsOrEcho, isUserMove: true } : (optsOrEcho || {});
@@ -1062,13 +734,17 @@ function doStep(fn, optsOrEcho = "") {
   const isUserMove = Boolean(opts.isUserMove);
 
   // Системные меню/листы не зависят от игровых пауз и cls
-  if (!isPauseTick && (sheetKind === "menu" || sheetKind === "inv")) {
-    closeSheet();
+  const sk = overlays.getSheetKind();
+  if (!isPauseTick && (sk === "menu" || sk === "inv")) {
+    overlays.closeSheet();
   }
   clearTimers();
   const locFrom = primaryScreenLoc(curScreen);
+  const undoSnap = (!isPauseTick && !isMenuOp && isUserMove && curScreen)
+    ? { state: sess.saveState(""), turn: curTurn, loc: locFrom }
+    : null;
   const t0 = performance.now();
-  const res = fn();
+  const res = fn(sess);
   perf.stepMs = performance.now() - t0;
   if (!res || !res.screen) return;
   if (!res.ok) {
@@ -1078,6 +754,9 @@ function doStep(fn, optsOrEcho = "") {
       activeTimer = setTimeout(() => doStep(() => sess.continuePause(), { isPauseTick: true }), ms);
     }
     return;
+  }
+  if (undoSnap && undoSnap.state && undoSnap.state.length) {
+    undoStack.push(undoSnap);
   }
 
   const ending = detectEnding(curGame, res.screen);
@@ -1122,136 +801,104 @@ function doStep(fn, optsOrEcho = "") {
   });
 }
 
-/* ===================== Оверлеи (%-меню, инвентарь, игры) ===================== */
+/* ===================== Оверлеи, пилюля и меню (webapp/overlays.mjs) ===================== */
 
 function syncBackButton() {
   if (!tg || !tgInitData) return;
-  const needBack = Boolean(sheetKind) || (libraryOpen && Boolean(curGame && sess));
+  const needBack = Boolean(overlays.getSheetKind()) || (libraryOpen && Boolean(curGame && sess));
   if (needBack) tg.BackButton?.show?.();
   else tg.BackButton?.hide?.();
 }
 
-function openSheet(title, contentEl, onClose = null, kind = "sys", subtitle = "") {
-  closeFabMenu();
-  sheetKind = kind;
-  elSheetTitle.textContent = title;
-  if (elSheetSub) {
-    const autoSub = (kind !== "inv" && kind !== "menu" && curGame)
-      ? (curGame.author || (curGame.isUserUpload ? (curGame.origName || "") : ""))
-      : "";
-    const subText = String(subtitle || autoSub || "").trim();
-    elSheetSub.textContent = subText;
-    elSheetSub.classList.toggle("hidden", !subText);
-  }
-  elSheetBody.innerHTML = "";
-  elSheetBody.appendChild(contentEl);
-  elSheet._onClose = onClose;
-  elBackdrop.classList.remove("hidden");
-  elSheet.classList.remove("hidden");
-  syncBackButton();
-}
+const overlays = createOverlaysController({
+  elStage,
+  elLog,
+  elBackdrop,
+  elSheet,
+  elSheetTitle,
+  elSheetSub,
+  elSheetBody,
+  elSheetClose,
+  elFab,
+  elFabMenu,
+  elMiClipBtn,
+  elMiClip,
+  elEndBtn,
+  elInvBtn,
+  tg,
+  tgInitData,
+  isApiMode: () => apiMode,
+  apiHeaders,
+  getCurGame: () => curGame,
+  getCurScreen: () => curScreen,
+  getCurInv: () => curInv,
+  getCurEnding: () => curEnding,
+  getCurTurn: () => curTurn,
+  getCurQuestSha: () => curQuestSha,
+  hasSession: () => Boolean(sess),
+  isLibraryOpen: () => libraryOpen,
+  getPrefs: () => prefs,
+  onThemeCycle: () => {
+    userPickedTheme = true;
+    const cur = document.documentElement.dataset.theme;
+    const idx = THEMES.findIndex((t) => t.id === cur);
+    prefs.theme = THEMES[(idx + 1) % THEMES.length].id;
+    savePrefs();
+    applyPrefs();
+  },
+  onFontDelta: (delta) => {
+    prefs.fontScale = clamp(Math.round((prefs.fontScale + delta) * 10) / 10, 0.75, 1.6);
+    savePrefs();
+    applyPrefs(document.documentElement.dataset.theme);
+  },
+  onToggleTopBar: () => {
+    prefs.showTopBar = !prefs.showTopBar;
+    savePrefs();
+    applyPrefs(document.documentElement.dataset.theme);
+    syncTopBarTitle();
+  },
+  onToggleClip: () => {
+    prefs.clipLong = !prefs.clipLong;
+    savePrefs();
+    applyPrefs(document.documentElement.dataset.theme);
+  },
+  onRestart: () => {
+    if (curGame) startGame(curGame, { fresh: true });
+  },
+  onShowLibrary: () => showLibrary(),
+  onStartGame: (g) => startGame(g),
+  onPrepareGameSwitch: () => prepareGameSwitch(),
+  resolveNextGame,
+  getGameDoneState,
+  toggleGameDone,
+  doStep,
+  onSyncBackButton: () => syncBackButton(),
+  onToolsChange: () => syncToolsUI(),
+});
 
-function closeSheet(invokeHook = false) {
-  const cb = elSheet._onClose;
-  elSheet._onClose = null;
-  sheetKind = "";
-  elBackdrop.classList.add("hidden");
-  elSheet.classList.add("hidden");
-  syncBackButton();
-  if (invokeHook && typeof cb === "function") cb();
-}
+const closeFabMenu = () => overlays.closeFabMenu();
+const closeSheet = (invokeHook = false) => overlays.closeSheet(invokeHook);
+const openChoiceMenu = (screen) => overlays.openChoiceMenu(screen);
+const openInventory = () => overlays.openInventory();
 
-function openChoiceMenu(screen) {
-  const frag = document.createDocumentFragment();
-  const items = (screen.menu_items || []).filter((m) => !m.is_phantom);
-  for (const it of items) {
-    const btn = document.createElement("button");
-    btn.className = "u-btn";
-    btn.type = "button";
-    btn.textContent = it.text;
-    const isSub = Boolean(it.is_menu);
-    btn.addEventListener("click", () =>
-      doStep(() => sess.action(it.action_id, it.text), {
-        echoText: isSub ? "" : it.text,
-        isUserMove: !isSub,
-        isMenuOp: isSub,
-        auditType: "menu",
-        actionText: it.text || "",
-        actionArg: it.action_id || "",
-      })
-    );
-    frag.appendChild(btn);
-  }
-  openSheet(
-    screen.menu_title || "Выбор",
-    frag,
-    () => {
-      if (curScreen?.state === "menu") doStep(() => sess.cancelMenu(), { isMenuOp: true, auditType: "mcancel" });
-    },
-    "menu"
-  );
-}
+elUndoBtn?.addEventListener("click", () => {
+  performUndo();
+});
 
-function openInventory() {
-  const frag = document.createDocumentFragment();
-  const items = curInv.items || [];
-  const globals = curInv.global_actions || [];
-  if (!items.length && !globals.length) {
-    const p = document.createElement("div");
-    p.textContent = "Инвентарь пуст.";
-    frag.appendChild(p);
-  } else {
-    for (const ga of globals) {
-      const btn = document.createElement("button");
-      btn.className = "u-btn";
-      btn.type = "button";
-      btn.textContent = ga.name || "Действие";
-      btn.addEventListener("click", () =>
-        doStep(() => sess.invUse(ga.label_idx), {
-          echoText: ga.name || "",
-          isUserMove: true,
-          auditType: "inv",
-          actionText: ga.name || "",
-          actionArg: String(ga.label_idx),
-        })
-      );
-      frag.appendChild(btn);
-    }
-    for (const it of items) {
-      const card = document.createElement("div");
-      card.className = "inv-item";
-      const name = document.createElement("div");
-      name.className = "inv-name";
-      const disp = it.display_name || it.name || "Предмет";
-      const qty = Number(it.amount ?? 1);
-      name.textContent = qty > 1 && !disp.includes(`(${qty})`) ? `${disp} ×${qty}` : disp;
-      card.appendChild(name);
-      if (it.actions && it.actions.length) {
-        const acts = document.createElement("div");
-        acts.className = "inv-acts";
-        for (const a of it.actions) {
-          const btn = document.createElement("button");
-          btn.className = "u-btn";
-          btn.type = "button";
-          btn.textContent = a.name || "Использовать";
-          btn.addEventListener("click", () =>
-            doStep(() => sess.invUse(a.label_idx), {
-              echoText: `${disp}: ${a.name || ""}`,
-              isUserMove: true,
-              auditType: "inv",
-              actionText: `${disp}: ${a.name || ""}`,
-              actionArg: String(a.label_idx),
-            })
-          );
-          acts.appendChild(btn);
-        }
-        card.appendChild(acts);
-      }
-      frag.appendChild(card);
-    }
-  }
-  openSheet("Инвентарь", frag, null, "inv");
-}
+elOvBtn?.addEventListener("click", () => {
+  if (!curGame || !sess || libraryOpen) return;
+  manualOverflow = !manualOverflow;
+  overflowFitted = false;
+  if (curScreen) renderScreen(curScreen, { isInitial: true });
+  syncToolsUI();
+});
+
+elMuteBtn?.addEventListener("click", () => {
+  prefs.muted = !prefs.muted;
+  savePrefs();
+  applyPrefs(document.documentElement.dataset.theme);
+  syncToolsUI();
+});
 
 const libraryCtrl = createLibraryController({
   elLibrary,
@@ -1277,6 +924,10 @@ function prepareGameSwitch() {
   revokeBlobs();
   closeFabMenu();
   closeSheet();
+  undoStack.clear();
+  manualOverflow = false;
+  overlays.setToolsOpen(false);
+  overlays.resetPill();
   libraryOpen = false;
   elLibrary.classList.add("hidden");
   elLog.classList.remove("hidden");
@@ -1284,16 +935,9 @@ function prepareGameSwitch() {
   curTurnEl = null;
   curLineEl = null;
   curEnding = null;
-  endingAwake = false;
-  endingNudgeDismissed = false;
-  stopEndingNudge();
   elInvBtn?.classList.add("hidden");
   elFitBtn?.classList.add("hidden");
-  if (elEndBtn) {
-    elEndBtn.classList.remove("is-shown", "is-ending-awake", "is-nudging");
-    elEndBtn.setAttribute("aria-hidden", "true");
-    elEndBtn.tabIndex = -1;
-  }
+  syncToolsUI();
   elStage.scrollTop = 0;
   syncBackButton();
 }
@@ -1312,12 +956,14 @@ function showLibrary() {
   startGameSeq++;
   closeFabMenu();
   closeSheet();
+  overlays.setToolsOpen(false);
   playlog.pauseRun({ keepalive: false });
   flushRemoteSave();
   libraryOpen = true;
   elLog.classList.add("hidden");
   elLibrary.classList.remove("hidden");
   renderLibrary();
+  syncTopBarTitle();
   elStage.scrollTop = 0;
   syncInventoryUI();
   syncBackButton();
@@ -1328,6 +974,7 @@ function hideLibrary() {
   elLibrary.classList.add("hidden");
   elLog.classList.remove("hidden");
   playlog.resumeRun();
+  syncTopBarTitle();
   syncInventoryUI();
   syncBackButton();
 }
@@ -1385,7 +1032,11 @@ async function startGame(game, { fresh = false } = {}) {
   curGame = game;
   curQuestSha = "";
   curTurn = 0;
+  undoStack.clear();
+  manualOverflow = false;
+  overlays.setToolsOpen(false);
   document.title = game.title || "FireURQ";
+  syncTopBarTitle();
 
   // Обновляем ?game= в адресной строке для быстрого F5
   try {
@@ -1510,90 +1161,7 @@ async function startGame(game, { fresh = false } = {}) {
   );
 }
 
-/* ===================== Плавающее меню и горячие клавиши ===================== */
-
-function closeFabMenu() {
-  elFabMenu.classList.add("hidden");
-  elFab.setAttribute("aria-expanded", "false");
-}
-
-function hasOverflowingUnbrokenLines() {
-  if (libraryOpen || !elLog) return false;
-  const lines = elLog.querySelectorAll(".u-line:not(.u-has-links)");
-  if (!lines.length) return false;
-  const htmlEl = document.documentElement;
-  const wasClipped = htmlEl.classList.contains("clip-long");
-  if (!wasClipped) htmlEl.classList.add("clip-long");
-  let found = false;
-  for (const ln of lines) {
-    if (ln.closest(".u-overflow-wrap")) continue;
-    if (ln.scrollWidth > ln.clientWidth + 2) {
-      found = true;
-      break;
-    }
-  }
-  if (!wasClipped) htmlEl.classList.remove("clip-long");
-  return found;
-}
-
-function syncClipMenuItem() {
-  if (!elMiClipBtn) return;
-  const show = hasOverflowingUnbrokenLines();
-  elMiClipBtn.classList.toggle("hidden", !show);
-  if (elMiClip) elMiClip.textContent = prefs.clipLong ? "Вкл" : "Выкл";
-}
-
-elFab.addEventListener("click", (ev) => {
-  ev.stopPropagation();
-  const open = elFabMenu.classList.toggle("hidden") === false;
-  if (open) syncClipMenuItem();
-  elFab.setAttribute("aria-expanded", String(open));
-});
-
-document.addEventListener("click", (ev) => {
-  if (!elFabMenu.classList.contains("hidden") && !elFabMenu.contains(ev.target) && ev.target !== elFab) {
-    closeFabMenu();
-  }
-});
-
-elInvBtn.addEventListener("click", () => {
-  closeFabMenu();
-  openInventory();
-});
-
-elFabMenu.addEventListener("click", (ev) => {
-  const btn = ev.target.closest("[data-act]");
-  if (!btn || btn.disabled) return;
-  const act = btn.dataset.act;
-  if (act === "theme") {
-    userPickedTheme = true;
-    const cur = document.documentElement.dataset.theme;
-    const idx = THEMES.findIndex((t) => t.id === cur);
-    prefs.theme = THEMES[(idx + 1) % THEMES.length].id;
-    savePrefs();
-    applyPrefs();
-  } else if (act === "font-dec") {
-    prefs.fontScale = clamp(Math.round((prefs.fontScale - 0.1) * 10) / 10, 0.75, 1.6);
-    savePrefs();
-    applyPrefs(document.documentElement.dataset.theme);
-  } else if (act === "font-inc") {
-    prefs.fontScale = clamp(Math.round((prefs.fontScale + 0.1) * 10) / 10, 0.75, 1.6);
-    savePrefs();
-    applyPrefs(document.documentElement.dataset.theme);
-  } else if (act === "clip") {
-    prefs.clipLong = !prefs.clipLong;
-    savePrefs();
-    applyPrefs(document.documentElement.dataset.theme);
-  } else if (act === "restart") {
-    closeFabMenu();
-    if (curGame) startGame(curGame, { fresh: true });
-  } else if (act === "games") {
-    showLibrary();
-  }
-});
-
-elBackdrop.addEventListener("click", () => closeSheet(true));
-elSheetClose.addEventListener("click", () => closeSheet(true));
+/* ===================== События жизненного цикла и горячие клавиши ===================== */
 
 document.addEventListener("visibilitychange", () => {
   const vis = document.visibilityState === "visible";
@@ -1635,6 +1203,14 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
   if (!elSheet.classList.contains("hidden") || libraryOpen) return;
+  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey &&
+      (ev.code === "KeyZ" || ev.key === "z" || ev.key === "Z" || ev.key === "я" || ev.key === "Я")) {
+    if (undoStack.canUndo()) {
+      ev.preventDefault();
+      performUndo();
+    }
+    return;
+  }
   if (curScreen?.state === "anykey") {
     ev.preventDefault();
     const kc = ev.key.length === 1 ? ev.key.charCodeAt(0) : (ev.keyCode || 13);
@@ -1704,6 +1280,7 @@ function syncTelegramSafeArea() {
   const bottom = (Number(sa?.bottom) || 0) + (Number(csa?.bottom) || 0);
   const left = (Number(sa?.left) || 0) + (Number(csa?.left) || 0);
   const right = (Number(sa?.right) || 0) + (Number(csa?.right) || 0);
+  root.setProperty("--safe-status-top", `${Math.max(0, Math.round(Number(sa?.top) || 0))}px`);
   root.setProperty("--safe-top", `${Math.max(0, Math.round(top))}px`);
   root.setProperty("--safe-bottom", `${Math.max(0, Math.round(bottom))}px`);
   root.setProperty("--safe-left", `${Math.max(0, Math.round(left))}px`);

@@ -21,9 +21,11 @@ export function loadPrefs(storage = globalThis.localStorage) {
       theme: THEMES.some((t) => t.id === raw.theme) ? raw.theme : "urq_dos",
       fontScale: typeof raw.fontScale === "number" ? clamp(raw.fontScale, 0.75, 1.6) : 1,
       clipLong: typeof raw.clipLong === "boolean" ? raw.clipLong : false,
+      showTopBar: typeof raw.showTopBar === "boolean" ? raw.showTopBar : false,
+      muted: typeof raw.muted === "boolean" ? raw.muted : false,
     };
   } catch {
-    return { theme: "urq_dos", fontScale: 1, clipLong: false };
+    return { theme: "urq_dos", fontScale: 1, clipLong: false, showTopBar: false, muted: false };
   }
 }
 
@@ -571,4 +573,39 @@ export function createPlaylogClient({
     getRunId,
     getRunKey,
   };
+}
+
+export function createUndoStack(maxDepth = 40) {
+  const limit = Math.max(1, Number(maxDepth) || 40);
+  const stack = [];
+
+  function push({ state, turn = 0, loc = "" } = {}) {
+    if (!state || !state.length) return false;
+    const copy = state instanceof Uint8Array ? new Uint8Array(state) : Uint8Array.from(state);
+    stack.push({
+      state: copy,
+      turn: Number(turn) || 0,
+      loc: String(loc || ""),
+    });
+    while (stack.length > limit) stack.shift();
+    return true;
+  }
+
+  function pop() {
+    return stack.length > 0 ? stack.pop() : null;
+  }
+
+  function clear() {
+    stack.length = 0;
+  }
+
+  function size() {
+    return stack.length;
+  }
+
+  function canUndo() {
+    return stack.length > 0;
+  }
+
+  return { push, pop, clear, size, canUndo };
 }

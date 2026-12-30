@@ -25,7 +25,8 @@
 :root {
   --font-scale: 1;
   --col-max: 42rem;
-  --safe-top: calc(var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px));
+  --safe-status-top: var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-top: calc(var(--safe-status-top) + var(--tg-content-safe-area-inset-top, 0px));
   --safe-bottom: calc(var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--tg-content-safe-area-inset-bottom, 0px));
   --safe-left: max(var(--tg-safe-area-inset-left, 0px), env(safe-area-inset-left, 0px));
   --safe-right: max(var(--tg-safe-area-inset-right, 0px), env(safe-area-inset-right, 0px));
@@ -191,16 +192,20 @@ body {
   display: none;
 }
 
-/* Основная сцена: скроллится строго между верхней маской и нижней панелью */
+/* Основная сцена: при скрытой шапке текст уходит при скролле за кнопки TG */
 .stage {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   padding:
-    0.85rem
+    max(0.85rem, var(--safe-top))
     clamp(0.9rem, 3.5vw, 1.8rem)
     1.5rem;
+}
+
+html.show-topbar .stage {
+  padding-top: 0.65rem;
 }
 
 .log {
@@ -593,6 +598,15 @@ html[data-theme="urq_dos"] .u-input {
   animation: pill-awake 400ms cubic-bezier(0.22, 1.24, 0.36, 1) forwards;
 }
 
+.center-pill.is-shown.is-tools-open {
+  opacity: 0.88;
+}
+
+.center-pill.is-shown.is-tools-open .pill-body {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
 .center-pill.is-shown.is-nudging .pill-body {
   animation: pill-nudge 560ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }
@@ -977,13 +991,36 @@ html[data-theme="urq_dos"] .u-input {
   outline: none;
 }
 
-/* Непрозрачная верхняя маска строго под статус-бар и системные пилюли Telegram */
+/* Опциональная верхняя шапка: скрыта по умолчанию, по тогглу показывает название по центру между кнопками TG */
 .safe-top-mask {
+  display: none;
   flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-height: max(2.2rem, var(--safe-top));
   height: var(--safe-top);
+  padding: var(--safe-status-top) clamp(5.6rem, 26vw, 8.8rem) 0;
   background: var(--bg);
   position: relative;
   z-index: 40;
+}
+
+html.show-topbar .safe-top-mask {
+  display: flex;
+}
+
+.top-title {
+  display: block;
+  max-width: 100%;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--muted);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: none;
 }
 
 /* Компактная нижняя панель под большим пальцем: меню слева, инвентарь справа */
@@ -1025,7 +1062,7 @@ body.kb-open .bottombar {
   gap: 0.1rem;
 }
 
-.fab, .fit-btn, .inv-btn {
+.fab, .fit-btn, .inv-btn, .tool-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1043,20 +1080,40 @@ body.kb-open .bottombar {
   transition: opacity 0.14s ease, color 0.14s ease, transform 0.14s ease;
 }
 
+.tool-btn {
+  min-width: 2.05rem;
+  padding: 0 0.32rem;
+}
+
 .fab:hover, .fab:focus-visible,
 .fit-btn:hover, .fit-btn:focus-visible,
-.inv-btn:hover, .inv-btn:focus-visible {
+.inv-btn:hover, .inv-btn:focus-visible,
+.tool-btn:hover:not(:disabled), .tool-btn:focus-visible:not(:disabled) {
   color: var(--fg);
   opacity: 1;
   outline: none;
 }
 
-.fit-btn.is-active {
+.fit-btn.is-active,
+.tool-btn.is-active {
   color: var(--ok);
   opacity: 1;
 }
 
-.fab:active, .fit-btn:active, .inv-btn:active {
+.tool-btn:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.tool-btn.is-muted .snd-on {
+  display: none;
+}
+
+.tool-btn:not(.is-muted) .snd-off {
+  display: none;
+}
+
+.fab:active, .fit-btn:active, .inv-btn:active, .tool-btn:active:not(:disabled) {
   transform: scale(0.94);
 }
 
@@ -2014,30 +2071,46 @@ html[data-theme="urq_dos"] .fb-send {
   body {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: var(--safe-top) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  html.show-topbar body {
+    grid-template-rows: max(2.1rem, var(--safe-top)) minmax(0, 1fr);
   }
 
   .safe-top-mask {
     grid-column: 1 / -1;
     grid-row: 1;
     height: 100%;
+    min-height: 0;
   }
 
   .stage {
     grid-column: 1;
-    grid-row: 2;
-    padding-top: 0.5rem;
+    grid-row: 1;
+    padding-top: max(0.5rem, var(--safe-top));
     padding-left: max(0.85rem, var(--safe-left));
     padding-right: 0.75rem;
     padding-bottom: max(0.9rem, var(--safe-bottom));
   }
 
+  html.show-topbar .stage {
+    grid-row: 2;
+    padding-top: 0.45rem;
+  }
+
   .bottombar {
     grid-column: 2;
-    grid-row: 2;
+    grid-row: 1;
     height: 100%;
+    padding-top: var(--safe-top);
     padding-bottom: var(--safe-bottom);
     padding-right: var(--safe-right);
+  }
+
+  html.show-topbar .bottombar {
+    grid-row: 2;
+    padding-top: 0;
   }
 
   .bottombar-row {

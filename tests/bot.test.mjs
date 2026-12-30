@@ -492,11 +492,11 @@ describe("webapp/storage.mjs (prefs, marks, local/remote saves)", () => {
 
   it("loads/clamps prefs and toggles marks with user override over auto-completed", () => {
     const st = makeMockStorage();
-    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true }));
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true });
+    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true, showTopBar: true, muted: true }));
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true, showTopBar: true, muted: true });
 
     st.setItem(webappStorage.PREFS_KEY, "{broken");
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false });
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false, showTopBar: false, muted: false });
 
     const marks = webappStorage.createMarksStore(st);
     const game = { id: "hamster1", completed: true };
@@ -1008,5 +1008,32 @@ describe("Audit fixes (contract, initData HMAC, SSRF/encoding, toggleDone & paus
     const think = pl.recordEvent({ eventType: "btn", turn: 2, locFrom: "a", locTo: "b" });
     assert.equal(think, 3000);
     await pl.flush();
+  });
+
+  it("manages bounded undo snapshots with isolated Uint8Array copies", () => {
+    const u = webappStorage.createUndoStack(3);
+    assert.equal(u.canUndo(), false);
+    assert.equal(u.pop(), null);
+
+    const b1 = new Uint8Array([1, 2, 3]);
+    assert.equal(u.push({ state: b1, turn: 1, loc: "start" }), true);
+    b1[0] = 99; // мутация исходного буфера не должна менять снимок в стеке
+    assert.equal(u.push({ state: new Uint8Array([4, 5]), turn: 2, loc: "hall" }), true);
+    assert.equal(u.push({ state: new Uint8Array([6, 7]), turn: 3, loc: "room" }), true);
+    assert.equal(u.push({ state: new Uint8Array([8, 9]), turn: 4, loc: "exit" }), true);
+    assert.equal(u.size(), 3); // самый старый (turn 1) вытеснен
+
+    const s4 = u.pop();
+    assert.equal(s4.turn, 4);
+    assert.deepEqual(s4.state, new Uint8Array([8, 9]));
+    assert.equal(u.pop().turn, 3);
+    assert.equal(u.pop().turn, 2);
+    assert.equal(u.canUndo(), false);
+
+    assert.equal(u.push({ state: new Uint8Array(0), turn: 5 }), false);
+    const b2 = new Uint8Array([10, 20]);
+    u.push({ state: b2, turn: 5, loc: "a" });
+    b2[0] = 77;
+    assert.deepEqual(u.pop().state, new Uint8Array([10, 20]));
   });
 });
