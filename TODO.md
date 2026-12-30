@@ -37,18 +37,31 @@
   - Модалка, шапка и пилюля: «Игра пройдена» — чистый чекбокс без заливки и рамок; «Далее / Заново / Игры» — отчётливые кнопки во всех темах; шапка включена по умолчанию (`showTopBar: true`) и открывает модалку по клику; пилюля нейтрально-серая без залипания на таче и с плавным маячком «нового сообщения» вместо дёргания.
   - Меню `≡` и библиотека: масштабирование меню от `--font-scale`, глобальный переключатель **«Автоподгон»** (`autofit`, точечно на `overflow`-локациях без порчи обычных абзацев, рядом с «Обрезать строки», которая по умолчанию `Выкл`); убран переключатель `1·2·3` и спираль в библиотеке — оставлен чистый стиль круглых пилюль с фоном во всех темах.
 - [x] **Визуальные эффекты `effects` из `hooks` (`webapp/fx.mjs`, `webapp/logic.mjs`, `webapp/app.mjs`):** лениво подгружаемый zero-deps модуль `fx.mjs` (Canvas 2D частицы/волны + Web Animations API тряска/вспышка + Telegram `HapticFeedback`, 0 строк в `style.css`, поддержка `firework`, `blast`, `boom`, `earthquake`, `flash` и `prefers-reduced-motion`).
-- [ ] **Последовательный вывод `image` в headless/WASM (`fireurq-sdl/src/f2_headless.c` + `webapp/app.mjs`):**
-  - В `webapp/app.mjs` уже исправлен баг вставки фолбэк-картинок в конец локации после `.u-overflow-wrap` и добавлена поддержка инлайн-сегментов `sg.image`.
-  - В `fireurq-sdl` (`f2_headless.c` / `f2_headless.h`, F2HL v5) нужно дописать инлайн-сегмент `image` прямо в поток `segments[]` (с сохранением в `F2HL`, чтобы картинки не пропадали на F5/Undo и выводились строго в точке вызова оператора между `pln`, как в десктопе).
-- [ ] **Прочие настройки Mini App:** тоггл **«Красная строка»** (отступ первой строки абзаца), опциональные поля `cols` / `fontScale` в `catalog.json`, аккуратное центрирование колонки `urq_dos` и опциональные игровые настройки (`noecho`, `autofocus`, `hidehotkeys`).
-- [ ] **Наполнение метаданных каталога (#186) и разбор `witch.qst`:** проставлены годы (`year`) и десятилетия для **36/37** игр (остался только `hamster5` — проверяется дата в архиве/кэше VPS); разобрать баги в `games/witch/witch/witch.qst` (лишнее `:` в строке 905 и др.).
+- [x] **Последовательный вывод `image` и очередь `audio[]` в ядре (`fireurq-sdl` `v0.2.115` + `webapp/app.mjs`):** оператор `image` в `f2_headless.c` вставляет инлайн-сегменты (`image`, `img_rect`) прямо в поток `segments[]` с сохранением в `F2HL v5`; добавлена упорядоченная очередь `audio[]` (`play`/`music`/`fademusic`/`voice`/`is_music`) и поддержка `sg.image` в `webapp/app.mjs`.
+- [ ] **Наполнение метаданных каталога (#186) и разбор `witch.qst`:** проставлены годы (`year`) и десятилетия для **36/37** игр (остался только `hamster5`); разобрать баги в `games/witch/witch/witch.qst` (лишнее `:` в строке 905 и др.).
 
-## Среднесрочный роудмап (ядро WASM и механики)
+## Архитектурный роадмап WASM ↔ Mini App (подробно в [`ROADMAP_ARCHITECTURE.md`](ROADMAP_ARCHITECTURE.md))
+
+> Единый SSOT-план без дублирования логики между десктопом (`fireurq-sdl.exe`), чат-ботом и Mini App (полная таблица всех 322 символов URQL, ролей C11-модулей, мобильных режимов и инвариантов — в `ROADMAP_ARCHITECTURE.md`).
+
+- [ ] **Этап A (`fireurq-sdl` `v0.2.116–v0.2.117` — SSOT-хост и полный поток стилей):**
+  - Единый `f2_host_common.h/.c` (`k_dos_colors`, `ARGB`, парсеры `IMAGE`/`FADEMUSIC`/`VOICE`, `F2HostViewState`, 43 `host_vars`) без дублей в `f2_vm_bridge.c` и `f2_headless.c` + `urq_img_probe_mem()` в Слое 0.
+  - Подключение готовых `f2_config.c` (все 93 `style_*` + `f2_style_resolve_masked`), `f2_font_spec.c`, `urq_xml.c` и `f2_skin_load_xml_mem()` в `F2HeadlessSession` (`F2HL v6`); перенос всех 19 токенов `F2MarkupStyle`, потоковых `textcolor`/`textalign`/`textfont`/`outline`/`shadow` и блока `ui`/`scene` (строго дельтой в JSON).
+- [ ] **Этап B (`AssetResolver` + HTTP `Range` + звук в Mini App):**
+  - `GET /playqst/api/asset/:id/<rel>` (allowlist расширений, `ETag`, `Range 206`), клиентский `webapp/assets.mjs` (`.qsz` → API/XAMPP) и ленивый `webapp/audio.mjs` поверх очереди `audio[]` (привязан к `🔊/🔇` и `cur_music`; проверка на `dvl`, `mines`, `witch.qsz`).
+- [ ] **Этап C (Применение стилей URQL + единый реестр настроек `GAME_SETTING_RULES`):**
+  - Единая таблица настроек (`theme`, `monospace`, `overflow`, `autofit`, `clipLong`, `cols`, `fontScale`, `decorMode`, `noecho`, `indent` / «Красная строка») с контрактным тестом в `tests/bot.test.mjs`.
+  - Полное применение `segments[]` (цвета, `bg`, размеры, `FontFace`, обводка, тень), `ui`, дельты `style` (CSS-переменные со сбросом на `perkill style_*`) и центрирование `urq_dos`.
+- [ ] **Этап D (`fireurq-sdl` `v0.2.118` — C11-декораторы в WASM без JS-дубля):**
+  - Выделение `src/f2_decor_render.c` + `#ifndef F2_HL_NO_WIDGETS`; два профиля в `build_wasm.py` (`tgcloud` без декораторов; `wasm` с полным `F2DecorManager`, `F2Decor v9` в `F2HL`, `host.on_find_action`, `sess.tick(dtMs)` и `sess.setViewport(w, h)`).
+- [ ] **Этап E (Ленивый `webapp/decor.mjs` и мобильные режимы):**
+  - Фаза E1: режим `banner` + HUD для пассивных иллюстраций/текста (сразу оживляет 6 сцен `witch.qst`).
+  - Фаза E2: масштабируемые режимы `split` / `canvas`, `CLICKAREA`/`IMGBUTTON`/`TEXTBUTTON`, `rAF`-тик при `decor_anim === true`, `draggable`, XSS-safe `<img src="blob:...">` для SVG.
+
+## Среднесрочный роудмап (механики и масштаб каталога)
 
 - [ ] **Условные `hooks` в `catalog.json`:** кроме имени метки поддержать условия по значениям переменных и наличию предметов в инвентаре (без правки исходника `.qst`, идея Михаила Баланова).
-- [ ] **Звук и музыка в Mini App (`play` / `music` / `voice`):** экспорт `audio_events` в `fireurq-sdl/src/f2_headless.c` и воспроизведение локальных `.mp3`/`.ogg`/`.wav` из папок игр и `.qsz` (звуки для `dvl` и `mines` уже лежат в `games/`).
 - [ ] **Ручные слоты сохранения/загрузки** в системном меню Mini App.
-- [ ] **Декораторы (`decoradd`) в WASM:** экспорт состояния декораторов из `f2_headless.c` и рендер в Mini App для графических квестов.
 - [ ] **Масштабирование каталога под весь Рилархив:** опциональное сворачивание циклов (`cycle: true`) в сводную строку с прогрессом (`✓ 2/9`) и витрина `featured: true` при росте числа игр свыше 100+.
 
 ## Долгосрочный роудмап (аналитика и экосистема)
