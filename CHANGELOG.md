@@ -1,5 +1,8 @@
 # История изменений playqst_bot
 
+## 2026-12-31 — Годы выхода и десятилетия по архивам rilarhiv.ru (36/37 игр каталога)
+- **Каталог (`games/catalog.json`, `TODO.md`):** по датам оригинальных `.qst`/`.qsz` внутри архивов `rilarhiv.ru` проставлены годы (`year`) и теги десятилетий ещё для 8 игр: `hamster2` (`2001`), `hamster3` (`2002`), `hamster4` (`2006`), `hamster_twilight` (`2004`), `hamster6` (`2012`), `ayk` (`2008`), `turnir` (`2002`), `vzh8` (`2011`) — всего заполнено 36/37 игр.
+
 ## 2026-12-30 — Возврат цикла murq, игнор отладочной witch/, год teenbull и фикс вывода image в Mini App
 - **Каталог и деплой (`games/catalog.json`, `.gitignore`, `sync_vps.py`, `tests/bot.test.mjs`):**
   - Возвращён `"cycle": true` для категории `murq` (игры одного конкурса МурКон).

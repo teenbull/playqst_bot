@@ -133,19 +133,21 @@
       "id": "hamster2",
       "title": "Хомяк Семён: Крутой спуск",
       "author": "Triangle",
+      "year": 2001,
       "description": "Продолжение побега: путь вниз со стола и новые опасности.",
       "url": "http://rilarhiv.ru/urq/Semen.rar",
       "entry": "hamster2.qst",
-      "categories": ["classic", "hamster"]
+      "categories": ["classic", "hamster", "2000s"]
     },
     {
       "id": "hamster3",
       "title": "Хомяк Семён: На полу",
       "author": "Triangle",
+      "year": 2002,
       "description": "Третья часть приключений отважного хомяка.",
       "url": "http://rilarhiv.ru/urq/Semen.rar",
       "entry": "hamster3.qst",
-      "categories": ["hamster"],
+      "categories": ["hamster", "2000s"],
       "hooks": {
         "end": {
           "ending": true
@@ -156,10 +158,11 @@
       "id": "hamster4",
       "title": "Хомяк Семён: Жизнь жуков",
       "author": "Triangle",
+      "year": 2006,
       "description": "Четвёртая часть серии о хомяке Семёне.",
       "url": "http://rilarhiv.ru/urq/Semen.rar",
       "entry": "hamster4.qst",
-      "categories": ["hamster"],
+      "categories": ["hamster", "2000s"],
       "hooks": {
         "lezt": {
           "ending": true
@@ -184,10 +187,11 @@
       "id": "hamster6",
       "title": "Хомяк Семён: В роще",
       "author": "Simple и Apromix",
+      "year": 2012,
       "description": "Шестая часть цикла: приключения Семёна в роще.",
       "url": "http://rilarhiv.ru/urq/hamster6.rar",
       "entry": "hamster6.qst",
-      "categories": ["hamster"],
+      "categories": ["hamster", "2010s"],
       "next": null,
       "hooks": {
         "final": {
@@ -199,10 +203,11 @@
       "id": "hamster_twilight",
       "title": "Хомяк Семён: Побег в сумраке",
       "author": "Сборник",
+      "year": 2004,
       "description": "Дополнительная история о хомяке Семёне.",
       "url": "http://rilarhiv.ru/urq/Semen.rar",
       "entry": "Semion.qst",
-      "categories": ["hamster"],
+      "categories": ["hamster", "2000s"],
       "next": null
     },
     {
@@ -231,9 +236,10 @@
       "id": "ayk",
       "title": "Айк, по дороге домой",
       "author": "Platov",
+      "year": 2008,
       "description": "Добрая история о приключениях ирландского терьера.",
       "file": "ayk/ayk.qst",
-      "categories": ["classic"],
+      "categories": ["classic", "2000s"],
       "hooks": {
         "17": {
           "ending": true,
@@ -256,10 +262,11 @@
       "id": "turnir",
       "title": "Рыцарский турнир",
       "author": "FredKruger",
+      "year": 2002,
       "description": "Классический рыцарский квест с поединками и выбором снаряжения.",
       "url": "http://rilarhiv.ru/urq/TURNIR.rar",
       "entry": "TURNIR11.qst",
-      "categories": ["classic"]
+      "categories": ["classic", "2000s"]
     },
     {
       "id": "qquest",
@@ -333,10 +340,11 @@
       "id": "vzh8",
       "title": "ВЖЖ!-8, или Извини, Фатуус...",
       "author": "Вячеслав Добранов",
+      "year": 2011,
       "description": "Юмористическое фэнтези про спасение принцессы не из того замка.",
       "url": "http://rilarhiv.ru/urq/vzh-8.rar",
       "entry": "vzh-8.qsz",
-      "categories": ["classic"]
+      "categories": ["classic", "2010s"]
     },
     {
       "id": "lift1",
