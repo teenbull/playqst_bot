@@ -521,7 +521,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
       const prevTurn = elLog.lastElementChild;
       const echo = document.createElement("div");
       echo.className = "u-echo";
-      echo.textContent = `▸ ${echoText}`;
+      echo.textContent = `→ ${echoText}`;
       if (prevTurn) prevTurn.appendChild(echo);
       else elLog.appendChild(echo);
     }

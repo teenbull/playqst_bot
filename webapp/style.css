@@ -701,6 +701,7 @@ html[data-theme="urq_dos"] .u-input:focus {
 }
 
 .pill-body {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -711,14 +712,29 @@ html[data-theme="urq_dos"] .u-input:focus {
   border-radius: 999px;
   background: color-mix(in srgb, var(--fg) 9%, transparent);
   overflow: hidden;
-  transform-origin: center center;
+  transform-origin: center bottom;
   transition:
-    height 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    padding 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 180ms ease,
-    background-color 180ms ease,
+    height 400ms cubic-bezier(0.34, 1.38, 0.64, 1),
+    width 400ms cubic-bezier(0.34, 1.38, 0.64, 1),
+    padding 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease,
+    background-color 220ms ease,
     transform 160ms ease;
+}
+
+.pill-body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    108deg,
+    transparent 20%,
+    color-mix(in srgb, var(--fg) 19%, transparent) 50%,
+    transparent 80%
+  );
+  transform: translate3d(-125%, 0, 0);
+  opacity: 0;
 }
 
 .center-pill.is-shown:focus-visible {
@@ -749,7 +765,7 @@ html[data-theme="urq_dos"] .u-input:focus {
 }
 
 .center-pill.is-shown:active .pill-body {
-  transform: scale(0.98, 0.92);
+  transform: scale(0.985, 0.92);
 }
 
 .center-pill.is-shown.is-ending-awake {
@@ -759,9 +775,8 @@ html[data-theme="urq_dos"] .u-input:focus {
 .center-pill.is-shown.is-ending-awake .pill-body {
   height: 1.44rem;
   padding: 0 0.65rem;
-  border-color: color-mix(in srgb, var(--fg) 28%, transparent);
-  background: color-mix(in srgb, var(--fg) 15%, transparent);
-  animation: pill-awake 400ms cubic-bezier(0.22, 1.24, 0.36, 1) forwards;
+  border-color: color-mix(in srgb, var(--fg) 26%, transparent);
+  background: color-mix(in srgb, var(--fg) 13%, transparent);
 }
 
 .center-pill.is-shown.is-tools-open {
@@ -773,8 +788,12 @@ html[data-theme="urq_dos"] .u-input:focus {
   background: color-mix(in srgb, var(--fg) 14%, transparent);
 }
 
-.center-pill.is-shown.is-nudging .pill-body {
-  animation: pill-nudge 1200ms cubic-bezier(0.22, 1, 0.36, 1);
+.center-pill.is-shown.is-ending-awake.is-nudging .pill-body {
+  animation: pill-nudge 1350ms linear both;
+}
+
+.center-pill.is-shown.is-ending-awake.is-nudging .pill-body::after {
+  animation: pill-sheen 980ms cubic-bezier(0.35, 0, 0.25, 1) 140ms both;
 }
 
 .pill-lbl {
@@ -783,66 +802,152 @@ html[data-theme="urq_dos"] .u-input:focus {
   overflow: hidden;
   line-height: 1;
   opacity: 0;
-  transform: translateY(2px);
-  filter: blur(2px);
+  transform: translate3d(0, 4px, 0);
   transition:
-    max-width 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 180ms ease,
-    transform 200ms ease,
-    filter 180ms ease;
+    max-width 280ms cubic-bezier(0.22, 1, 0.36, 1) 0ms,
+    opacity 180ms ease 0ms,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1) 0ms;
 }
 
 .center-pill.is-ending-awake .pill-lbl {
   max-width: 6rem;
-  animation: pill-content-in 260ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    max-width 300ms cubic-bezier(0.22, 1, 0.36, 1) 70ms,
+    opacity 240ms ease 110ms,
+    transform 300ms cubic-bezier(0.22, 1, 0.36, 1) 110ms;
 }
 
-@keyframes pill-awake {
-  0% {
-    opacity: 0.32;
-    transform: scale(0.86, 0.9) translateY(2px);
-  }
-  58% {
-    opacity: 0.98;
-    transform: scale(1.06, 1.04) translateY(-1px);
-  }
-  100% {
-    opacity: 0.9;
-    transform: scale(1, 1) translateY(0);
-  }
+.center-pill.is-shown.is-ending-awake.is-nudging .pill-lbl {
+  animation: pill-lbl-follow 1350ms linear both;
 }
 
-@keyframes pill-content-in {
-  0% {
-    opacity: 0;
-    transform: translateY(2px);
-    filter: blur(2px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-    filter: blur(0);
-  }
-}
-
+/* Живой двойной импульс: anticipation (приседание) -> мягкий подъём + stretch -> касание -> вторичный малый отклик -> покой */
 @keyframes pill-nudge {
   0% {
-    transform: translate3d(0, 0, 0) scale(1);
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--fg) 30%, transparent);
+    transform: translate3d(0, 0, 0) scale(1, 1);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.7, 1);
   }
-  26% {
-    transform: translate3d(0, -2.5px, 0) scale(1.035);
-    background: color-mix(in srgb, var(--fg) 24%, transparent);
-    border-color: color-mix(in srgb, var(--fg) 44%, transparent);
-    box-shadow: 0 0 0 6px color-mix(in srgb, var(--fg) 0%, transparent);
+  10% {
+    transform: translate3d(0, 1.5px, 0) scale(1.008, 0.92);
+    animation-timing-function: cubic-bezier(0.18, 0.88, 0.32, 1.06);
+  }
+  28% {
+    transform: translate3d(0, -3.2px, 0) scale(0.996, 1.07);
+    background: color-mix(in srgb, var(--fg) 22%, transparent);
+    border-color: color-mix(in srgb, var(--fg) 42%, transparent);
+    animation-timing-function: cubic-bezier(0.55, 0.05, 0.68, 0.53);
+  }
+  45% {
+    transform: translate3d(0, 0.8px, 0) scale(1.005, 0.955);
+    background: color-mix(in srgb, var(--fg) 16%, transparent);
+    border-color: color-mix(in srgb, var(--fg) 31%, transparent);
+    animation-timing-function: cubic-bezier(0.2, 0.85, 0.35, 1);
   }
   60% {
-    transform: translate3d(0, 0.5px, 0) scale(0.996);
-    box-shadow: 0 0 0 10px color-mix(in srgb, var(--fg) 0%, transparent);
+    transform: translate3d(0, -1.4px, 0) scale(0.998, 1.03);
+    background: color-mix(in srgb, var(--fg) 18%, transparent);
+    border-color: color-mix(in srgb, var(--fg) 34%, transparent);
+    animation-timing-function: cubic-bezier(0.45, 0.05, 0.55, 0.95);
+  }
+  76% {
+    transform: translate3d(0, 0.25px, 0) scale(1.001, 0.99);
+    animation-timing-function: ease-out;
   }
   100% {
-    transform: translate3d(0, 0, 0) scale(1);
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--fg) 0%, transparent);
+    transform: translate3d(0, 0, 0) scale(1, 1);
+  }
+}
+
+/* Перехлёстное запаздывание подписи (follow-through / overlapping action) */
+@keyframes pill-lbl-follow {
+  0%, 10% {
+    transform: translate3d(0, 0, 0);
+    animation-timing-function: cubic-bezier(0.2, 0.85, 0.35, 1);
+  }
+  33% {
+    transform: translate3d(0, -1.2px, 0);
+    animation-timing-function: ease-in-out;
+  }
+  49% {
+    transform: translate3d(0, 0.4px, 0);
+    animation-timing-function: cubic-bezier(0.2, 0.85, 0.35, 1);
+  }
+  64% {
+    transform: translate3d(0, -0.55px, 0);
+    animation-timing-function: ease-out;
+  }
+  82%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Вторичное действие: мягкий нейтральный световой блик вдоль капсулы */
+@keyframes pill-sheen {
+  0% {
+    transform: translate3d(-125%, 0, 0);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  78% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(125%, 0, 0);
+    opacity: 0;
+  }
+}
+
+/* Вертикальный вариант для альбомной панели справа */
+@keyframes pill-nudge-v {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1, 1);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.7, 1);
+  }
+  10% {
+    transform: translate3d(1px, 0, 0) scale(0.92, 1.006);
+    animation-timing-function: cubic-bezier(0.18, 0.88, 0.32, 1.06);
+  }
+  28% {
+    transform: translate3d(-2.5px, 0, 0) scale(1.12, 0.996);
+    background: color-mix(in srgb, var(--fg) 22%, transparent);
+    border-color: color-mix(in srgb, var(--fg) 42%, transparent);
+    animation-timing-function: cubic-bezier(0.55, 0.05, 0.68, 0.53);
+  }
+  45% {
+    transform: translate3d(0.6px, 0, 0) scale(0.96, 1.003);
+    animation-timing-function: cubic-bezier(0.2, 0.85, 0.35, 1);
+  }
+  60% {
+    transform: translate3d(-1.1px, 0, 0) scale(1.05, 0.998);
+    animation-timing-function: cubic-bezier(0.45, 0.05, 0.55, 0.95);
+  }
+  76% {
+    transform: translate3d(0.2px, 0, 0) scale(0.99, 1);
+    animation-timing-function: ease-out;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1, 1);
+  }
+}
+
+@keyframes pill-sheen-v {
+  0% {
+    transform: translate3d(0, -125%, 0);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  78% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(0, 125%, 0);
+    opacity: 0;
   }
 }
 
@@ -851,11 +956,15 @@ html[data-theme="urq_dos"] .u-input:focus {
   .center-pill.is-shown,
   .center-pill.is-ending-awake,
   .center-pill.is-nudging,
+  .pill-body,
+  .pill-body::after,
   .pill-lbl,
   .center-pill.is-ending-awake .pill-lbl {
     animation: none !important;
-    filter: none !important;
     transition: opacity 120ms ease !important;
+  }
+  .pill-body::after {
+    display: none;
   }
   .center-pill.is-ending-awake .pill-lbl {
     opacity: 1;
@@ -2230,12 +2339,31 @@ html[data-theme="urq_dos"] .fb-send {
     width: 0.46rem;
     height: 100%;
     padding: 0;
+    transform-origin: right center;
+  }
+
+  .pill-body::after {
+    background: linear-gradient(
+      180deg,
+      transparent 20%,
+      color-mix(in srgb, var(--fg) 19%, transparent) 50%,
+      transparent 80%
+    );
+    transform: translate3d(0, -125%, 0);
   }
 
   .center-pill.is-shown.is-ending-awake .pill-body {
     width: 0.72rem;
     height: 100%;
     padding: 0;
+  }
+
+  .center-pill.is-shown.is-ending-awake.is-nudging .pill-body {
+    animation-name: pill-nudge-v;
+  }
+
+  .center-pill.is-shown.is-ending-awake.is-nudging .pill-body::after {
+    animation-name: pill-sheen-v;
   }
 
   .center-pill .pill-lbl,

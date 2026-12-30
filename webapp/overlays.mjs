@@ -157,7 +157,7 @@ export function createOverlaysController({
     endingNudgeClearTimer = setTimeout(() => {
       endingNudgeClearTimer = null;
       elEndBtn?.classList.remove("is-nudging");
-    }, 1250);
+    }, 1450);
   }
 
   function startEndingNudgeLoop() {
@@ -170,7 +170,7 @@ export function createOverlaysController({
       if (!sheetKind && isStageAtBottom()) {
         triggerEndingNudgeOnce();
       }
-    }, 5000);
+    }, 5600);
   }
 
   function syncGamePillUI() {
