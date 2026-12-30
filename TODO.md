@@ -50,9 +50,8 @@
   - Подключение готовых `f2_config.c` (все 93 `style_*` + `f2_style_resolve_masked`), `f2_font_spec.c`, `urq_xml.c` и `f2_skin_load_xml_mem()` в `F2HeadlessSession` (`F2HL v6`); перенос всех 19 токенов `F2MarkupStyle`, потоковых `textcolor`/`textalign`/`textfont`/`outline`/`shadow` и блока `ui`/`scene` (строго дельтой в JSON).
 - [x] **Этап B (`AssetResolver` + HTTP `Range` + звук в Mini App):**
   - `GET/HEAD /playqst/api/asset/:id/<rel>` (allowlist `ASSET_MIME`, `ETag`, `Range 206`), клиентский `webapp/assets.mjs` (XSS-safe `svg:` → `.qsz` → API/XAMPP + обрезка `img_rect`) и ленивый `webapp/audio.mjs` поверх очереди `audio[]` (`v0.2.115`) с автопоказом `🔊/🔇`, паузой в фоне и синхронизацией `cur_music` на `F5`/Undo; закрыто unit-тестами (`42/42`).
-- [ ] **Этап C (Применение стилей URQL + единый реестр настроек `GAME_SETTING_RULES`):**
-  - Единая таблица настроек (`theme`, `monospace`, `overflow`, `autofit`, `clipLong`, `cols`, `fontScale`, `decorMode`, `noecho`, `indent` / «Красная строка») с контрактным тестом в `tests/bot.test.mjs`.
-  - Полное применение `segments[]` (цвета, `bg`, размеры, `FontFace`, обводка, тень), `ui`, дельты `style` (CSS-переменные со сбросом на `perkill style_*`) и центрирование `urq_dos`.
+- [x] **Этап C (Применение стилей URQL + единый реестр настроек `GAME_SETTING_RULES`):**
+  - Внедрены `GAME_SETTING_RULES` + `resolveEffectiveGameSettings()`, `shouldShowEcho()`, `mapUrqlStyleToCss()` и `resolveFontFamilyCss()` с `FontFace` API; полный рендер `segments[]`, `ui` и дельты `style` (со сбросом на `perkill style_*` и в библиотеке), тоггл **«Красная строка»** и опциональные `cols`; закрыто unit-тестами (`46/46`).
 - [ ] **Этап D (`fireurq-sdl` `v0.2.118` — C11-декораторы в WASM без JS-дубля):**
   - Выделение `src/f2_decor_render.c` + `#ifndef F2_HL_NO_WIDGETS`; два профиля в `build_wasm.py` (`tgcloud` без декораторов; `wasm` с полным `F2DecorManager`, `F2Decor v9` в `F2HL`, `host.on_find_action`, `sess.tick(dtMs)` и `sess.setViewport(w, h)`).
 - [ ] **Этап E (Ленивый `webapp/decor.mjs` и мобильные режимы):**

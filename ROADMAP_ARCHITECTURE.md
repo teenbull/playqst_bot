@@ -98,11 +98,11 @@
   - Динамический `import("./audio.mjs")` строго при первом `screen.audio` / `screen.cur_music`; воспроизведение `music`/`music_stop`/`fademusic`/`play`/`play_stop`/`voice`/`voice_stop`, разблокировка по первому жесту, автопоказ `🔊/🔇` при наличии звука, пауза в библиотеке/фоне и синхронизация `cur_music` на `F5`/Undo.
 
 ### Этап C — Применение всех стилей/данных URQL и единый реестр настроек в Mini App
-- [ ] **C1 — Единый реестр `GAME_SETTING_RULES` (`webapp/logic.mjs`, `bot_miniapp.mjs`, `tests/bot.test.mjs`):**
-  - Свести `theme`, `monospace`, `overflow`, `autofit`, `clipLong`, `cols`, `fontScale`, `decorMode`, `noecho`, `indent` («Красная строка») в одну декларативную таблицу с едиными приоритетами и контрактным тестом.
-- [ ] **C2 — Полный рендер данных Этапа A (`webapp/app.mjs`, `webapp/style.css`, `webapp/index.html`):**
-  - Отрисовка всех полей `segments[]` (цвета, `bg`, размер, `font` через `FontFace`, обводка, тень, `align`), блока `ui` (`hide_*_echo`, `btnalign`, `btntxtalign`, `numbuttons`, `invname`) и дельты `style` (единая таблица маппинга `k_style_fields` → CSS-переменные с чистым сбросом на `perkill style_*` и смене игры).
-  - Тоггл **«Красная строка»**, опциональные `cols` и аккуратное центрирование колонки `urq_dos`.
+- [x] **C1 — Единый реестр `GAME_SETTING_RULES` (`webapp/logic.mjs`, `bot_catalog.mjs`, `bot_miniapp.mjs`, `tests/bot.test.mjs`):**
+  - Сведены `theme`, `monospace`, `overflow`, `autofit`, `clipLong`, `cols`, `fontScale`, `decorMode`, `noecho`, `indent` («Красная строка») в единую декларативную таблицу и `resolveEffectiveGameSettings()` с контрактным тестом.
+- [x] **C2 — Полный рендер данных Этапа A (`webapp/app.mjs`, `webapp/overlays.mjs`, `webapp/storage.mjs`, `webapp/style.css`, `webapp/index.html`):**
+  - Поддержаны все поля `segments[]` (`color`/`color_token`, `bg`, `size`/`size_rel`, `font` через `FontFace` с очисткой при смене игры, `outline`, `shadow`, `align`/`alpha` картинок), блок `ui` (`hide_*_echo`, `btn_align`, `btn_txt_align`, `num_buttons`, `inv_name`, `b/lmenu_align`) и дельта `style` (`mapUrqlStyleToCss` → CSS-переменные со сбросом на `perkill style_*`, в библиотеке и при смене игры).
+  - Добавлен тоггл **«Красная строка»** (`indent`), опциональные `cols` и центрирование колонки `urq_dos`.
 
 ### Этап D — Декораторы C11 в WASM (`Z:\fireurq-sdl\`, `v0.2.118`)
 - [ ] **D1 — Выделение `src/f2_decor_render.c` и флаг `#ifndef F2_HL_NO_WIDGETS`:**

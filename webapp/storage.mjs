@@ -22,11 +22,12 @@ export function loadPrefs(storage = globalThis.localStorage) {
       fontScale: typeof raw.fontScale === "number" ? clamp(raw.fontScale, 0.75, 1.6) : 1,
       clipLong: typeof raw.clipLong === "boolean" ? raw.clipLong : false,
       autofit: typeof raw.autofit === "boolean" ? raw.autofit : false,
+      indent: typeof raw.indent === "boolean" ? raw.indent : false,
       showTopBar: typeof raw.showTopBar === "boolean" ? raw.showTopBar : true,
       muted: typeof raw.muted === "boolean" ? raw.muted : false,
     };
   } catch {
-    return { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, showTopBar: true, muted: false };
+    return { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, muted: false };
   }
 }
 

@@ -249,6 +249,15 @@ export function createCatalogManager({
       const overflow = normalizeLocRule(g.overflow);
       const autofit = normalizeLocRule(g.autofit);
       const clipLong = normalizeLocRule(g.clipLong);
+      const colsNum = Number.parseInt(String(g.cols ?? ""), 10);
+      const cols = Number.isInteger(colsNum) && colsNum >= 20 && colsNum <= 160 ? colsNum : null;
+      const fsNum = Number(g.fontScale);
+      const fontScale = Number.isFinite(fsNum) && fsNum >= 0.75 && fsNum <= 1.6 ? fsNum : null;
+      const rawDecorMode = typeof g.decorMode === "string" ? g.decorMode.trim().toLowerCase() : "";
+      const decorMode = (rawDecorMode === "auto" || rawDecorMode === "banner" ||
+                         rawDecorMode === "canvas" || rawDecorMode === "off")
+        ? rawDecorMode
+        : "";
       return {
         ...g,
         id: String(g.id).trim(),
@@ -264,6 +273,11 @@ export function createCatalogManager({
         chat: g.chat !== false,
         theme: typeof g.theme === "string" ? g.theme.trim() : "",
         monospace: Boolean(g.monospace),
+        cols,
+        fontScale,
+        decorMode,
+        noecho: Boolean(g.noecho),
+        indent: Boolean(g.indent),
         overflow,
         autofit,
         clipLong,

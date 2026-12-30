@@ -503,11 +503,11 @@ describe("webapp/storage.mjs (prefs, marks, local/remote saves)", () => {
     st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "high_contrast", fontScale: 1.2 }));
     assert.equal(webappStorage.loadPrefs(st).theme, "high_contrast");
 
-    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true, autofit: true, showTopBar: false, muted: true }));
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true, autofit: true, showTopBar: false, muted: true });
+    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true, autofit: true, indent: true, showTopBar: false, muted: true }));
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true, autofit: true, indent: true, showTopBar: false, muted: true });
 
     st.setItem(webappStorage.PREFS_KEY, "{broken");
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, showTopBar: true, muted: false });
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, muted: false });
 
     const marks = webappStorage.createMarksStore(st);
     const game = { id: "hamster1", completed: true };
@@ -1366,5 +1366,120 @@ describe("Stage B (HTTP Range 206, getMiniAppAsset, AssetResolver & lazy audio.m
     ctrl.applyScreenAudio({ audio: [], cur_music: "", cur_music_looped: false }, { isInitial: true });
     assert.equal(ctrl.getState().musicFile, "");
     ctrl.stopAll();
+  });
+});
+
+describe("Stage C (GAME_SETTING_RULES, URQL style delta CSS mapping & FontFace resolver)", () => {
+  it("resolves effective game settings with deterministic priorities and keeps catalog API aligned", () => {
+    const keys = webappLogic.GAME_SETTING_RULES.map((r) => r.key);
+    for (const req of ["theme", "monospace", "cols", "fontScale", "overflow", "autofit", "clipLong", "noecho", "indent", "decorMode"]) {
+      assert.ok(keys.includes(req), `GAME_SETTING_RULES missing '${req}'`);
+    }
+
+    const cat = botApp.getMiniAppCatalog(0);
+    const sample = cat.games[0];
+    assert.ok("cols" in sample && "fontScale" in sample && "decorMode" in sample && "noecho" in sample && "indent" in sample);
+
+    const game = {
+      id: "t1",
+      theme: "paper",
+      cols: 64,
+      fontScale: 0.9,
+      overflow: ["intro"],
+      autofit: ["intro"],
+      clipLong: ["art"],
+      noecho: true,
+      indent: true,
+      decorMode: "banner",
+    };
+    const prefs = { theme: "urq_dos", fontScale: 1.2, clipLong: false, autofit: false, indent: false };
+    const effIntro = webappLogic.resolveEffectiveGameSettings({
+      game,
+      screen: { current_loc: "intro", visited_locs: ["intro"] },
+      prefs,
+      userPickedTheme: false,
+      inLibrary: false,
+    });
+    assert.equal(effIntro.theme, "paper");
+    assert.equal(effIntro.cols, 64);
+    assert.equal(effIntro.fontScale, 1.08);
+    assert.equal(effIntro.overflow, true);
+    assert.equal(effIntro.autofit, true);
+    assert.equal(effIntro.clipLong, false);
+    assert.equal(effIntro.noecho, true);
+    assert.equal(effIntro.indent, true);
+    assert.equal(effIntro.decorMode, "banner");
+
+    /* В библиотеке игровые cols/indent/theme не протекают */
+    const effLib = webappLogic.resolveEffectiveGameSettings({
+      game,
+      screen: { current_loc: "intro" },
+      prefs,
+      userPickedTheme: false,
+      inLibrary: true,
+    });
+    assert.equal(effLib.theme, "urq_dos");
+    assert.equal(effLib.cols, null);
+    assert.equal(effLib.indent, false);
+
+    /* Ручной выбор темы пользователем перебивает тему игры */
+    const effPicked = webappLogic.resolveEffectiveGameSettings({
+      game,
+      screen: { current_loc: "art" },
+      prefs,
+      userPickedTheme: true,
+      inLibrary: false,
+    });
+    assert.equal(effPicked.theme, "urq_dos");
+    assert.equal(effPicked.clipLong, true);
+  });
+
+  it("evaluates shouldShowEcho across game.noecho and screen.ui.hide_*_echo flags", () => {
+    assert.equal(webappLogic.shouldShowEcho({}, {}, "btn"), true);
+    assert.equal(webappLogic.shouldShowEcho({ noecho: true }, {}, "btn"), false);
+    assert.equal(webappLogic.shouldShowEcho({}, { ui: { hide_btn_echo: true } }, "btn"), false);
+    assert.equal(webappLogic.shouldShowEcho({}, { ui: { hide_btn_echo: true } }, "link"), true);
+    assert.equal(webappLogic.shouldShowEcho({}, { ui: { hide_link_echo: true } }, "link"), false);
+    assert.equal(webappLogic.shouldShowEcho({}, { ui: { hide_local_echo: true } }, "input"), false);
+  });
+
+  it("maps URQL style_* delta safely to CSS vars/attrs and rejects invalid colors", () => {
+    const mapped = webappLogic.mapUrqlStyleToCss(
+      {
+        style_colors_bgcolor: "#102030",
+        style_colors_textcolor: "javascript:alert(1)",
+        style_buttons_radius: -1,
+        style_linespacing: 6,
+        style_colors_linkunderline: 2,
+        style_btnlayout: "jurq",
+        style_dos_btn_hl_bg: "#abcdef",
+      },
+      "urq_dos"
+    );
+    assert.equal(mapped.bg, "#102030");
+    assert.equal(mapped.vars["--bg"], "#102030");
+    assert.equal(mapped.vars["--fg"], undefined, "invalid hex must be rejected");
+    assert.equal(mapped.vars["--radius"], "999px");
+    assert.equal(mapped.vars["--urq-line-gap"], "6px");
+    assert.equal(mapped.vars["--btn-h-bg"], "#abcdef");
+    assert.equal(mapped.attrs["data-urq-underline"], "2");
+    assert.equal(mapped.attrs["data-urq-btnlayout"], "jurq");
+
+    /* style_dos_* не применяются в светлой теме jurq */
+    const mappedLight = webappLogic.mapUrqlStyleToCss({ style_dos_btn_hl_bg: "#abcdef" }, "jurq");
+    assert.equal(mappedLight.vars["--btn-h-bg"], undefined);
+
+    /* Пустой style (после perkill style_*) даёт пустую дельту */
+    assert.deepEqual(webappLogic.mapUrqlStyleToCss(null, "urq_dos"), { vars: {}, attrs: {}, bg: "" });
+  });
+
+  it("resolves built-in font aliases and custom font files for FontFace loading", () => {
+    assert.equal(webappLogic.resolveFontFamilyCss("PT Mono").cssFamily, "var(--font-mono)");
+    assert.equal(webappLogic.resolveFontFamilyCss("PT Mono").loadFile, "");
+    assert.match(webappLogic.resolveFontFamilyCss("PT Serif").cssFamily, /Georgia/);
+    const custom = webappLogic.resolveFontFamilyCss("fonts/Rune_Old.ttf");
+    assert.equal(custom.loadFile, "fonts/Rune_Old.ttf");
+    assert.ok(custom.familyId.startsWith("urq-font-"));
+    assert.ok(custom.cssFamily.includes(custom.familyId));
   });
 });

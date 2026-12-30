@@ -187,3 +187,179 @@ export function extractScreenEffects(game, screen) {
   }
   return out;
 }
+
+/* ===================== Этап C1: Единый реестр настроек GAME_SETTING_RULES ===================== */
+
+export const GAME_SETTING_RULES = Object.freeze([
+  { key: "theme", scope: "game", defaultValue: "urq_dos" },
+  { key: "monospace", scope: "game", defaultValue: false },
+  { key: "cols", scope: "game", defaultValue: null, min: 20, max: 160 },
+  { key: "fontScale", scope: "game", defaultValue: 1, min: 0.75, max: 1.6 },
+  { key: "overflow", scope: "loc", defaultValue: false },
+  { key: "autofit", scope: "loc", defaultValue: false },
+  { key: "clipLong", scope: "loc", defaultValue: false },
+  { key: "noecho", scope: "game", defaultValue: false },
+  { key: "indent", scope: "game", defaultValue: false },
+  { key: "decorMode", scope: "game", defaultValue: "auto" },
+]);
+
+export function resolveEffectiveGameSettings({
+  game = null,
+  screen = null,
+  prefs = {},
+  userPickedTheme = false,
+  manualOverflow = false,
+  inLibrary = false,
+} = {}) {
+  const validTheme = (id) => THEMES.some((t) => t.id === id);
+  const prefTheme = validTheme(prefs?.theme) ? prefs.theme : "urq_dos";
+  const gameTheme = (!inLibrary && game)
+    ? (validTheme(game.theme) ? game.theme : (game.monospace ? "urq_dos" : ""))
+    : "";
+  const theme = (!inLibrary && !userPickedTheme && gameTheme) ? gameTheme : prefTheme;
+
+  const baseScale = typeof prefs?.fontScale === "number" ? clamp(prefs.fontScale, 0.75, 1.6) : 1;
+  const gameScale = (!inLibrary && typeof game?.fontScale === "number" && Number.isFinite(game.fontScale))
+    ? clamp(game.fontScale, 0.75, 1.6)
+    : 1;
+  const fontScale = clamp(Math.round(baseScale * gameScale * 100) / 100, 0.75, 1.6);
+
+  const rawCols = !inLibrary && game ? Number.parseInt(String(game.cols ?? ""), 10) : NaN;
+  const cols = Number.isInteger(rawCols) && rawCols >= 20 && rawCols <= 160 ? rawCols : null;
+
+  const locOverflow = !inLibrary && Boolean(game) && isOverflowLoc(game, screen);
+  const locAutofit = !inLibrary && Boolean(game) && isAutofitLoc(game, screen);
+  const locClip = !inLibrary && Boolean(game) && isClipLongLoc(game, screen);
+
+  const overflow = !inLibrary && Boolean(manualOverflow || locOverflow || locAutofit);
+  const autofit = !inLibrary && Boolean(prefs?.autofit || locAutofit);
+  const clipLong = Boolean(prefs?.clipLong || locClip);
+  const noecho = !inLibrary && Boolean(game?.noecho);
+  const indent = !inLibrary && Boolean(prefs?.indent || game?.indent);
+
+  const rawDm = String((!inLibrary && game?.decorMode) || "auto").trim().toLowerCase();
+  const decorMode = (rawDm === "banner" || rawDm === "canvas" || rawDm === "off") ? rawDm : "auto";
+
+  return {
+    theme,
+    fontScale,
+    cols,
+    overflow,
+    locOverflow,
+    autofit,
+    locAutofit,
+    clipLong,
+    noecho,
+    indent,
+    decorMode,
+  };
+}
+
+export function shouldShowEcho(game, screen, actionKind = "btn") {
+  if (game?.noecho) return false;
+  const ui = screen?.ui;
+  if (!ui || typeof ui !== "object") return true;
+  if (ui.hide_local_echo) return false;
+  if (actionKind === "btn" && ui.hide_btn_echo) return false;
+  if (actionKind === "link" && ui.hide_link_echo) return false;
+  return true;
+}
+
+/* ===================== Этап C2: Маппинг дельты style_* и шрифтов ===================== */
+
+export function isValidCssHexColor(val) {
+  return typeof val === "string" && /^#[0-9a-f]{3,8}$/i.test(val.trim());
+}
+
+export const STYLE_VAR_CSS_MAP = Object.freeze({
+  style_colors_bgcolor: { kind: "color", vars: ["--bg"] },
+  style_colors_textcolor: { kind: "color", vars: ["--fg"] },
+  style_colors_echocolor: { kind: "color", vars: ["--echo"] },
+  style_colors_linkcolor: { kind: "color", vars: ["--link"] },
+  style_colors_linkhcolor: { kind: "color", vars: ["--link-h"] },
+  style_colors_badlinkcolor: { kind: "color", vars: ["--danger"] },
+  style_input_selbg: { kind: "color", vars: ["--sel-bg"] },
+  style_input_selfg: { kind: "color", vars: ["--sel-fg"] },
+  style_input_hintcolor: { kind: "color", vars: ["--muted"] },
+  style_buttons_bg_normal: { kind: "color", vars: ["--btn-bg"] },
+  style_buttons_border_normal: { kind: "color", vars: ["--btn-border"] },
+  style_buttons_text_normal: { kind: "color", vars: ["--btn-fg"] },
+  style_buttons_bg_focused: { kind: "color", vars: ["--btn-f-bg", "--btn-h-bg"] },
+  style_buttons_border_focused: { kind: "color", vars: ["--btn-f-border", "--btn-h-border"] },
+  style_buttons_text_focused: { kind: "color", vars: ["--btn-h-fg"] },
+  style_buttons_radius: { kind: "radius", vars: ["--radius"] },
+  style_menu_bgcolor: { kind: "color", vars: ["--panel-bg"] },
+  style_menu_bordercolor: { kind: "color", vars: ["--panel-border"] },
+  style_dos_link: { kind: "color", themeOnly: "urq_dos", vars: ["--link"] },
+  style_dos_link_hl_bg: { kind: "color", themeOnly: "urq_dos", vars: ["--link-h-bg"] },
+  style_dos_link_hl_text: { kind: "color", themeOnly: "urq_dos", vars: ["--link-h"] },
+  style_dos_btn_text: { kind: "color", themeOnly: "urq_dos", vars: ["--btn-fg"] },
+  style_dos_btn_hl_bg: { kind: "color", themeOnly: "urq_dos", vars: ["--btn-h-bg", "--btn-f-bg"] },
+  style_dos_btn_hl_text: { kind: "color", themeOnly: "urq_dos", vars: ["--btn-h-fg"] },
+  style_linespacing: { kind: "px", min: 0, max: 16, vars: ["--urq-line-gap"] },
+  style_paraspacing: { kind: "px", min: 0, max: 24, vars: ["--urq-para-gap"] },
+  style_colors_linkunderline: { kind: "attr", attr: "data-urq-underline", min: 0, max: 3 },
+  style_btnlayout: { kind: "enum", attr: "data-urq-btnlayout", allowed: ["jurq", "fireurq", "urq_dos", "ripurq"] },
+});
+
+export function mapUrqlStyleToCss(styleObj, activeTheme = "urq_dos") {
+  const vars = {};
+  const attrs = {};
+  let bg = "";
+  if (!styleObj || typeof styleObj !== "object" || Array.isArray(styleObj)) {
+    return { vars, attrs, bg };
+  }
+  for (const [key, rawVal] of Object.entries(styleObj)) {
+    const spec = STYLE_VAR_CSS_MAP[key];
+    if (!spec) continue;
+    if (spec.themeOnly && spec.themeOnly !== activeTheme) continue;
+
+    if (spec.kind === "color") {
+      if (!isValidCssHexColor(rawVal)) continue;
+      const hex = rawVal.trim();
+      for (const vname of spec.vars) vars[vname] = hex;
+      if (key === "style_colors_bgcolor") bg = hex;
+    } else if (spec.kind === "radius") {
+      const n = Number(rawVal);
+      if (!Number.isFinite(n)) continue;
+      const cssVal = n < 0 ? "999px" : `${clamp(Math.round(n), 0, 64)}px`;
+      for (const vname of spec.vars) vars[vname] = cssVal;
+    } else if (spec.kind === "px") {
+      const n = Number(rawVal);
+      if (!Number.isFinite(n)) continue;
+      const cssVal = `${clamp(Math.round(n), spec.min ?? 0, spec.max ?? 64)}px`;
+      for (const vname of spec.vars) vars[vname] = cssVal;
+    } else if (spec.kind === "attr") {
+      const n = Number.parseInt(String(rawVal), 10);
+      if (Number.isInteger(n) && n >= (spec.min ?? 0) && n <= (spec.max ?? 10)) {
+        attrs[spec.attr] = String(n);
+      }
+    } else if (spec.kind === "enum") {
+      const s = String(rawVal || "").trim().toLowerCase();
+      if (spec.allowed.includes(s)) attrs[spec.attr] = s;
+    }
+  }
+  return { vars, attrs, bg };
+}
+
+export function resolveFontFamilyCss(rawFont) {
+  const s = String(rawFont || "").trim();
+  if (!s) return { cssFamily: "", loadFile: "", familyId: "" };
+  const low = s.toLowerCase();
+  if (low === "serif" || low === "pt serif" || low === "ptserif" || low === "georgia") {
+    return { cssFamily: 'Georgia, "Times New Roman", serif', loadFile: "", familyId: "" };
+  }
+  if (low === "sans" || low === "sans-serif" || low === "pt sans" || low === "ptsans" || low === "arial") {
+    return { cssFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', loadFile: "", familyId: "" };
+  }
+  if (low === "mono" || low === "monospace" || low === "pt mono" || low === "ptmono" || low === "consolas" || low === "courier" || low === "courier new") {
+    return { cssFamily: "var(--font-mono)", loadFile: "", familyId: "" };
+  }
+  if (/\.(?:ttf|otf|woff2?)$/i.test(s)) {
+    const cleanId = "urq-font-" + low.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
+    return { cssFamily: `"${cleanId}", var(--font-text)`, loadFile: s, familyId: cleanId };
+  }
+  const safeName = s.replace(/["\\;\r\n]/g, "").trim().slice(0, 64);
+  if (!safeName) return { cssFamily: "", loadFile: "", familyId: "" };
+  return { cssFamily: `"${safeName}", var(--font-text)`, loadFile: "", familyId: "" };
+}

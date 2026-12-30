@@ -1,5 +1,15 @@
 # История изменений playqst_bot
 
+## 2026-12-31 — Этап C: Применение стилей URQL (v0.2.117), FontFace, GAME_SETTING_RULES и «Красная строка»
+- **Единый реестр настроек (`bot_catalog.mjs`, `bot_miniapp.mjs`, `webapp/logic.mjs`, `webapp/storage.mjs`):**
+  - Добавлена декларативная таблица `GAME_SETTING_RULES` и `resolveEffectiveGameSettings()` (`theme`, `monospace`, `cols`, `fontScale`, `overflow`, `autofit`, `clipLong`, `noecho`, `indent`, `decorMode`) с изоляцией библиотеки от игровых переопределений.
+  - В меню `≡` добавлен переключатель **«Красная строка»** (`prefs.indent`, выкл. по умолчанию; не затрагивает пустые, центрированные и `overflow`/ASCII-строки).
+- **Полный рендер данных ядра (`webapp/app.mjs`, `webapp/overlays.mjs`, `webapp/style.css`, `webapp/index.html`):**
+  - Отрисовка всех полей `segments[]` (`color`/`color_token`, `bg`, `size`/`size_rel`, `font` со встроенными алиасами и динамической загрузкой/выгрузкой `FontFace`, `outline`, `shadow`, `align`/`alpha` картинок).
+  - Поддержка блока `ui` (`hide_local_echo`/`hide_btn_echo`/`hide_link_echo` + `game.noecho`, `btn_align`, `btn_txt_align`, `num_buttons`, `inv_name`, `b/lmenu_align`).
+  - Применение дельты `screen.style` через валидированный маппинг `mapUrqlStyleToCss()` → CSS custom properties с чистым сбросом на `perkill style_*`, в библиотеке и при смене игры.
+- **Тесты (`tests/bot.test.mjs`):** добавлено 4 новых теста (итого **46/46**).
+
 ## 2026-12-31 — Этап B: AssetResolver, HTTP Range 206 и звук/музыка в Mini App
 - **Сервер (`server.mjs`, `bot_miniapp.mjs`, `bot_app.mjs`):** добавлен потоковый эндпоинт `GET/HEAD /playqst/api/asset/:id/<rel_path>` со строгим allowlist расширений `ASSET_MIME`, регистронезависимым поиском (без симлинков и `..`), `ETag`/`304` и поддержкой HTTP `Range` (`206 Partial Content` / `416`) для перемотки и стриминга аудио.
 - **Клиент (`webapp/assets.mjs`, `webapp/audio.mjs`, `webapp/app.mjs`):**

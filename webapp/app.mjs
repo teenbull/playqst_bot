@@ -13,8 +13,13 @@ import {
   isAutofitLoc,
   isClipLongLoc,
   isOverflowLoc,
+  isValidCssHexColor,
+  mapUrqlStyleToCss,
   primaryScreenLoc,
+  resolveEffectiveGameSettings,
+  resolveFontFamilyCss,
   resolveNextGame as resolveNextGameFromCatalog,
+  shouldShowEcho,
 } from "./logic.mjs";
 import {
   clearLocalSave,
@@ -57,6 +62,7 @@ const elInvCnt = document.getElementById("inv-cnt");
 const elMiTheme = document.getElementById("mi-theme");
 const elMiTopBar = document.getElementById("mi-topbar");
 const elMiAutofit = document.getElementById("mi-autofit");
+const elMiIndent = document.getElementById("mi-indent");
 const elMiClipBtn = document.getElementById("mi-clip-btn");
 const elMiClip = document.getElementById("mi-clip");
 const elBackdrop = document.getElementById("backdrop");
@@ -194,6 +200,109 @@ const assetResolver = createAssetResolver({
   isApiMode: () => apiMode,
 });
 
+const appliedUrqlCssVars = new Set();
+const appliedUrqlAttrs = new Set();
+const loadedFontFaces = new Map();
+
+function syncTelegramChromeColor(bgHex) {
+  if (!tg || !tgInitData || !bgHex) return;
+  try {
+    tg.setHeaderColor?.(bgHex);
+    tg.setBackgroundColor?.(bgHex);
+    tg.setBottomBarColor?.(bgHex);
+  } catch {
+    /* ignore old Telegram WebView */
+  }
+}
+
+function clearUrqlStyleDelta() {
+  const root = document.documentElement;
+  for (const vname of appliedUrqlCssVars) {
+    root.style.removeProperty(vname);
+  }
+  appliedUrqlCssVars.clear();
+  for (const attr of appliedUrqlAttrs) {
+    root.removeAttribute(attr);
+  }
+  appliedUrqlAttrs.clear();
+  const th = root.dataset.theme || prefs.theme;
+  const info = THEMES.find((t) => t.id === th) || THEMES[0];
+  if (info?.bg) syncTelegramChromeColor(info.bg);
+}
+
+function applyUrqlStyleDelta(styleObj) {
+  const root = document.documentElement;
+  const activeTheme = root.dataset.theme || prefs.theme;
+  const { vars, attrs, bg } = mapUrqlStyleToCss(styleObj, activeTheme);
+
+  for (const prev of Array.from(appliedUrqlCssVars)) {
+    if (!Object.prototype.hasOwnProperty.call(vars, prev)) {
+      root.style.removeProperty(prev);
+      appliedUrqlCssVars.delete(prev);
+    }
+  }
+  for (const [k, v] of Object.entries(vars)) {
+    root.style.setProperty(k, v);
+    appliedUrqlCssVars.add(k);
+  }
+
+  for (const prev of Array.from(appliedUrqlAttrs)) {
+    if (!Object.prototype.hasOwnProperty.call(attrs, prev)) {
+      root.removeAttribute(prev);
+      appliedUrqlAttrs.delete(prev);
+    }
+  }
+  for (const [k, v] of Object.entries(attrs)) {
+    root.setAttribute(k, v);
+    appliedUrqlAttrs.add(k);
+  }
+
+  if (bg) {
+    syncTelegramChromeColor(bg);
+  } else {
+    const info = THEMES.find((t) => t.id === activeTheme) || THEMES[0];
+    if (info?.bg) syncTelegramChromeColor(info.bg);
+  }
+}
+
+function ensureCustomFont(familyId, fileRel) {
+  if (!familyId || !fileRel || loadedFontFaces.has(familyId)) return;
+  if (typeof FontFace !== "function" || !document.fonts) return;
+  const url = assetResolver.resolveUrl(fileRel);
+  if (!url) return;
+  loadedFontFaces.set(familyId, null);
+  try {
+    const ff = new FontFace(familyId, `url("${url}")`);
+    ff.load()
+      .then((loaded) => {
+        if (!loadedFontFaces.has(familyId)) return;
+        document.fonts.add(loaded);
+        loadedFontFaces.set(familyId, loaded);
+        if (!libraryOpen && sess) scheduleOverflowFitCheck();
+      })
+      .catch(() => {
+        loadedFontFaces.delete(familyId);
+      });
+  } catch {
+    loadedFontFaces.delete(familyId);
+  }
+}
+
+function clearCustomFonts() {
+  if (document.fonts) {
+    for (const face of loadedFontFaces.values()) {
+      if (face) {
+        try {
+          document.fonts.delete(face);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
+  loadedFontFaces.clear();
+}
+
 function stopGameAudio() {
   audioCtrl?.stopAll?.();
   hasGameAudio = false;
@@ -294,25 +403,35 @@ function syncClipLongClass(screen = curScreen) {
 }
 
 function applyPrefs(themeOverride = "") {
-  const th = themeOverride && THEMES.some((t) => t.id === themeOverride) ? themeOverride : prefs.theme;
+  const eff = resolveEffectiveGameSettings({
+    game: curGame,
+    screen: curScreen,
+    prefs,
+    userPickedTheme,
+    manualOverflow,
+    inLibrary: libraryOpen,
+  });
+  const th = themeOverride && THEMES.some((t) => t.id === themeOverride) ? themeOverride : eff.theme;
   document.documentElement.dataset.theme = th;
-  document.documentElement.style.setProperty("--font-scale", String(prefs.fontScale));
+  document.documentElement.style.setProperty("--font-scale", String(eff.fontScale));
+  if (elLog) {
+    if (eff.cols) elLog.style.setProperty("--col-max", `${eff.cols}ch`);
+    else elLog.style.removeProperty("--col-max");
+  }
   syncClipLongClass();
+  document.documentElement.classList.toggle("text-indent", Boolean(eff.indent));
   document.documentElement.classList.toggle("show-topbar", Boolean(prefs.showTopBar));
   elTopBar?.setAttribute("aria-hidden", prefs.showTopBar ? "false" : "true");
   const info = THEMES.find((t) => t.id === th) || THEMES[0];
   elMiTheme.textContent = info.label;
   if (elMiTopBar) elMiTopBar.textContent = prefs.showTopBar ? "Название" : "Скрыта";
   if (elMiAutofit) elMiAutofit.textContent = prefs.autofit ? "Вкл" : "Выкл";
+  if (elMiIndent) elMiIndent.textContent = prefs.indent ? "Вкл" : "Выкл";
   if (elMiClip) elMiClip.textContent = prefs.clipLong ? "Вкл" : "Выкл";
-  if (tg && tgInitData && info.bg) {
-    try {
-      tg.setHeaderColor?.(info.bg);
-      tg.setBackgroundColor?.(info.bg);
-      tg.setBottomBarColor?.(info.bg);
-    } catch {
-      /* ignore old Telegram WebView */
-    }
+  if (!libraryOpen && curScreen?.style) {
+    applyUrqlStyleDelta(curScreen.style);
+  } else if (info?.bg) {
+    syncTelegramChromeColor(info.bg);
   }
   if (!libraryOpen && sess) {
     scheduleOverflowFitCheck();
@@ -369,7 +488,7 @@ function clearTimers() {
   }
 }
 
-function buildStyledSpan(text, fmt, url) {
+function buildStyledSpan(text, fmt, url, sg = null) {
   let node = document.createTextNode(text);
   if (fmt & FMT.CODE) {
     const el = document.createElement("code");
@@ -406,6 +525,44 @@ function buildStyledSpan(text, fmt, url) {
     el.appendChild(node);
     node = el;
   }
+  if (sg && (sg.color || sg.color_token || sg.bg || sg.size || sg.size_rel || sg.font || sg.outline || sg.shadow)) {
+    const span = document.createElement("span");
+    if (sg.color && isValidCssHexColor(sg.color)) {
+      span.style.color = sg.color;
+    } else if (sg.color_token === "accent" || sg.color_token === "muted" || sg.color_token === "error") {
+      span.classList.add(`u-tok-${sg.color_token}`);
+    }
+    if (sg.bg && isValidCssHexColor(sg.bg)) {
+      span.classList.add("u-has-bg");
+      span.style.backgroundColor = sg.bg;
+    }
+    if (typeof sg.size === "number" && sg.size >= 8 && sg.size <= 96) {
+      span.style.fontSize = `${(sg.size / 19).toFixed(3)}em`;
+    } else if (typeof sg.size_rel === "number" && Number.isFinite(sg.size_rel) && sg.size_rel !== 0) {
+      const ratio = clamp((19 + sg.size_rel) / 19, 0.55, 2.5);
+      span.style.fontSize = `${ratio.toFixed(3)}em`;
+    }
+    if (sg.font) {
+      const rf = resolveFontFamilyCss(sg.font);
+      if (rf.cssFamily) span.style.fontFamily = rf.cssFamily;
+      if (rf.loadFile && rf.familyId) ensureCustomFont(rf.familyId, rf.loadFile);
+    }
+    if (Array.isArray(sg.outline) && sg.outline.length >= 2 && isValidCssHexColor(sg.outline[1])) {
+      const ow = clamp(Number(sg.outline[0]) || 0, 0, 16);
+      if (ow > 0) {
+        span.style.webkitTextStroke = `${(ow * 0.5).toFixed(2)}px ${sg.outline[1]}`;
+        span.style.paintOrder = "stroke fill";
+      }
+    }
+    if (Array.isArray(sg.shadow) && sg.shadow.length >= 4 && isValidCssHexColor(sg.shadow[3])) {
+      const sx = clamp(Number(sg.shadow[0]) || 0, -64, 64);
+      const sy = clamp(Number(sg.shadow[1]) || 0, -64, 64);
+      const sb = clamp(Number(sg.shadow[2]) || 0, 0, 16);
+      span.style.textShadow = `${sx}px ${sy}px ${sb}px ${sg.shadow[3]}`;
+    }
+    span.appendChild(node);
+    node = span;
+  }
   if (url && /^https?:\/\//i.test(url)) {
     const a = document.createElement("a");
     a.className = "u-ext";
@@ -418,7 +575,7 @@ function buildStyledSpan(text, fmt, url) {
   return node;
 }
 
-function createImageEl(rel, imgRect = null) {
+function createImageEl(rel, imgRect = null, { align = "", alpha = 0 } = {}) {
   if (!rel) return null;
   const url = assetResolver.resolveUrl(rel);
   if (!url) return null;
@@ -426,6 +583,7 @@ function createImageEl(rel, imgRect = null) {
   img.className = "u-img";
   img.src = url;
   img.alt = "";
+  let outEl = img;
   if (Array.isArray(imgRect) && imgRect.length >= 4 && imgRect[2] > 0 && imgRect[3] > 0) {
     const [ix, iy, iw, ih] = imgRect;
     const crop = document.createElement("div");
@@ -436,9 +594,15 @@ function createImageEl(rel, imgRect = null) {
     img.style.cssText =
       `display:block;max-width:none;margin:0;border-radius:0;transform:translate(${-ix}px,${-iy}px);`;
     crop.appendChild(img);
-    return crop;
+    outEl = crop;
   }
-  return img;
+  if (align === "left" || align === "center" || align === "right") {
+    outEl.dataset.align = align;
+  }
+  if (typeof alpha === "number" && alpha > 0 && alpha < 255) {
+    outEl.style.opacity = (alpha / 255).toFixed(3);
+  }
+  return outEl;
 }
 
 function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
@@ -471,7 +635,7 @@ function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
     curLinkIdx = -1;
     if (!curLineEl || curLineEl.parentNode !== container) {
       const blank = document.createElement("div");
-      blank.className = "u-line";
+      blank.className = "u-line u-line-blank";
       blank.appendChild(document.createElement("br"));
       container.appendChild(blank);
     } else {
@@ -484,7 +648,10 @@ function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
       curLinkEl = null;
       curLinkIdx = -1;
       curLineEl = null;
-      const img = createImageEl(sg.image, sg.img_rect || null);
+      const img = createImageEl(sg.image, sg.img_rect || null, {
+        align: sg.align || "",
+        alpha: Number(sg.alpha) || 0,
+      });
       if (img) {
         container.appendChild(img);
         inlineImages++;
@@ -505,7 +672,7 @@ function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
       }
 
       const lineEl = ensureLine(sg.align);
-      const styled = buildStyledSpan(chunk, Number(sg.fmt) || 0, isLink ? "" : sg.url);
+      const styled = buildStyledSpan(chunk, Number(sg.fmt) || 0, isLink ? "" : sg.url, sg);
       if (isLink) {
         lineEl.classList.add("u-has-links");
         if (!curLinkEl || curLinkIdx !== lidx || curLinkEl.parentNode !== lineEl) {
@@ -619,6 +786,9 @@ function syncInventoryUI({ skipFitCheck = false } = {}) {
   const showInv = hasAny && canInv && !isEnd;
   elInvBtn.classList.toggle("hidden", !showInv);
   elInvCnt.textContent = count > 0 ? String(count) : "";
+  const invLbl = String(curScreen?.ui?.inv_name || "").trim() || "Инвентарь";
+  elInvBtn.title = invLbl;
+  elInvBtn.setAttribute("aria-label", invLbl);
   syncToolsUI();
   if (!skipFitCheck) {
     scheduleOverflowFitCheck();
@@ -629,6 +799,9 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
   const t0 = performance.now();
   clearTimers();
   curScreen = screen;
+  if (!libraryOpen) {
+    applyUrqlStyleDelta(screen?.style || null);
+  }
 
   const cleared = Boolean(screen?.cleared);
   const sameFlow = !isInitial && !cleared && (isPauseTick || isMenuOp) && Boolean(curTurnEl && curTurnEl.parentNode === elLog);
@@ -788,6 +961,9 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
     if (btns.length > 0 && st !== "quit") {
       const box = document.createElement("div");
       box.className = "u-choices";
+      if (screen?.ui?.btn_align) box.dataset.align = screen.ui.btn_align;
+      if (screen?.ui?.btn_txt_align) box.dataset.txtAlign = screen.ui.btn_txt_align;
+      const showNums = screen?.ui?.num_buttons === true;
       const setFocusedBtn = (target) => {
         for (const x of box.querySelectorAll(".u-btn.is-focused")) {
           if (x !== target) x.classList.remove("is-focused");
@@ -799,7 +975,14 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
         el.className = idx === 0 ? "u-btn is-focused" : "u-btn";
         el.type = "button";
         el.dataset.idx = String(idx);
-        el.textContent = b.text;
+        if (showNums && idx < 9) {
+          const k = document.createElement("span");
+          k.className = "u-btn-key";
+          k.textContent = `${idx + 1}.`;
+          el.append(k, document.createTextNode(b.text));
+        } else {
+          el.textContent = b.text;
+        }
         const isMenuBtn = Boolean(b.is_menu);
         el.addEventListener("pointerenter", () => setFocusedBtn(el));
         el.addEventListener("focus", () => setFocusedBtn(el));
@@ -974,8 +1157,9 @@ function doStep(fn, optsOrEcho = "") {
       deltaPlayMs: thinkMs,
     });
   }
+  const allowEcho = Boolean(opts.echoText) && shouldShowEcho(curGame, curScreen, opts.auditType || "btn");
   renderScreen(res.screen, {
-    echoText: opts.echoText || "",
+    echoText: allowEcho ? opts.echoText : "",
     isPauseTick,
     isMenuOp,
   });
@@ -1049,6 +1233,11 @@ const overlays = createOverlaysController({
     }
     syncToolsUI();
   },
+  onToggleIndent: () => {
+    prefs.indent = !prefs.indent;
+    savePrefs();
+    applyPrefs(document.documentElement.dataset.theme);
+  },
   onToggleClip: () => {
     prefs.clipLong = !prefs.clipLong;
     savePrefs();
@@ -1120,6 +1309,8 @@ let startGameSeq = 0;
 function prepareGameSwitch() {
   clearTimers();
   stopGameAudio();
+  clearUrqlStyleDelta();
+  clearCustomFonts();
   assetResolver.revokeAll();
   clearScreenFx();
   lastFxSig = "";
@@ -1163,6 +1354,7 @@ function launchGameFromLibrary(g) {
 function showLibrary() {
   startGameSeq++;
   clearScreenFx();
+  clearUrqlStyleDelta();
   audioCtrl?.pauseAll?.();
   closeFabMenu();
   closeSheet();
@@ -1170,7 +1362,7 @@ function showLibrary() {
   playlog.pauseRun({ keepalive: false });
   flushRemoteSave();
   libraryOpen = true;
-  syncClipLongClass();
+  applyPrefs();
   elLog.classList.add("hidden");
   elLibrary.classList.remove("hidden");
   renderLibrary();
@@ -1182,7 +1374,7 @@ function showLibrary() {
 
 function hideLibrary() {
   libraryOpen = false;
-  syncClipLongClass();
+  applyPrefs();
   elLibrary.classList.add("hidden");
   elLog.classList.remove("hidden");
   playlog.resumeRun();
@@ -1238,6 +1430,8 @@ async function startGame(game, { fresh = false } = {}) {
   flushRemoteSave();
   clearTimers();
   stopGameAudio();
+  clearUrqlStyleDelta();
+  clearCustomFonts();
   assetResolver.revokeAll();
   hideLibrary();
   if (sess) {
@@ -1245,6 +1439,7 @@ async function startGame(game, { fresh = false } = {}) {
     sess = null;
   }
   curGame = game;
+  curScreen = null;
   curQuestSha = "";
   curTurn = 0;
   undoStack.clear();
@@ -1262,10 +1457,8 @@ async function startGame(game, { fresh = false } = {}) {
     /* ignore */
   }
 
-  // Автоподхват темы из catalog.json, если пользователь не переключал вручную
-  if (!userPickedTheme) {
-    applyPrefs(game.theme || (game.monospace ? "urq_dos" : ""));
-  }
+  // Применяем единые игровые настройки (theme, cols, fontScale, indent) из GAME_SETTING_RULES
+  applyPrefs();
 
   await ensureCore();
   if (mySeq !== startGameSeq) return;

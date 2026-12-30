@@ -42,6 +42,7 @@ export function createOverlaysController({
   onFontDelta,
   onToggleTopBar,
   onToggleAutofit,
+  onToggleIndent,
   onToggleClip,
   onRestart,
   onShowLibrary,
@@ -278,11 +279,16 @@ export function createOverlaysController({
   function openChoiceMenu(screen) {
     const frag = document.createDocumentFragment();
     const items = (screen.menu_items || []).filter((m) => !m.is_phantom);
+    const mAlign = screen?.ui?.bmenu_align || screen?.ui?.lmenu_align || "";
     for (const it of items) {
       const btn = document.createElement("button");
       btn.className = "u-btn";
       btn.type = "button";
       btn.textContent = it.text;
+      if (mAlign === "center" || mAlign === "right" || mAlign === "left") {
+        btn.style.justifyContent = mAlign === "center" ? "center" : (mAlign === "right" ? "flex-end" : "flex-start");
+        btn.style.textAlign = mAlign;
+      }
       const isSub = Boolean(it.is_menu);
       btn.addEventListener("click", () =>
         doStep((s) => s.action(it.action_id, it.text), {
@@ -367,7 +373,8 @@ export function createOverlaysController({
         frag.appendChild(card);
       }
     }
-    openSheet("Инвентарь", frag, null, "inv");
+    const invTitle = String(getCurScreen()?.ui?.inv_name || "").trim() || "Инвентарь";
+    openSheet(invTitle, frag, null, "inv");
   }
 
   function openEndingMenu(ending, { quote = "" } = {}) {
@@ -777,6 +784,8 @@ export function createOverlaysController({
       onToggleTopBar?.();
     } else if (act === "autofit") {
       onToggleAutofit?.();
+    } else if (act === "indent") {
+      onToggleIndent?.();
     } else if (act === "clip") {
       onToggleClip?.();
     } else if (act === "restart") {
