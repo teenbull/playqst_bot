@@ -21,6 +21,7 @@ const botCatalog = await import(pathToFileURL(path.join(ROOT_DIR, "bot_catalog.m
 const botUploads = await import(pathToFileURL(path.join(ROOT_DIR, "bot_uploads.mjs")).href);
 const botImport = await import(pathToFileURL(path.join(ROOT_DIR, "bot_import.mjs")).href);
 const botAudit = await import(pathToFileURL(path.join(ROOT_DIR, "bot_audit.mjs")).href);
+const botMiniApp = await import(pathToFileURL(path.join(ROOT_DIR, "bot_miniapp.mjs")).href);
 const webappLogic = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "logic.mjs")).href);
 const webappStorage = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "storage.mjs")).href);
 
@@ -860,5 +861,151 @@ describe("Stage 3.3B (client marks sync, delta_play_ms & createPlaylogClient)", 
     const keyFresh = pl.startRun({ gameId: "hamster1", questSha256: "sha1", seed: 103, fresh: true });
     assert.notEqual(keyFresh, key1);
     assert.equal(webappLogic.primaryScreenLoc({ current_loc: "a", visited_locs: ["b", "c"] }), "c");
+  });
+});
+
+describe("Audit fixes (contract, initData HMAC, SSRF/encoding, toggleDone & pauseRun)", () => {
+  it("keeps detectScreenEnding and webapp/logic detectEnding strictly aligned and ignores legacy string hooks", () => {
+    const { hooks, hooksByLower } = botCatalog.normalizeGameHooks({
+      final: { ending: true, message: "Конец" },
+      legacyStr: "good",
+      legacyObj: { ending: "bad" },
+      boolHook: true,
+    });
+    assert.equal(hooks.legacyStr, undefined);
+    assert.equal(hooksByLower.has("legacystr"), false);
+    assert.equal(hooks.boolHook?.ending, true);
+
+    const serverGame = { id: "g1", hooks, hooksByLower };
+    const clientGame = { id: "g1", hooks };
+    const cases = [
+      { state: "quit" },
+      { state: "end", buttons: [], links: [], has_inventory: false },
+      { state: "end", buttons: [], links: [], has_inventory: true },
+      { state: "end", buttons: [], links: [], has_inventory: true, has_inventory_actions: false },
+      { state: "end", buttons: [{ text: "x" }], links: [], visited_locs: ["a", "FINAL"] },
+    ];
+    for (const scr of cases) {
+      const a = botCatalog.detectScreenEnding(serverGame, scr);
+      const b = webappLogic.detectEnding(clientGame, scr);
+      assert.equal(a?.source ?? null, b?.source ?? null);
+      assert.equal(Boolean(a), Boolean(b));
+    }
+
+    const selfLoop = { id: "g1", next: "g1" };
+    assert.equal(webappLogic.resolveNextGame(selfLoop, { source: "quit", hook: null }, { games: [selfLoop] }), null);
+  });
+
+  it("verifies Telegram.WebApp.initData HMAC-SHA256 signature and TTL", async () => {
+    const cryptoMod = await import("node:crypto");
+    const token = "123456:TEST_BOT_TOKEN_XYZ";
+    const now = 1_700_000_000;
+    const makeInitData = (fields) => {
+      const pairs = Object.entries(fields).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      const checkStr = pairs.map(([k, v]) => `${k}=${v}`).join("\n");
+      const secret = cryptoMod.createHmac("sha256", "WebAppData").update(token).digest();
+      const hash = cryptoMod.createHmac("sha256", secret).update(checkStr).digest("hex");
+      const p = new URLSearchParams({ ...fields, hash });
+      return p.toString();
+    };
+
+    const valid = makeInitData({
+      auth_date: String(now - 60),
+      query_id: "AAHdF6IQAAAAAN0XohDhrOrc",
+      user: JSON.stringify({ id: 987654, first_name: "Evg", username: "evg" }),
+    });
+    const ok = botMiniApp.verifyTelegramInitData(valid, token, now);
+    assert.equal(ok?.chatId, 987654);
+    assert.equal(ok?.user?.username, "evg");
+
+    assert.equal(botMiniApp.verifyTelegramInitData(valid.replace("Evg", "Bad"), token, now), null);
+    assert.equal(botMiniApp.verifyTelegramInitData(valid, "wrong:token", now), null);
+
+    const expired = makeInitData({
+      auth_date: String(now - 200000),
+      user: JSON.stringify({ id: 987654 }),
+    });
+    assert.equal(botMiniApp.verifyTelegramInitData(expired, token, now), null);
+  });
+
+  it("blocks private IPs for SSRF and decodes CP866 archive names and Win1251 HTML links", () => {
+    for (const ip of ["127.0.0.1", "10.0.0.1", "172.16.5.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "224.0.0.1", "::1", "::ffff:127.0.0.1", "fc00::1", "fe80::1"]) {
+      assert.equal(botImport.isPrivateIp(ip), true, `expected private: ${ip}`);
+    }
+    for (const ip of ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111"]) {
+      assert.equal(botImport.isPrivateIp(ip), false, `expected public: ${ip}`);
+    }
+
+    // CP866 "Привет.qst"
+    const cp866 = Buffer.from([0x8f, 0xe0, 0xa8, 0xa2, 0xa5, 0xe2, 0x2e, 0x71, 0x73, 0x74]);
+    assert.equal(botImport.decodeArchiveEntryName(cp866), "Привет.qst");
+
+    // Windows-1251 HTML: <a href="test.qst">Квест</a>
+    const win1251 = Buffer.concat([
+      Buffer.from('<a href="test.qst">', "ascii"),
+      Buffer.from([0xca, 0xe2, 0xe5, 0xf1, 0xf2]),
+      Buffer.from("</a>", "ascii"),
+    ]);
+    const links = botImport.extractQuestLinksFromHtml(win1251, "http://rilarhiv.ru/urq.htm", [".qst"], 5);
+    assert.equal(links.length, 1);
+    assert.equal(links[0].label, "Квест");
+  });
+
+  it("resets toggleDone to null on uncompleted games (does not block future auto-detect) and pauses playlog in library", async () => {
+    const map = new Map();
+    const st = {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+      removeItem: (k) => map.delete(k),
+    };
+    const sent = [];
+    const marks = webappStorage.createMarksStore(st, {
+      isApiMode: () => true,
+      getInitData: () => "init",
+      apiHeaders: (x) => x,
+      fetchFn: async (_url, init) => {
+        sent.push(JSON.parse(init.body));
+        return { ok: true };
+      },
+    });
+
+    const gNotDone = { id: "new_q", completed: false };
+    assert.equal(marks.toggleDone(gNotDone), true);
+    assert.equal(marks.getDoneState(gNotDone), "user");
+    assert.equal(marks.toggleDone(gNotDone), false);
+    assert.equal(marks.getDoneState(gNotDone), "none");
+    await marks.flush();
+    assert.deepEqual(sent, [{ done: true }, { done: null }]);
+    // Позже автодетект концовки должен свободно сработать:
+    assert.equal(marks.getDoneState({ id: "new_q", completed: true }), "auto");
+
+    // Проверяем pauseRun/resumeRun против утечки таймера в библиотеке
+    let now = 1_700_000_000_000;
+    const batches = [];
+    const pl = webappStorage.createPlaylogClient({
+      isApiMode: () => true,
+      getInitData: () => "init",
+      apiHeaders: (x) => x,
+      storage: st,
+      nowFn: () => now,
+      isVisibleFn: () => true,
+      fetchFn: async (_url, init) => {
+        batches.push(JSON.parse(init.body));
+        return { ok: true, async json() { return { ok: true, runId: 5 }; } };
+      },
+      flushIntervalMs: 60_000,
+    });
+    pl.startRun({ gameId: "hamster1", fresh: true });
+    now += 2000;
+    pl.pauseRun({ keepalive: false });
+    // В библиотеке свернули и развернули Telegram на 5 минут — время не должно попасть в thinkMs:
+    pl.onVisibilityChange(false);
+    now += 100_000;
+    pl.onVisibilityChange(true);
+    now += 200_000;
+    pl.resumeRun();
+    now += 3000;
+    const think = pl.recordEvent({ eventType: "btn", turn: 2, locFrom: "a", locTo: "b" });
+    assert.equal(think, 3000);
   });
 });

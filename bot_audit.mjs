@@ -24,6 +24,8 @@ const GAME_SCHEMA_VER = 2;
 const MAX_THINK_MS = 15 * 60 * 1000;
 const NEW_SESSION_GAP_MS = 15 * 60 * 1000;
 const MAX_BATCH_EVENTS = 50;
+const MAX_PLAYER_CACHE = 1000;
+const MAX_VM_ERR_SNAPSHOTS_PER_RUN = 5;
 
 function safeSlug(raw) {
   const s = String(raw || "unknown").trim().replace(/[^a-zA-Z0-9._-]+/g, "_");
@@ -215,6 +217,7 @@ function initGameDb(db) {
   return {
     db,
     knownVersions: new Set(),
+    vmErrSnapCounts: new Map(),
     stGetVersion: db.prepare("SELECT rev FROM versions WHERE quest_sha256 = ?"),
     stMaxRev: db.prepare("SELECT COALESCE(MAX(rev), 0) AS m FROM versions"),
     stInsertVersion: db.prepare(
@@ -343,6 +346,14 @@ export function createAuditManager(auditDir, getConfigFn) {
     }
   }
 
+  function putPlayerCache(chatId, rec) {
+    if (playerCache.has(chatId)) playerCache.delete(chatId);
+    playerCache.set(chatId, rec);
+    while (playerCache.size > MAX_PLAYER_CACHE) {
+      playerCache.delete(playerCache.keys().next().value);
+    }
+  }
+
   function ensurePlayer(chatId, userObj = null) {
     if (!isEnabled() || !chatId) return 0;
     try {
@@ -360,6 +371,7 @@ export function createAuditManager(auditDir, getConfigFn) {
           )
         );
         if (!changed && now - cached.lastTouchAt < 5 * 60 * 1000) {
+          putPlayerCache(chatId, cached);
           return cached.playerId;
         }
         const g = getGlobal();
@@ -371,6 +383,7 @@ export function createAuditManager(auditDir, getConfigFn) {
         cached.firstName = nextF;
         cached.lastName = nextL;
         cached.lastTouchAt = now;
+        putPlayerCache(chatId, cached);
         return cached.playerId;
       }
 
@@ -381,7 +394,7 @@ export function createAuditManager(auditDir, getConfigFn) {
         const nextF = fname || row.first_name || "";
         const nextL = lname || row.last_name || "";
         g.stTouchPlayer.run(nextU, nextF, nextL, now, row.player_id);
-        playerCache.set(chatId, {
+        putPlayerCache(chatId, {
           playerId: Number(row.player_id),
           username: nextU,
           firstName: nextF,
@@ -394,7 +407,7 @@ export function createAuditManager(auditDir, getConfigFn) {
       const ins = g.stInsertPlayer.run(chatId, uname, fname, lname, now, now);
       const playerId = Number(ins.lastInsertRowid) || 0;
       if (playerId > 0) {
-        playerCache.set(chatId, {
+        putPlayerCache(chatId, {
           playerId,
           username: uname,
           firstName: fname,
@@ -834,17 +847,30 @@ export function createAuditManager(auditDir, getConfigFn) {
               );
             }
             if (ev.snapshot) {
-              h.stInsertSnapshot.run(
-                ev.ts,
-                ev.runId,
-                ev.playerId,
-                ev.turn,
-                String(ev.snapshot.reason || "vm_error"),
-                evId,
-                ev.snapshot.stateBlob ? Buffer.from(ev.snapshot.stateBlob) : null,
-                ev.snapshot.gssBlob ? Buffer.from(ev.snapshot.gssBlob) : null,
-                String(ev.snapshot.screenJson || "")
-              );
+              const reason = String(ev.snapshot.reason || "vm_error");
+              let allowSnap = true;
+              if (reason === "vm_error" && ev.runId > 0) {
+                const cnt = h.vmErrSnapCounts.get(ev.runId) || 0;
+                if (cnt >= MAX_VM_ERR_SNAPSHOTS_PER_RUN) {
+                  allowSnap = false;
+                } else {
+                  if (h.vmErrSnapCounts.size > 500) h.vmErrSnapCounts.clear();
+                  h.vmErrSnapCounts.set(ev.runId, cnt + 1);
+                }
+              }
+              if (allowSnap) {
+                h.stInsertSnapshot.run(
+                  ev.ts,
+                  ev.runId,
+                  ev.playerId,
+                  ev.turn,
+                  reason,
+                  evId,
+                  ev.snapshot.stateBlob ? Buffer.from(ev.snapshot.stateBlob) : null,
+                  ev.snapshot.gssBlob ? Buffer.from(ev.snapshot.gssBlob) : null,
+                  String(ev.snapshot.screenJson || "")
+                );
+              }
             }
           }
           h.db.exec("COMMIT");
@@ -878,6 +904,7 @@ export function createAuditManager(auditDir, getConfigFn) {
 
   function close() {
     flush();
+    playerCache.clear();
     for (const h of gamePool.values()) {
       try { h?.db?.close(); } catch { /* ignore */ }
     }

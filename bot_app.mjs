@@ -150,6 +150,12 @@ export function flushAudit() {
 export function closeAll() {
   for (const chatId of Array.from(activePauses.keys())) cancelChatPause(chatId);
   for (const chatId of Array.from(pendingEndingCards.keys())) cancelChatEndingCard(chatId);
+  catalog.clearCache();
+  userPrefsCache.clear();
+  chatInMenu.clear();
+  chatRateLimitUntil.clear();
+  chatLastActionAt.clear();
+  pendingUrlChoices.clear();
   try {
     audit.close();
   } catch {
@@ -390,8 +396,14 @@ const chatRateLimitUntil = new Map();
 const chatLastActionAt = new Map();
 
 function markChatRateLimited(chatId, retryAfterSec = 5) {
+  const now = Date.now();
+  if (chatRateLimitUntil.size > 500) {
+    for (const [k, until] of chatRateLimitUntil.entries()) {
+      if (now >= until) chatRateLimitUntil.delete(k);
+    }
+  }
   const sec = Math.max(1, Number(retryAfterSec) || 5);
-  chatRateLimitUntil.set(chatId, Date.now() + sec * 1000);
+  chatRateLimitUntil.set(chatId, now + sec * 1000);
 }
 
 function isChatRateLimited(chatId) {
@@ -564,6 +576,9 @@ function getLatestPlayedGame(chatId, playedList = null) {
 }
 
 async function sendMenuHtml(api, chatId, lines, rows, editMsgId = 0) {
+  while (chatInMenu.size > 2000) {
+    chatInMenu.delete(chatInMenu.values().next().value);
+  }
   const html = lines.join("\n");
   const kb = { inline_keyboard: rows };
   if (editMsgId > 0) {
@@ -1050,7 +1065,7 @@ async function runQuestStep(api, chatId, game, op, user = null) {
       }
     }
 
-    if (wantLivePause && op.kind !== "resume") {
+    if (wantLivePause && (op.kind !== "resume" || isFreshStart)) {
       screen = skipShortPausesInSession(sess, screen, cfg.pause.minPauseMs);
     }
 

@@ -27,14 +27,9 @@ export function normalizeGameHooks(rawHooks) {
     let entry = null;
     if (rawVal === true) {
       entry = { ending: true, message: "", next: undefined, effects: [] };
-    } else if (typeof rawVal === "string") {
-      if (rawVal.trim()) entry = { ending: true, message: "", next: undefined, effects: [] };
     } else if (typeof rawVal === "object" && !Array.isArray(rawVal)) {
-      const ending = typeof rawVal.ending === "string"
-        ? Boolean(rawVal.ending.trim())
-        : Boolean(rawVal.ending);
       entry = {
-        ending,
+        ending: Boolean(rawVal.ending),
         message: typeof rawVal.message === "string" ? rawVal.message.trim() : "",
         next: rawVal.next === null
           ? null
@@ -148,7 +143,7 @@ export function createCatalogManager({
   maxQuestCache = 40,
 }) {
   let cachedCatalog = null;
-  let cachedCatalogMtime = -1;
+  let cachedCatalogSig = "";
   const questBytesCache = new Map();
 
   function qCacheGet(id) {
@@ -183,7 +178,8 @@ export function createCatalogManager({
       };
     }
     const st = fs.statSync(catPath);
-    if (cachedCatalog && st.mtimeMs === cachedCatalogMtime) {
+    const catSig = `${st.ino}:${st.size}:${st.mtimeMs}`;
+    if (cachedCatalog && catSig === cachedCatalogSig) {
       return cachedCatalog;
     }
     const parsed = JSON.parse(fs.readFileSync(catPath, "utf8"));
@@ -287,7 +283,7 @@ export function createCatalogManager({
       useCategories,
       games,
     };
-    cachedCatalogMtime = st.mtimeMs;
+    cachedCatalogSig = catSig;
     return cachedCatalog;
   }
 
@@ -402,7 +398,7 @@ export function createCatalogManager({
         const sig = files.map((f) => `${f.rel}:${f.size}:${f.mtimeMs}`).join("|");
         const cached = qCacheGet(game.id);
         if (cached && cached.sig === sig && cached.file === game.file) {
-          return { bytes: cached.bytes, virtualFile: cached.virtualFile };
+          return { bytes: cached.bytes, virtualFile: cached.virtualFile, sha256: cached.sha256 };
         }
         const entryRel = path.relative(gameDir, fullPath).replace(/\\/g, "/");
         const ordered = [
@@ -411,8 +407,9 @@ export function createCatalogManager({
         ];
         const bytes = buildQszZip(ordered.map((f) => ({ name: f.rel, data: fs.readFileSync(f.full) })));
         const virtualFile = `${path.basename(gameDir)}.qsz`;
-        qCachePut(game.id, { file: game.file, sig, bytes, virtualFile });
-        return { bytes, virtualFile };
+        const sha256 = sha256Hex(bytes);
+        qCachePut(game.id, { file: game.file, sig, bytes, virtualFile, sha256 });
+        return { bytes, virtualFile, sha256 };
       }
     }
 
@@ -420,12 +417,13 @@ export function createCatalogManager({
     const sig = `single:${st.size}:${st.mtimeMs}`;
     const cached = qCacheGet(game.id);
     if (cached && cached.sig === sig && cached.file === game.file) {
-      return { bytes: cached.bytes, virtualFile: cached.virtualFile };
+      return { bytes: cached.bytes, virtualFile: cached.virtualFile, sha256: cached.sha256 };
     }
     const bytes = new Uint8Array(fs.readFileSync(fullPath));
     const virtualFile = path.basename(game.file);
-    qCachePut(game.id, { file: game.file, sig, bytes, virtualFile });
-    return { bytes, virtualFile };
+    const sha256 = sha256Hex(bytes);
+    qCachePut(game.id, { file: game.file, sig, bytes, virtualFile, sha256 });
+    return { bytes, virtualFile, sha256 };
   }
 
   async function refetchUrlQuestBytes(sourceUrl, game, cfg) {
@@ -497,7 +495,7 @@ export function createCatalogManager({
       return loadCatalogUrlPackage(game, cfg, rawUrlCache);
     }
     const pkg = loadQuestPackage(game);
-    const actualSha = sha256Hex(pkg.bytes);
+    const actualSha = pkg.sha256 || sha256Hex(pkg.bytes);
     if (game?.sha256 && actualSha !== game.sha256) {
       throw new Error(`Несовпадение SHA-256 локального файла «${game.id}»`);
     }
@@ -506,7 +504,7 @@ export function createCatalogManager({
 
   function clearCache() {
     cachedCatalog = null;
-    cachedCatalogMtime = -1;
+    cachedCatalogSig = "";
     questBytesCache.clear();
   }
 

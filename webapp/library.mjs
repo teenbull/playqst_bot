@@ -98,7 +98,7 @@ export function createLibraryController({
 
   function makeGameRow(g, extraSub = "", catMap = null) {
     const curGame = getCurGame();
-    const playable = isApiMode() || Boolean(g.file);
+    const playable = isApiMode() || Boolean(g.file || g.hasFile);
     const row = document.createElement("div");
     row.className = "game-row" + (playable ? "" : " is-disabled");
 
@@ -259,7 +259,7 @@ export function createLibraryController({
     const cats = Array.isArray(catalog?.categories) ? catalog.categories : [];
     const catMap = new Map(cats.map((c) => [c.id, c]));
     const favGames = games.filter((g) => isGameFav(g));
-    const doneGames = games.filter((g) => getGameDoneState(g) === "user");
+    const doneGames = games.filter((g) => getGameDoneState(g) !== "none");
 
     if (libTab === "recent" && !recent.length) libTab = "catalog";
     if (libTab === "uploads" && !userList.length) libTab = "catalog";
@@ -295,7 +295,68 @@ export function createLibraryController({
     }
     frag.appendChild(tabs);
 
+    const list = document.createElement("div");
+    list.className = "lib-list";
+
+    function fillList() {
+      list.innerHTML = "";
+      if (libTab === "recent") {
+        for (const item of recent) {
+          list.appendChild(makeGameRow(item.game, item.finished ? "завершена" : "", catMap));
+        }
+      } else if (libTab === "fav") {
+        if (!favGames.length) {
+          const empty = document.createElement("div");
+          empty.className = "lib-empty";
+          empty.textContent = "В избранном пока пусто — нажми на закладку справа от игры.";
+          list.appendChild(empty);
+        } else {
+          for (const g of favGames) list.appendChild(makeGameRow(g, "", catMap));
+        }
+      } else if (libTab === "done") {
+        if (!doneGames.length) {
+          const empty = document.createElement("div");
+          empty.className = "lib-empty";
+          empty.textContent = "Пройденных игр пока нет — нажми на галочку справа от игры.";
+          list.appendChild(empty);
+        } else {
+          for (const g of doneGames) list.appendChild(makeGameRow(g, "", catMap));
+        }
+      } else if (libTab === "uploads") {
+        for (const g of userList) list.appendChild(makeGameRow(g));
+      } else {
+        const q = libQuery.trim().toLowerCase();
+        let filtered = libCat === "all"
+          ? games
+          : games.filter((g) => Array.isArray(g.categories) && g.categories.includes(libCat));
+        if (q) {
+          filtered = filtered.filter((g) => {
+            const hay = [
+              g.title,
+              g.author,
+              g.year ? String(g.year) : "",
+              g.description,
+              ...(g.categories || []).map((id) => shortCatLabel(catMap.get(id))),
+            ].join(" ").toLowerCase();
+            return hay.includes(q);
+          });
+        }
+        const ordered = isApiMode()
+          ? filtered
+          : [...filtered].sort((a, b) => Number(Boolean(b.file)) - Number(Boolean(a.file)));
+        if (!ordered.length) {
+          const empty = document.createElement("div");
+          empty.className = "lib-empty";
+          empty.textContent = q ? "По запросу ничего не нашлось." : "В этом разделе пока нет игр.";
+          list.appendChild(empty);
+        } else {
+          for (const g of ordered) list.appendChild(makeGameRow(g, "", catMap));
+        }
+      }
+    }
+
     let searchEl = null;
+    let allBtnEl = null;
     if (libTab === "catalog") {
       searchEl = document.createElement("input");
       searchEl.className = "lib-search";
@@ -304,7 +365,10 @@ export function createLibraryController({
       searchEl.value = libQuery;
       searchEl.addEventListener("input", () => {
         libQuery = searchEl.value;
-        render();
+        if (allBtnEl) {
+          allBtnEl.classList.toggle("active", libCat === "all" && !libQuery.trim());
+        }
+        fillList();
       });
       frag.appendChild(searchEl);
 
@@ -329,6 +393,7 @@ export function createLibraryController({
           cloud.className = "tag-cloud";
 
           const allBtn = document.createElement("button");
+          allBtnEl = allBtn;
           allBtn.type = "button";
           allBtn.className = "cloud-tag" + (libCat === "all" && !libQuery.trim() ? " active" : "");
           allBtn.style.fontSize = "0.94em";
@@ -372,61 +437,7 @@ export function createLibraryController({
       }
     }
 
-    const list = document.createElement("div");
-    list.className = "lib-list";
-    if (libTab === "recent") {
-      for (const item of recent) {
-        list.appendChild(makeGameRow(item.game, item.finished ? "завершена" : "", catMap));
-      }
-    } else if (libTab === "fav") {
-      if (!favGames.length) {
-        const empty = document.createElement("div");
-        empty.className = "lib-empty";
-        empty.textContent = "В избранном пока пусто — нажми на закладку справа от игры.";
-        list.appendChild(empty);
-      } else {
-        for (const g of favGames) list.appendChild(makeGameRow(g, "", catMap));
-      }
-    } else if (libTab === "done") {
-      if (!doneGames.length) {
-        const empty = document.createElement("div");
-        empty.className = "lib-empty";
-        empty.textContent = "Пройденных игр пока нет — нажми на галочку справа от игры.";
-        list.appendChild(empty);
-      } else {
-        for (const g of doneGames) list.appendChild(makeGameRow(g, "", catMap));
-      }
-    } else if (libTab === "uploads") {
-      for (const g of userList) list.appendChild(makeGameRow(g));
-    } else {
-      const q = libQuery.trim().toLowerCase();
-      let filtered = libCat === "all"
-        ? games
-        : games.filter((g) => Array.isArray(g.categories) && g.categories.includes(libCat));
-      if (q) {
-        filtered = filtered.filter((g) => {
-          const hay = [
-            g.title,
-            g.author,
-            g.year ? String(g.year) : "",
-            g.description,
-            ...(g.categories || []).map((id) => shortCatLabel(catMap.get(id))),
-          ].join(" ").toLowerCase();
-          return hay.includes(q);
-        });
-      }
-      const ordered = isApiMode()
-        ? filtered
-        : [...filtered].sort((a, b) => Number(Boolean(b.file)) - Number(Boolean(a.file)));
-      if (!ordered.length) {
-        const empty = document.createElement("div");
-        empty.className = "lib-empty";
-        empty.textContent = q ? "По запросу ничего не нашлось." : "В этом разделе пока нет игр.";
-        list.appendChild(empty);
-      } else {
-        for (const g of ordered) list.appendChild(makeGameRow(g, "", catMap));
-      }
-    }
+    fillList();
     frag.appendChild(list);
     elLibrary.appendChild(frag);
     if (keepSearchFocus && searchEl) {

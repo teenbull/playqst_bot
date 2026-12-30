@@ -10,6 +10,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { verifyTelegramInitData as verifyInitDataWithToken } from "./bot_miniapp.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HOST = process.env.BIND_HOST || "127.0.0.1";
@@ -214,41 +215,15 @@ async function getHandlers() {
 }
 
 function verifyTelegramInitData(rawInitData) {
-  const raw = String(rawInitData || "").trim();
-  if (!raw || raw.length > 8192) return null;
-  let params;
-  try {
-    params = new URLSearchParams(raw);
-  } catch {
-    return null;
-  }
-  const hash = (params.get("hash") || "").trim().toLowerCase();
-  if (!/^[0-9a-f]{64}$/.test(hash)) return null;
-  const authDate = Number.parseInt(params.get("auth_date") || "0", 10);
-  if (!Number.isFinite(authDate) || authDate <= 0) return null;
-  const nowSec = Math.floor(Date.now() / 1000);
-  if (Math.abs(nowSec - authDate) > 172800) return null;
+  return verifyInitDataWithToken(rawInitData, BOT_TOKEN);
+}
 
-  const pairs = [];
-  for (const [k, v] of params.entries()) {
-    if (k === "hash") continue;
-    pairs.push([k, v]);
-  }
-  pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  const checkStr = pairs.map(([k, v]) => `${k}=${v}`).join("\n");
-  const secretKey = crypto.createHmac("sha256", "WebAppData").update(BOT_TOKEN).digest();
-  const calc = crypto.createHmac("sha256", secretKey).update(checkStr).digest("hex");
-  if (!safeEqualStr(calc, hash)) return null;
-
-  let user = null;
+function decodeUriSegment(raw) {
   try {
-    user = JSON.parse(params.get("user") || "null");
+    return decodeURIComponent(raw);
   } catch {
-    return null;
+    throw Object.assign(new Error("Invalid URL encoding"), { statusCode: 400 });
   }
-  const chatId = Number(user?.id);
-  if (!Number.isSafeInteger(chatId) || chatId <= 0) return null;
-  return { chatId, user };
 }
 
 function serveStaticFile(req, res, rootDir, relPath, cacheControl = "no-cache", headOnly = false) {
@@ -317,11 +292,12 @@ function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
   });
 }
 
-function sendJson(res, code, obj) {
+function sendJson(res, code, obj, extraHeaders = null) {
   const body = JSON.stringify(obj);
   res.writeHead(code, {
     "content-type": "application/json; charset=utf-8",
     "content-length": Buffer.byteLength(body),
+    ...(extraHeaders || {}),
   });
   res.end(body);
 }
@@ -386,6 +362,7 @@ const server = http.createServer(async (req, res) => {
         const initDataHdr = req.headers["x-telegram-init-data"] || "";
         const auth = initDataHdr ? verifyTelegramInitData(initDataHdr) : null;
 
+        const noStore = { "cache-control": "no-store" };
         if (req.method === "GET" && subPath === "api/catalog") {
           let wasmRev = "";
           try {
@@ -394,11 +371,11 @@ const server = http.createServer(async (req, res) => {
           } catch {
             /* ignore */
           }
-          return sendJson(res, 200, { ...handlers.getMiniAppCatalog(auth?.chatId || 0), wasmRev });
+          return sendJson(res, 200, { ...handlers.getMiniAppCatalog(auth?.chatId || 0), wasmRev }, noStore);
         }
 
         if (req.method === "GET" && subPath.startsWith("api/quest/")) {
-          const questId = decodeURIComponent(subPath.slice("api/quest/".length));
+          const questId = decodeUriSegment(subPath.slice("api/quest/".length));
           const pkg = await handlers.getMiniAppQuestBytes(api, auth?.chatId || 0, questId);
           res.writeHead(200, {
             "content-type": "application/octet-stream",
@@ -412,39 +389,39 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (subPath.startsWith("api/save/")) {
-          if (!auth) return sendJson(res, 401, { ok: false, error: "unauthorized" });
-          const questId = decodeURIComponent(subPath.slice("api/save/".length));
+          if (!auth) return sendJson(res, 401, { ok: false, error: "unauthorized" }, noStore);
+          const questId = decodeUriSegment(subPath.slice("api/save/".length));
           if (req.method === "GET") {
             const save = handlers.getMiniAppSave(auth.chatId, questId);
-            return sendJson(res, 200, { ok: true, save });
+            return sendJson(res, 200, { ok: true, save }, noStore);
           }
           if (req.method === "PUT") {
             const body = await readJsonBody(req, MAX_SAVE_BODY_BYTES);
             const result = handlers.putMiniAppSave(auth.chatId, questId, body, auth.user);
-            return sendJson(res, 200, result);
+            return sendJson(res, 200, result, noStore);
           }
         }
 
         if (req.method === "PUT" && subPath.startsWith("api/mark/")) {
-          if (!auth) return sendJson(res, 401, { ok: false, error: "unauthorized" });
-          const questId = decodeURIComponent(subPath.slice("api/mark/".length));
+          if (!auth) return sendJson(res, 401, { ok: false, error: "unauthorized" }, noStore);
+          const questId = decodeUriSegment(subPath.slice("api/mark/".length));
           const body = await readJsonBody(req, MAX_BODY_BYTES);
           const result = handlers.putMiniAppMark(auth.chatId, questId, body, auth.user);
-          return sendJson(res, 200, result);
+          return sendJson(res, 200, result, noStore);
         }
 
         if (req.method === "POST" && subPath === "api/audit") {
-          if (!auth) return sendJson(res, 401, { ok: false, error: "unauthorized" });
+          if (!auth) return sendJson(res, 401, { ok: false, error: "unauthorized" }, noStore);
           const body = await readJsonBody(req, MAX_BODY_BYTES);
           const result = handlers.postMiniAppAudit(auth.chatId, body, auth.user);
-          return sendJson(res, 200, result);
+          return sendJson(res, 200, result, noStore);
         }
 
         if (req.method === "POST" && subPath === "api/feedback") {
-          if (!auth) return sendJson(res, 401, { ok: false, error: "unauthorized" });
+          if (!auth) return sendJson(res, 401, { ok: false, error: "unauthorized" }, noStore);
           const body = await readJsonBody(req, MAX_BODY_BYTES);
           const result = await handlers.postMiniAppFeedback(api, auth.chatId, body, auth.user);
-          return sendJson(res, 200, result);
+          return sendJson(res, 200, result, noStore);
         }
 
         return sendJson(res, 404, { ok: false, error: "api_not_found" });

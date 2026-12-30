@@ -36,7 +36,7 @@ function isPrivateIpv4(ip) {
   return false;
 }
 
-function isPrivateIp(rawIp) {
+export function isPrivateIp(rawIp) {
   const ip = String(rawIp || "").trim().toLowerCase();
   if (!ip) return true;
   const v = net.isIP(ip);
@@ -258,8 +258,22 @@ function decodeHtmlEntitiesBasic(str) {
     .replace(/&nbsp;/gi, " ");
 }
 
+const UTF8_FATAL = new TextDecoder("utf-8", { fatal: true });
+
+function decodeHtmlBytes(bytes) {
+  try {
+    return UTF8_FATAL.decode(bytes);
+  } catch {
+    try {
+      return new TextDecoder("windows-1251").decode(bytes);
+    } catch {
+      return Buffer.from(bytes).toString("utf8");
+    }
+  }
+}
+
 export function extractQuestLinksFromHtml(bytes, baseUrl, allowedExts, maxChoices = 10) {
-  const html = Buffer.from(bytes).toString("utf8");
+  const html = decodeHtmlBytes(bytes);
   const allowed = new Set((allowedExts || []).map((e) => String(e).toLowerCase()));
   const seen = new Set();
   const found = [];
@@ -440,14 +454,13 @@ async function runExtractor(tool, archivePath, outDir, timeoutMs) {
   }
 }
 
-const UTF8_FATAL = new TextDecoder("utf-8", { fatal: true });
 const CP866_EXTRA = {
   0xf0: "Ё", 0xf1: "ё", 0xf2: "Є", 0xf3: "є",
   0xf4: "Ї", 0xf5: "ї", 0xf6: "Ў", 0xf7: "ў",
   0xfc: "№",
 };
 
-function decodeArchiveEntryName(buf) {
+export function decodeArchiveEntryName(buf) {
   try {
     return UTF8_FATAL.decode(buf);
   } catch {
@@ -520,7 +533,7 @@ function normArcRel(p) {
   return String(p || "").replace(/\\/g, "/").replace(/^\/+/, "");
 }
 
-function findEntryInArchive(files, wantEntry) {
+export function findEntryInArchive(files, wantEntry) {
   const normWant = normArcRel(wantEntry).toLowerCase();
   if (!normWant) return null;
   if (normWant.includes("*")) {

@@ -77,12 +77,15 @@ export function detectEnding(game, screen) {
       }
     }
   }
-  if (screen.state === "quit") return { source: "quit", hook: null };
+  if (screen.state === "quit") return { source: "quit", label: "", hook: null };
   if (screen.state === "end") {
     const btns = (screen.buttons || []).filter((b) => !b.is_phantom);
     const lnks = (screen.links || []).filter((l) => !l.is_phantom);
-    if (!btns.length && !lnks.length && !screen.has_inventory_actions) {
-      return { source: "deadend", hook: null };
+    const hasInvActions = typeof screen.has_inventory_actions === "boolean"
+      ? screen.has_inventory_actions
+      : Boolean(screen.has_inventory);
+    if (!btns.length && !lnks.length && !hasInvActions) {
+      return { source: "deadend", label: "", hook: null };
     }
   }
   return null;
@@ -100,7 +103,7 @@ export function resolveNextGame(game, ending, catalog) {
       if (idx >= 0 && idx + 1 < list.length) nextId = list[idx + 1].id;
     }
   }
-  if (!nextId) return null;
+  if (!nextId || nextId === game.id) return null;
   return (catalog.games || []).find((g) => !g.disabled && g.id === nextId) || null;
 }
 

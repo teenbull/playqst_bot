@@ -1,5 +1,20 @@
 # История изменений playqst_bot
 
+## 2026-12-30 — Аудит, исправление багов P1 и гигиена перед Этапом 4
+- **Mini App (`webapp/library.mjs`, `webapp/storage.mjs`, `webapp/logic.mjs`):**
+  - Вкладка «Пройденное» теперь включает автопройденные игры (`"auto"` и `"user"` — единая правда с облаком тегов и чат-ботом), а `toggleDone()` на непройденной автодетектом игре сбрасывает отметку в `null`, не блокируя будущий автодетект.
+  - Поиск в библиотеке обновляет только `.lib-list` без пересоздания `<input>` (исправляет сбой мобильной клавиатуры и IME при наборе).
+  - В `createPlaylogClient` добавлены `pauseRun()`/`resumeRun()` против утечки `think_ms` при нахождении в библиотеке; `detectEnding`/`resolveNextGame` синхронизированы с `bot_catalog.mjs`.
+- **Бэкенд и безопасность (`server.mjs`, `bot_app.mjs`, `bot_catalog.mjs`, `bot_miniapp.mjs`, `bot_audit.mjs`, `bot_import.mjs`):**
+  - В `bot_catalog.mjs` убраны легаси-строки для `ending` в `normalizeGameHooks` (все концовки булевы) и добавлено кэширование `sha256` локальных квестов в `questBytesCache`.
+  - В `bot_app.mjs` склейка коротких пауз теперь работает и при первом старте игры из каталога (`isFreshStart`); ограничены `chatRateLimitUntil` и `chatInMenu`, `closeAll()` очищает кэши.
+  - В `server.mjs` вынесен и переиспользован `verifyTelegramInitData` из `bot_miniapp.mjs`, добавлен безопасный `decodeUriSegment` (`400` вместо `500`) и `Cache-Control: no-store` на приватных API.
+  - В `bot_audit.mjs` ограничен `playerCache` (LRU 1000) и добавлен лимит `vm_error`-снапшотов (5 на партию); в `bot_import.mjs` добавлен фолбэк `Windows-1251` для HTML-страниц.
+- **Деплой, документация и тесты (`sync_vps.py`, `sync_content.bat`, `deploy.yml`, `STATE.md`, `tests/bot.test.mjs`):**
+  - В `sync_vps.py` проставляется реальный `mtime` в `TarInfo` (исправляет баг `Jan 1 1970`, из-за которого hot-reload `catalog.json`/`config.json` на `--content` не срабатывал, а `ETag` `webapp/` имел `-0`), а `bot_catalog.mjs`/`bot_uploads.mjs` сверяют `(ino, size, mtimeMs)`.
+  - В `sync_vps.py --content` проверка `node --check webapp/` перенесена до подмены `games/`; в `deploy.yml` сужена регулярка рестарта (правка `webapp/*.mjs` и `tests/` больше не перезапускает сервис).
+  - Обновлён `Z:\vps\STATE.md` (WASM `v0.2.111` и модульная структура), добавлены 4 новых unit-теста (всего **33/33**: контракт концовок, HMAC `initData`, SSRF/CP866/Win1251, `toggleDone` и `pauseRun`).
+
 ## 2026-12-30 — Клиентская синхронизация статусов и журнал прохождений Mini App (Этап 3.3B — завершение Этапа 3)
 - **Синхронизация `user_marks` и сохранения (`webapp/storage.mjs`, `webapp/app.js`):**
   - `createMarksStore` переведён на двустороннюю синхронизацию с сервером (`PUT /playqst/api/mark/:id`): при загрузке каталога серверные отметки синхронизируются в клиент, а локальные отметки из `localStorage`, которых ещё нет на сервере, однократно мигрируют на VPS.

@@ -3,9 +3,55 @@
  * Каталог с прогрессом, выдача байтов квестов, общие сохранения/слоты и обратная связь.
  */
 
+import crypto from "node:crypto";
 import { sha256Hex } from "./bot_uploads.mjs";
 import { isScreenFinished } from "./bot_catalog.mjs";
 import { getGameDisplayName, primaryScreenLoc } from "./bot_render.mjs";
+
+function safeEqualHex(a, b) {
+  const ab = Buffer.from(String(a || ""), "utf8");
+  const bb = Buffer.from(String(b || ""), "utf8");
+  if (ab.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ab, bb);
+}
+
+export function verifyTelegramInitData(rawInitData, botToken, nowSec = Math.floor(Date.now() / 1000)) {
+  const token = String(botToken || "").trim();
+  const raw = String(rawInitData || "").trim();
+  if (!token || !raw || raw.length > 8192) return null;
+  let params;
+  try {
+    params = new URLSearchParams(raw);
+  } catch {
+    return null;
+  }
+  const hash = (params.get("hash") || "").trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(hash)) return null;
+  const authDate = Number.parseInt(params.get("auth_date") || "0", 10);
+  if (!Number.isFinite(authDate) || authDate <= 0) return null;
+  if (Math.abs(nowSec - authDate) > 172800) return null;
+
+  const pairs = [];
+  for (const [k, v] of params.entries()) {
+    if (k === "hash") continue;
+    pairs.push([k, v]);
+  }
+  pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const checkStr = pairs.map(([k, v]) => `${k}=${v}`).join("\n");
+  const secretKey = crypto.createHmac("sha256", "WebAppData").update(token).digest();
+  const calc = crypto.createHmac("sha256", secretKey).update(checkStr).digest("hex");
+  if (!safeEqualHex(calc, hash)) return null;
+
+  let user = null;
+  try {
+    user = JSON.parse(params.get("user") || "null");
+  } catch {
+    return null;
+  }
+  const chatId = Number(user?.id);
+  if (!Number.isSafeInteger(chatId) || chatId <= 0) return null;
+  return { chatId, user };
+}
 
 function parseScreenJson(raw) {
   if (!raw) return null;

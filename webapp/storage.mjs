@@ -121,11 +121,25 @@ export function createMarksStore(storage = globalThis.localStorage, remoteOpts =
 
   function toggleDone(g) {
     const cur = getDoneState(g);
-    const next = cur === "user" ? false : true;
-    data[g.id] = { ...(data[g.id] || {}), done: next };
+    let next;
+    if (cur === "user") {
+      next = g.completed ? false : null;
+    } else {
+      next = true;
+    }
+    if (next === null) {
+      if (data[g.id]) {
+        const rest = { ...data[g.id] };
+        delete rest.done;
+        if (Object.keys(rest).length > 0) data[g.id] = rest;
+        else delete data[g.id];
+      }
+    } else {
+      data[g.id] = { ...(data[g.id] || {}), done: next };
+    }
     save();
     pushMark(g.id, { done: next });
-    return next;
+    return next === true;
   }
 
   function toggleFav(g) {
@@ -302,6 +316,7 @@ export function createPlaylogClient({
   let queue = Promise.resolve();
   let visibleSince = null;
   let accThinkMs = 0;
+  let paused = false;
 
   function genRunKey(ts) {
     return `m_${ts.toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -337,7 +352,7 @@ export function createPlaylogClient({
   }
 
   function resumeClock() {
-    if (activeRun && visibleSince === null && isVisibleFn()) {
+    if (activeRun && !paused && visibleSince === null && isVisibleFn()) {
       visibleSince = nowFn();
     }
   }
@@ -450,6 +465,7 @@ export function createPlaylogClient({
       recordLeave({ keepalive: false });
     }
     const ts = nowFn();
+    paused = false;
     activeRun = {
       gameId: String(gameId || ""),
       clientRunKey: loadOrCreateRunKey(String(gameId || ""), Boolean(fresh), ts),
@@ -464,6 +480,17 @@ export function createPlaylogClient({
     accThinkMs = 0;
     visibleSince = isVisibleFn() ? ts : null;
     return activeRun.clientRunKey;
+  }
+
+  function pauseRun({ keepalive = false } = {}) {
+    paused = true;
+    return recordLeave({ keepalive });
+  }
+
+  function resumeRun() {
+    if (!activeRun) return;
+    paused = false;
+    resumeClock();
   }
 
   function setContext(loc, turn) {
@@ -536,6 +563,8 @@ export function createPlaylogClient({
     setContext,
     recordEvent,
     recordLeave,
+    pauseRun,
+    resumeRun,
     onVisibilityChange,
     flush,
     getRunId,

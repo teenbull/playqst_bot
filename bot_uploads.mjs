@@ -173,7 +173,7 @@ export const DEFAULT_CONFIG = Object.freeze({
 });
 
 let cachedCfg = null;
-let cachedCfgMtime = -1;
+let cachedCfgSig = "";
 let cachedCfgPath = "";
 
 function positiveNum(val, fallback) {
@@ -192,7 +192,8 @@ export function loadBotConfig(configPath) {
   }
   try {
     const st = fs.statSync(configPath);
-    if (cachedCfg && cachedCfgPath === configPath && st.mtimeMs === cachedCfgMtime) {
+    const cfgSig = `${st.ino}:${st.size}:${st.mtimeMs}`;
+    if (cachedCfg && cachedCfgPath === configPath && cfgSig === cachedCfgSig) {
       return cachedCfg;
     }
     const raw = JSON.parse(fs.readFileSync(configPath, "utf8"));
@@ -316,7 +317,7 @@ export function loadBotConfig(configPath) {
       texts: mergedTexts,
     };
     cachedCfgPath = configPath;
-    cachedCfgMtime = st.mtimeMs;
+    cachedCfgSig = cfgSig;
     return cachedCfg;
   } catch (err) {
     console.error("[playqst-bot] config.json load error, using defaults:", err?.message || err);

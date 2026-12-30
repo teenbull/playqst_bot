@@ -69,7 +69,7 @@ jobs:
             CHANGED="$(git diff --name-only HEAD~1 HEAD || true)"
             echo "Changed files:"
             echo "$CHANGED"
-            if echo "$CHANGED" | grep -Eq '(\.mjs$|^package\.json$)'; then
+            if echo "$CHANGED" | grep -Eq '^(server\.mjs|bot_[^/]+\.mjs|package\.json)$'; then
               NEED_RESTART="true"
             fi
           fi

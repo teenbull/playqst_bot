@@ -8,5 +8,5 @@ if errorlevel 1 (
   exit /b 1
 )
 echo.
-echo [OK] Каталог и конфиг обновлены на VPS без перезапуска бота.
+echo [OK] Каталог, конфиг и webapp обновлены на VPS без перезапуска бота.
 pause

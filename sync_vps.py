@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 
 BOT_LOCAL_DIR = os.path.dirname(os.path.abspath(__file__))
 GAMES_LOCAL_DIR = os.path.join(BOT_LOCAL_DIR, "games")
@@ -62,6 +63,7 @@ def build_tarball(content_only=False):
             ti = tarfile.TarInfo("package.json")
             ti.size = len(pkg_bytes)
             ti.mode = 0o644
+            ti.mtime = int(time.time())
             tf.addfile(ti, io.BytesIO(pkg_bytes))
             bot_mods = sorted(
                 fn for fn in os.listdir(BOT_LOCAL_DIR)
@@ -75,6 +77,7 @@ def build_tarball(content_only=False):
             info = tarfile.TarInfo(name)
             info.size = len(raw)
             info.mode = mode
+            info.mtime = int(os.path.getmtime(src))
             tf.addfile(info, io.BytesIO(raw))
 
         for dirpath, dirnames, filenames in os.walk(GAMES_LOCAL_DIR):
@@ -88,6 +91,7 @@ def build_tarball(content_only=False):
                 info = tarfile.TarInfo(f"games/{rel}")
                 info.size = len(raw)
                 info.mode = 0o644
+                info.mtime = int(os.path.getmtime(full))
                 tf.addfile(info, io.BytesIO(raw))
 
         if os.path.isdir(WEBAPP_LOCAL_DIR):
@@ -102,6 +106,7 @@ def build_tarball(content_only=False):
                     info = tarfile.TarInfo(f"webapp/{rel}")
                     info.size = len(raw)
                     info.mode = 0o644
+                    info.mtime = int(os.path.getmtime(full))
                     tf.addfile(info, io.BytesIO(raw))
     return tar_path
 
@@ -129,9 +134,9 @@ def main():
                 "mkdir -p \"$TMP\" \"$SMOKE\"; "
                 "tar -xzf /tmp/playqst_sync.tar.gz -C \"$TMP\"; "
                 "chmod -R a+rX,ug+w \"$TMP\"; "
+                "for f in \"$TMP\"/webapp/*.js \"$TMP\"/webapp/*.mjs; do if [ -f \"$f\" ]; then node --check \"$f\"; fi; done; "
                 f"rm -rf {REMOTE_DIR}/games.prev; "
                 f"[ -d {REMOTE_DIR}/games ] && mv {REMOTE_DIR}/games {REMOTE_DIR}/games.prev; "
-                "for f in \"$TMP\"/webapp/*.js \"$TMP\"/webapp/*.mjs; do if [ -f \"$f\" ]; then node --check \"$f\"; fi; done; "
                 f"mv \"$TMP/games\" {REMOTE_DIR}/games; "
                 f"rm -rf {REMOTE_DIR}/games.prev; "
                 f"if [ -d \"$TMP/webapp\" ]; then rm -rf {REMOTE_DIR}/webapp.prev; [ -d {REMOTE_DIR}/webapp ] && mv {REMOTE_DIR}/webapp {REMOTE_DIR}/webapp.prev; mv \"$TMP/webapp\" {REMOTE_DIR}/webapp; rm -rf {REMOTE_DIR}/webapp.prev; fi; "
