@@ -59,10 +59,14 @@
   --panel-border: #d0d6df;
   --panel-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
   --accent: #1a66cc;
+  --sel-bg: #dce3ec;
+  --sel-fg: #11151b;
+  --caret: #22262c;
   --danger: #c83232;
   --ok: #1b8a4b;
   --cycle: #7c3aed;
   --fav: #d97706;
+  color-scheme: light;
 }
 
 html[data-theme="paper"] {
@@ -88,10 +92,14 @@ html[data-theme="paper"] {
   --panel-bg: #f2ece0;
   --panel-border: #9e8e76;
   --accent: #8c4216;
+  --sel-bg: #e3c8a0;
+  --sel-fg: #2b1606;
+  --caret: #8c4216;
   --danger: #b02424;
   --ok: #2e7d32;
   --cycle: #9a3412;
   --fav: #b45309;
+  color-scheme: light;
 }
 
 html[data-theme="fireurq"] {
@@ -119,10 +127,14 @@ html[data-theme="fireurq"] {
   --panel-border: #466090;
   --panel-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
   --accent: #4a86ff;
+  --sel-bg: #243c66;
+  --sel-fg: #ffffff;
+  --caret: #7ea6ff;
   --danger: #d06060;
   --ok: #46c978;
   --cycle: #7ab8ff;
   --fav: #eab308;
+  color-scheme: dark;
 }
 
 html[data-theme="urq_dos"] {
@@ -153,14 +165,102 @@ html[data-theme="urq_dos"] {
   --panel-border: #666c74;
   --panel-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
   --accent: #ffffff;
+  --sel-bg: #495057;
+  --sel-fg: #e6eaee;
+  --caret: #c8cdd2;
   --danger: #d06060;
   --ok: #55cc66;
   --cycle: #7ec8e3;
   --fav: #e6c25a;
+  color-scheme: dark;
+  accent-color: #a6aaa9;
+}
+
+html[data-theme="darkblue"] {
+  --radius: 6px;
+  --bg: #121824;
+  --fg: #dae2ee;
+  --echo: #7a8aa4;
+  --muted: #7a8aa4;
+  --link: #6cb8ff;
+  --link-h: #ffe284;
+  --link-h-bg: rgba(108, 184, 255, 0.16);
+  --btn-bg: #1e2a40;
+  --btn-border: #4c6c9e;
+  --btn-fg: #d6e2f4;
+  --btn-shadow: none;
+  --btn-h-bg: #2e4a78;
+  --btn-h-border: #ffd866;
+  --btn-h-fg: #fff4c4;
+  --btn-shadow-h: none;
+  --btn-f-bg: #2e4a78;
+  --btn-f-border: #ffd866;
+  --btn-f-shadow: none;
+  --panel-bg: #182030;
+  --panel-border: #5476ae;
+  --panel-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+  --accent: #ffd866;
+  --sel-bg: #345282;
+  --sel-fg: #fff4c4;
+  --caret: #ffd866;
+  --danger: #dc5858;
+  --ok: #46c978;
+  --cycle: #8ad0ff;
+  --fav: #ffd866;
+  color-scheme: dark;
+}
+
+html[data-theme="high_contrast"] {
+  --radius: 0px;
+  --line-h: 1.7;
+  --bg: #000000;
+  --fg: #ffffff;
+  --echo: #cccccc;
+  --muted: #cccccc;
+  --link: #ffee00;
+  --link-h: #000000;
+  --link-h-bg: #00ffff;
+  --btn-bg: #000000;
+  --btn-border: #ffffff;
+  --btn-fg: #ffffff;
+  --btn-shadow: none;
+  --btn-h-bg: #ffee00;
+  --btn-h-border: #ffee00;
+  --btn-h-fg: #000000;
+  --btn-shadow-h: none;
+  --btn-f-bg: #ffee00;
+  --btn-f-border: #ffee00;
+  --btn-f-shadow: none;
+  --panel-bg: #000000;
+  --panel-border: #ffee00;
+  --panel-shadow: 0 0 0 1px #ffee00;
+  --accent: #ffee00;
+  --sel-bg: #ffee00;
+  --sel-fg: #000000;
+  --caret: #ffee00;
+  --danger: #ff5555;
+  --ok: #00ff66;
+  --cycle: #00ffff;
+  --fav: #ffee00;
+  color-scheme: dark;
 }
 
 *, *::before, *::after {
   box-sizing: border-box;
+}
+
+::selection {
+  background: var(--sel-bg);
+  color: var(--sel-fg);
+}
+
+input, textarea {
+  caret-color: var(--caret);
+}
+
+input::placeholder, textarea::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
 }
 
 html, body {
@@ -381,7 +481,8 @@ html[data-theme="urq_dos"] .u-link:focus-visible {
 }
 
 html[data-theme="jurq"] .u-choices .u-btn,
-html[data-theme="paper"] .u-choices .u-btn {
+html[data-theme="paper"] .u-choices .u-btn,
+html[data-theme="darkblue"] .u-choices .u-btn {
   flex: 1 1 auto;
   justify-content: center;
   text-align: center;
@@ -402,14 +503,27 @@ html[data-theme="jurq"] .u-btn:hover {
   opacity: 0.75;
 }
 
-/* Классическая раскладка кнопок (FireURQ) */
-html[data-theme="fireurq"] .u-choices {
+/* Классическая раскладка кнопок (FireURQ и Высокий контраст) */
+html[data-theme="fireurq"] .u-choices,
+html[data-theme="high_contrast"] .u-choices {
   flex-direction: column;
   gap: 0.4rem;
 }
-html[data-theme="fireurq"] .u-btn {
+html[data-theme="fireurq"] .u-btn,
+html[data-theme="high_contrast"] .u-btn {
   width: 100%;
   justify-content: flex-start;
+}
+html[data-theme="high_contrast"] .u-link {
+  text-decoration: underline;
+  text-decoration-style: solid;
+}
+html[data-theme="darkblue"] .fb-send,
+html[data-theme="high_contrast"] .fb-send {
+  color: #121824;
+}
+html[data-theme="high_contrast"] .done-toggle.is-done .done-badge {
+  color: #000000;
 }
 
 /* DOS раскладка кнопок (точно как в jurq ascii.css: padding 0 0.5em, выделение .is-focused) */
@@ -471,10 +585,22 @@ html[data-theme="urq_dos"] .u-btn.is-focused .u-btn-key {
   border-color: var(--accent);
 }
 
+html[data-theme="urq_dos"] .u-input-row::before {
+  content: ">";
+  color: var(--muted);
+  font-family: var(--font-mono);
+  flex-shrink: 0;
+}
+
 html[data-theme="urq_dos"] .u-input {
   border: 0;
-  border-bottom: 1px solid var(--muted);
-  padding-left: 0.2rem;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  padding: 0.25rem 0.15rem;
+}
+
+html[data-theme="urq_dos"] .u-input:focus {
+  border-bottom-color: color-mix(in srgb, var(--muted) 55%, transparent);
 }
 
 .u-pause, .u-anykey {

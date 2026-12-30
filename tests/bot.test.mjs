@@ -492,6 +492,15 @@ describe("webapp/storage.mjs (prefs, marks, local/remote saves)", () => {
 
   it("loads/clamps prefs and toggles marks with user override over auto-completed", () => {
     const st = makeMockStorage();
+    assert.deepEqual(
+      webappLogic.THEMES.map((t) => t.id),
+      ["jurq", "paper", "fireurq", "urq_dos", "darkblue", "high_contrast"]
+    );
+    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "darkblue", fontScale: 1.1 }));
+    assert.equal(webappStorage.loadPrefs(st).theme, "darkblue");
+    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "high_contrast", fontScale: 1.2 }));
+    assert.equal(webappStorage.loadPrefs(st).theme, "high_contrast");
+
     st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true, showTopBar: true, muted: true }));
     assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true, showTopBar: true, muted: true });
 
