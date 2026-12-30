@@ -78,8 +78,11 @@ const isGameFav = (g) => marksStore.isFav(g);
 const toggleGameDone = (g) => marksStore.toggleDone(g);
 const toggleGameFav = (g) => marksStore.toggleFav(g);
 
-let userFitOverride = null; // null = авто (prefs.autofit || locAutofit), true/false = выбор игрока по ⤢
 let overflowFitRaf = 0;
+
+function getCurOverflowWrap() {
+  return curTurnEl?.querySelector(":scope > .u-overflow-wrap") || null;
+}
 
 function resetOverflowScale(wrap, resetScroll = true) {
   const inner = wrap?.firstElementChild;
@@ -91,9 +94,10 @@ function resetOverflowScale(wrap, resetScroll = true) {
   wrap.classList.remove("is-fitted");
 }
 
-function applyOverflowScale(wrap, fitted) {
+function applyWrapFit(wrap) {
   const inner = wrap?.firstElementChild;
   if (!wrap || !inner) return false;
+  const fitted = wrap.dataset.fitted === "1";
   resetOverflowScale(wrap, fitted);
   if (!wrap.classList.contains("is-overflow")) return false;
   const avail = wrap.clientWidth;
@@ -110,75 +114,42 @@ function applyOverflowScale(wrap, fitted) {
   return overflows;
 }
 
-function isWrapFitted(w) {
-  if (userFitOverride !== null) return userFitOverride;
-  return Boolean(prefs.autofit) || w?.dataset?.locAutofit === "1";
-}
-
-function isWrapOverflow(w, fitted) {
-  return manualOverflow || Boolean(prefs.autofit) || w?.dataset?.locOverflow === "1" || (fitted && w?.dataset?.locAutofit === "1");
-}
-
-function syncWrapOverflow(w) {
-  const fitted = isWrapFitted(w);
-  const wantOv = isWrapOverflow(w, fitted);
-  w.classList.toggle("is-overflow", wantOv);
-  if (wantOv) {
-    const overflows = applyOverflowScale(w, fitted);
-    w.dataset.overflows = overflows ? "1" : "0";
-    return overflows;
-  }
-  resetOverflowScale(w, true);
-  w.dataset.overflows = "0";
-  return false;
-}
-
-function syncOverflowFitUI({ all = false } = {}) {
-  if (all && overflowFitRaf) {
-    cancelAnimationFrame(overflowFitRaf);
-    overflowFitRaf = 0;
-  }
+function syncFitButtonUI(overflows = false) {
   if (!elFitBtn) return;
-  if (libraryOpen || !elLog) {
-    elFitBtn.classList.add("hidden");
-    return;
-  }
-  const wraps = Array.from(elLog.querySelectorAll(".u-overflow-wrap"));
-  if (!wraps.length) {
+  const curWrap = (!libraryOpen && sess) ? getCurOverflowWrap() : null;
+  if (!curWrap || !overflows) {
     elFitBtn.classList.add("hidden");
     elFitBtn.classList.remove("is-active");
     elFitBtn.setAttribute("aria-pressed", "false");
     elFitBtn.title = "Вписать в экран";
     return;
   }
-  const curWrap = curTurnEl?.querySelector(":scope > .u-overflow-wrap") || null;
-  if (all) {
-    for (const w of wraps) syncWrapOverflow(w);
-  } else if (curWrap) {
-    syncWrapOverflow(curWrap);
-  }
-  let anyOverflows = false;
-  let anyFitted = false;
-  for (const w of wraps) {
-    if (w.dataset.overflows === "1") {
-      anyOverflows = true;
-      if (w.classList.contains("is-fitted")) anyFitted = true;
-    }
-  }
-  elFitBtn.classList.toggle("hidden", !anyOverflows);
-  const active = anyOverflows && (curWrap && curWrap.dataset.overflows === "1"
-    ? curWrap.classList.contains("is-fitted")
-    : anyFitted);
+  const active = curWrap.classList.contains("is-fitted");
+  elFitBtn.classList.remove("hidden");
   elFitBtn.classList.toggle("is-active", active);
   elFitBtn.setAttribute("aria-pressed", active ? "true" : "false");
   elFitBtn.title = active ? "Масштаб 1:1" : "Вписать в экран";
 }
 
-function scheduleOverflowFitCheck({ all = true } = {}) {
+function recalcOverflowWraps() {
+  if (libraryOpen || !elLog) {
+    syncFitButtonUI(false);
+    return;
+  }
+  const curWrap = getCurOverflowWrap();
+  let curOverflows = false;
+  for (const w of elLog.querySelectorAll(".u-overflow-wrap.is-overflow")) {
+    const ov = applyWrapFit(w);
+    if (w === curWrap) curOverflows = ov;
+  }
+  syncFitButtonUI(curOverflows);
+}
+
+function scheduleOverflowFitCheck() {
   if (overflowFitRaf) cancelAnimationFrame(overflowFitRaf);
   overflowFitRaf = requestAnimationFrame(() => {
     overflowFitRaf = 0;
-    syncOverflowFitUI({ all });
+    recalcOverflowWraps();
     overlays.syncGamePillUI();
   });
 }
@@ -192,12 +163,13 @@ let manualOverflow = false;
 const undoStack = createUndoStack(40);
 
 elFitBtn?.addEventListener("click", () => {
-  const curActive = elFitBtn.classList.contains("is-active");
-  userFitOverride = !curActive;
-  syncOverflowFitUI({ all: true });
+  const curWrap = getCurOverflowWrap();
+  if (!curWrap || !curWrap.classList.contains("is-overflow")) return;
+  curWrap.dataset.fitted = curWrap.classList.contains("is-fitted") ? "0" : "1";
+  syncFitButtonUI(applyWrapFit(curWrap));
 });
 
-window.addEventListener("resize", () => scheduleOverflowFitCheck({ all: true }));
+window.addEventListener("resize", () => scheduleOverflowFitCheck());
 let sess = null;
 let curScreen = null;
 let curInv = { items: [], global_actions: [] };
@@ -494,11 +466,8 @@ function syncToolsUI() {
     elUndoBtn.disabled = !undoStack.canUndo();
   }
   if (elOvBtn) {
-    const curWrap = curTurnEl?.querySelector(":scope > .u-overflow-wrap");
-    const ovOn = Boolean(curWrap?.classList.contains("is-overflow"))
-      || manualOverflow
-      || Boolean(prefs.autofit)
-      || isOverflowLoc(curGame, curScreen);
+    const curWrap = getCurOverflowWrap();
+    const ovOn = Boolean(curWrap?.classList.contains("is-overflow")) || manualOverflow;
     elOvBtn.classList.toggle("hidden", !open);
     elOvBtn.classList.toggle("is-active", ovOn);
     elOvBtn.setAttribute("aria-pressed", ovOn ? "true" : "false");
@@ -537,7 +506,7 @@ function syncInventoryUI({ skipFitCheck = false } = {}) {
   elInvCnt.textContent = count > 0 ? String(count) : "";
   syncToolsUI();
   if (!skipFitCheck) {
-    scheduleOverflowFitCheck({ all: true });
+    scheduleOverflowFitCheck();
   }
 }
 
@@ -548,6 +517,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
 
   const cleared = Boolean(screen?.cleared);
   const sameFlow = !isInitial && !cleared && (isPauseTick || isMenuOp) && Boolean(curTurnEl && curTurnEl.parentNode === elLog);
+  const prevPauseFitted = isPauseTick && (getCurOverflowWrap()?.dataset.fitted === "1");
 
   if (cleared || isInitial) {
     elLog.innerHTML = "";
@@ -594,10 +564,13 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
     inner.className = "u-overflow-inner";
     wrap.appendChild(inner);
     turnEl.appendChild(wrap);
+    const initFitted = isPauseTick ? prevPauseFitted : (Boolean(prefs.autofit) || locAutofit);
+    wrap.dataset.fitted = initFitted ? "1" : "0";
   }
   if (locOverflow) wrap.dataset.locOverflow = "1";
   if (locAutofit) wrap.dataset.locAutofit = "1";
-  wrap.classList.toggle("is-overflow", isWrapOverflow(wrap, isWrapFitted(wrap)));
+  const isOv = manualOverflow || wrap.dataset.locOverflow === "1" || wrap.dataset.locAutofit === "1";
+  wrap.classList.toggle("is-overflow", isOv);
   const textTarget = wrap.firstElementChild;
 
   if (!isMenuOp) {
@@ -749,7 +722,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
   }
 
   if (!sameFlow || shouldEmitSegments) {
-    syncOverflowFitUI({ all: false });
+    syncFitButtonUI(applyWrapFit(wrap));
   }
   syncInventoryUI({ skipFitCheck: true });
 
@@ -937,13 +910,13 @@ const overlays = createOverlaysController({
   onToggleAutofit: () => {
     prefs.autofit = !prefs.autofit;
     savePrefs();
-    userFitOverride = prefs.autofit ? null : false;
-    applyPrefs(document.documentElement.dataset.theme);
-    if (curGame && sess && !libraryOpen) {
-      syncOverflowFitUI({ all: true });
-      overlays.syncClipMenuItem();
-      syncToolsUI();
+    if (elMiAutofit) elMiAutofit.textContent = prefs.autofit ? "Вкл" : "Выкл";
+    const curWrap = (!libraryOpen && sess) ? getCurOverflowWrap() : null;
+    if (curWrap && curWrap.classList.contains("is-overflow")) {
+      curWrap.dataset.fitted = (prefs.autofit || curWrap.dataset.locAutofit === "1") ? "1" : "0";
+      syncFitButtonUI(applyWrapFit(curWrap));
     }
+    syncToolsUI();
   },
   onToggleClip: () => {
     prefs.clipLong = !prefs.clipLong;
@@ -976,8 +949,13 @@ elUndoBtn?.addEventListener("click", () => {
 elOvBtn?.addEventListener("click", () => {
   if (!curGame || !sess || libraryOpen) return;
   manualOverflow = !manualOverflow;
-  if (!manualOverflow) userFitOverride = null;
-  syncOverflowFitUI({ all: true });
+  const curWrap = getCurOverflowWrap();
+  if (curWrap) {
+    const isOv = manualOverflow || curWrap.dataset.locOverflow === "1" || curWrap.dataset.locAutofit === "1";
+    curWrap.classList.toggle("is-overflow", isOv);
+    curWrap.dataset.fitted = isOv && (Boolean(prefs.autofit) || curWrap.dataset.locAutofit === "1") ? "1" : "0";
+    syncFitButtonUI(applyWrapFit(curWrap));
+  }
   overlays.syncClipMenuItem();
   syncToolsUI();
 });
@@ -1014,7 +992,6 @@ function prepareGameSwitch() {
   closeSheet();
   undoStack.clear();
   manualOverflow = false;
-  userFitOverride = null;
   overlays.setToolsOpen(false);
   overlays.resetPill();
   libraryOpen = false;
@@ -1132,7 +1109,6 @@ async function startGame(game, { fresh = false } = {}) {
   curTurn = 0;
   undoStack.clear();
   manualOverflow = false;
-  userFitOverride = null;
   overlays.setToolsOpen(false);
   document.title = game.title || "FireURQ";
   syncTopBarTitle();
