@@ -6,103 +6,7 @@
 import { buildOrganicCloudOrder, shortCatLabel } from "./logic.mjs";
 import { SAVE_PREFIX } from "./storage.mjs";
 
-const CLOUD_STYLE_KEY = "playqst_cloud_style_v1";
-const CLOUD_STYLES = Object.freeze([
-  { id: "silhouette", short: "1", title: "Облако: типографический силуэт" },
-  { id: "spiral", short: "2", title: "Облако: 2D-спираль (Wordle)" },
-  { id: "pills", short: "3", title: "Облако: тактильные острова" },
-]);
 
-function loadCloudStyle() {
-  try {
-    const v = localStorage.getItem(CLOUD_STYLE_KEY);
-    if (CLOUD_STYLES.some((s) => s.id === v)) return v;
-  } catch {
-    /* ignore */
-  }
-  return "silhouette";
-}
-
-function saveCloudStyle(id) {
-  try {
-    localStorage.setItem(CLOUD_STYLE_KEY, id);
-  } catch {
-    /* ignore */
-  }
-}
-
-function layoutSpiralCloud(cloudEl) {
-  if (!cloudEl || !cloudEl.isConnected) return;
-  const W = cloudEl.clientWidth;
-  if (W < 140) return;
-  const nodes = Array.from(cloudEl.children);
-  if (!nodes.length) return;
-
-  const padX = 7;
-  const padY = 5;
-  const items = nodes.map((el) => ({
-    el,
-    w: Math.ceil(el.offsetWidth) + padX,
-    h: Math.ceil(el.offsetHeight) + padY,
-    x: 0,
-    y: 0,
-  }));
-
-  const placed = [];
-  const cx = W / 2;
-  const aspectX = Math.min(1.85, Math.max(1.25, W / 220));
-  const collides = (x, y, w, h) => {
-    for (const p of placed) {
-      if (x < p.x + p.w && x + w > p.x && y < p.y + p.h && y + h > p.y) return true;
-    }
-    return false;
-  };
-
-  for (let idx = 0; idx < items.length; ++idx) {
-    const it = items[idx];
-    let ok = false;
-    const startAngle = (idx * 2.39996) % (Math.PI * 2);
-    for (let step = 0; step < 900; ++step) {
-      const a = startAngle + step * 0.24;
-      const r = step === 0 && idx === 0 ? 0 : 2.6 * Math.sqrt(step * 4.5);
-      const tx = cx + Math.cos(a) * r * aspectX - it.w / 2;
-      const ty = Math.sin(a) * r * 0.78 - it.h / 2;
-      if (tx < 0 || tx + it.w > W) continue;
-      if (!collides(tx, ty, it.w, it.h)) {
-        it.x = tx;
-        it.y = ty;
-        ok = true;
-        break;
-      }
-    }
-    if (!ok) {
-      const maxY = placed.reduce((m, p) => Math.max(m, p.y + p.h), 0);
-      it.x = Math.max(0, (W - it.w) / 2);
-      it.y = maxY + 4;
-    }
-    placed.push(it);
-  }
-
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (const p of placed) {
-    if (p.x < minX) minX = p.x;
-    if (p.x + p.w > maxX) maxX = p.x + p.w;
-    if (p.y < minY) minY = p.y;
-    if (p.y + p.h > maxY) maxY = p.y + p.h;
-  }
-  const usedW = maxX - minX;
-  const shiftX = Math.max(0, Math.floor((W - usedW) / 2) - minX);
-  const shiftY = -minY + 4;
-  for (const p of placed) {
-    p.el.style.left = `${Math.round(p.x + shiftX + padX / 2)}px`;
-    p.el.style.top = `${Math.round(p.y + shiftY + padY / 2)}px`;
-  }
-  cloudEl.style.height = `${Math.ceil(maxY - minY + 12)}px`;
-  cloudEl.classList.add("is-ready");
-}
 
 function makeBookmarkSvg(filled) {
   const ns = "http://www.w3.org/2000/svg";
@@ -138,19 +42,6 @@ export function createLibraryController({
   let libTab = "recent";
   let libCat = "all";
   let libQuery = "";
-  let cloudStyle = loadCloudStyle();
-  let spiralRaf = 0;
-
-  function scheduleSpiralLayout() {
-    if (cloudStyle !== "spiral") return;
-    if (spiralRaf) cancelAnimationFrame(spiralRaf);
-    spiralRaf = requestAnimationFrame(() => {
-      spiralRaf = 0;
-      const cloudEl = elLibrary.querySelector(".tag-cloud.is-spiral");
-      if (cloudEl) layoutSpiralCloud(cloudEl);
-    });
-  }
-  window.addEventListener("resize", scheduleSpiralLayout);
 
   function listRecentGames() {
     const catalog = getCatalog();
@@ -530,34 +421,12 @@ export function createLibraryController({
             render();
           });
           cloudHead.appendChild(allBtn);
-
-          const modeBar = document.createElement("div");
-          modeBar.className = "cloud-modes";
-          modeBar.setAttribute("aria-label", "Вид облака тегов");
-          for (const st of CLOUD_STYLES) {
-            const mb = document.createElement("button");
-            mb.type = "button";
-            mb.className = "cloud-mode-btn" + (cloudStyle === st.id ? " active" : "");
-            mb.textContent = st.short;
-            mb.title = st.title;
-            mb.setAttribute("aria-pressed", String(cloudStyle === st.id));
-            mb.addEventListener("click", () => {
-              if (cloudStyle === st.id) return;
-              cloudStyle = st.id;
-              saveCloudStyle(st.id);
-              render();
-            });
-            modeBar.appendChild(mb);
-          }
-          cloudHead.appendChild(modeBar);
           cloudWrap.appendChild(cloudHead);
 
           const cloud = document.createElement("div");
-          cloud.className = `tag-cloud is-${cloudStyle}`;
+          cloud.className = "tag-cloud is-pills";
 
-          const orderedItems = cloudStyle === "spiral"
-            ? [...counts].sort((a, b) => b.count - a.count)
-            : buildOrganicCloudOrder(counts);
+          const orderedItems = buildOrganicCloudOrder(counts);
 
           for (let i = 0; i < orderedItems.length; ++i) {
             const item = orderedItems[i];
@@ -567,26 +436,13 @@ export function createLibraryController({
             const p = document.createElement("button");
             p.type = "button";
             p.className = "cloud-tag" + (c.cycle ? " is-cycle" : "") + (libCat === c.id ? " active" : "");
-
-            if (cloudStyle === "silhouette") {
-              p.style.fontSize = `${(0.8 + w * 0.78).toFixed(2)}em`;
-              p.style.fontWeight = w > 0.65 ? "700" : w > 0.35 ? "600" : "400";
-              if (libCat !== c.id) p.style.opacity = `${(0.64 + w * 0.36).toFixed(2)}`;
-              const jitter = ((i % 3) - 1) * 2;
-              if (jitter) p.style.transform = `translateY(${jitter}px)`;
-            } else if (cloudStyle === "spiral") {
-              p.style.fontSize = `${(0.82 + w * 0.76).toFixed(2)}em`;
-              p.style.fontWeight = w > 0.6 ? "700" : w > 0.3 ? "600" : "400";
-              if (libCat !== c.id) p.style.opacity = `${(0.66 + w * 0.34).toFixed(2)}`;
-            } else {
-              p.style.fontSize = `${(0.82 + w * 0.38).toFixed(2)}em`;
-              p.style.fontWeight = w > 0.55 ? "600" : "500";
-              if (libCat !== c.id) p.style.opacity = `${(0.76 + w * 0.24).toFixed(2)}`;
-            }
+            p.style.fontSize = `${(0.82 + w * 0.32).toFixed(2)}em`;
+            p.style.fontWeight = w > 0.55 ? "600" : "500";
+            if (libCat !== c.id) p.style.opacity = `${(0.78 + w * 0.22).toFixed(2)}`;
 
             const lbl = document.createElement("span");
             lbl.textContent = shortCatLabel(c);
-            const cnt = document.createElement(cloudStyle === "pills" ? "span" : "sup");
+            const cnt = document.createElement("span");
             cnt.className = "cloud-cnt";
             cnt.textContent = String(item.count);
             p.append(lbl, cnt);
@@ -618,9 +474,6 @@ export function createLibraryController({
     fillList();
     frag.appendChild(list);
     elLibrary.appendChild(frag);
-    if (cloudStyle === "spiral") {
-      scheduleSpiralLayout();
-    }
     if (keepSearchFocus && searchEl) {
       searchEl.focus();
       if (typeof selPos === "number") {

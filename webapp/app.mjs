@@ -54,6 +54,7 @@ const elInvBtn = document.getElementById("inv-btn");
 const elInvCnt = document.getElementById("inv-cnt");
 const elMiTheme = document.getElementById("mi-theme");
 const elMiTopBar = document.getElementById("mi-topbar");
+const elMiAutofit = document.getElementById("mi-autofit");
 const elMiClipBtn = document.getElementById("mi-clip-btn");
 const elMiClip = document.getElementById("mi-clip");
 const elBackdrop = document.getElementById("backdrop");
@@ -92,6 +93,7 @@ function applyOverflowScale(wrap, fitted) {
   const overflows = avail > 0 && need > avail + 2;
   if (overflows && fitted) {
     const scale = Math.max(0.25, Math.min(1, avail / need));
+    wrap.scrollLeft = 0;
     inner.style.width = `${need}px`;
     inner.style.transform = `scale(${scale})`;
     wrap.style.height = `${Math.ceil(inner.scrollHeight * scale)}px`;
@@ -102,21 +104,24 @@ function applyOverflowScale(wrap, fitted) {
 
 function syncOverflowFitUI() {
   if (!elFitBtn) return;
-  if (libraryOpen || !curTurnEl) {
+  if (libraryOpen || !elLog) {
     elFitBtn.classList.add("hidden");
     return;
   }
-  const wrap = curTurnEl.querySelector(":scope > .u-overflow-wrap");
-  if (!wrap) {
+  const wraps = Array.from(elLog.querySelectorAll(".u-overflow-wrap"));
+  if (!wraps.length) {
     elFitBtn.classList.add("hidden");
     elFitBtn.classList.remove("is-active");
     elFitBtn.setAttribute("aria-pressed", "false");
     elFitBtn.title = "Вписать в экран";
     return;
   }
-  const overflows = applyOverflowScale(wrap, overflowFitted);
-  elFitBtn.classList.toggle("hidden", !overflows);
-  const active = overflows && overflowFitted;
+  let anyOverflows = false;
+  for (const w of wraps) {
+    if (applyOverflowScale(w, overflowFitted)) anyOverflows = true;
+  }
+  elFitBtn.classList.toggle("hidden", !anyOverflows);
+  const active = anyOverflows && overflowFitted;
   elFitBtn.classList.toggle("is-active", active);
   elFitBtn.setAttribute("aria-pressed", active ? "true" : "false");
   elFitBtn.title = active ? "Масштаб 1:1" : "Вписать в экран";
@@ -156,8 +161,13 @@ let curLineEl = null;
 let libraryOpen = false;
 
 function syncTopBarTitle() {
+  const inGame = !libraryOpen && Boolean(curGame) && Boolean(sess);
+  document.documentElement.classList.toggle("in-game", inGame);
+  if (elTopBar) {
+    elTopBar.title = inGame ? "Меню игры: статус, отзыв, действия" : "";
+  }
   if (!elTopTitle) return;
-  const text = (!libraryOpen && curGame)
+  const text = inGame
     ? (curGame.title || "")
     : (catalog?.title || "Текстовые квесты");
   elTopTitle.textContent = text;
@@ -183,6 +193,7 @@ function applyPrefs(themeOverride = "") {
   const info = THEMES.find((t) => t.id === th) || THEMES[0];
   elMiTheme.textContent = info.label;
   if (elMiTopBar) elMiTopBar.textContent = prefs.showTopBar ? "Название" : "Скрыта";
+  if (elMiAutofit) elMiAutofit.textContent = prefs.autofit ? "Вкл" : "Выкл";
   if (elMiClip) elMiClip.textContent = prefs.clipLong ? "Вкл" : "Выкл";
   if (tg && tgInitData && info.bg) {
     try {
@@ -192,6 +203,9 @@ function applyPrefs(themeOverride = "") {
     } catch {
       /* ignore old Telegram WebView */
     }
+  }
+  if (!libraryOpen && sess) {
+    scheduleOverflowFitCheck();
   }
 }
 
@@ -432,7 +446,7 @@ function syncToolsUI() {
     elUndoBtn.disabled = !undoStack.canUndo();
   }
   if (elOvBtn) {
-    const ovOn = manualOverflow || isOverflowLoc(curGame, curScreen);
+    const ovOn = manualOverflow || Boolean(prefs.autofit) || isAutofitLoc(curGame, curScreen) || isOverflowLoc(curGame, curScreen);
     elOvBtn.classList.toggle("hidden", !open);
     elOvBtn.classList.toggle("is-active", ovOn);
     elOvBtn.setAttribute("aria-pressed", ovOn ? "true" : "false");
@@ -502,7 +516,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
     curLineEl = null;
   }
 
-  const autofitLocActive = isAutofitLoc(curGame, screen);
+  const autofitLocActive = Boolean(prefs.autofit) || isAutofitLoc(curGame, screen);
   if (!sameFlow) {
     overflowFitted = autofitLocActive;
     overlays.resetEndingNotice();
@@ -816,6 +830,7 @@ function syncBackButton() {
 }
 
 const overlays = createOverlaysController({
+  elTopBar,
   elStage,
   elLog,
   elBackdrop,
@@ -861,6 +876,16 @@ const overlays = createOverlaysController({
     savePrefs();
     applyPrefs(document.documentElement.dataset.theme);
     syncTopBarTitle();
+  },
+  onToggleAutofit: () => {
+    prefs.autofit = !prefs.autofit;
+    savePrefs();
+    applyPrefs(document.documentElement.dataset.theme);
+    if (curGame && sess && !libraryOpen) {
+      overflowFitted = Boolean(prefs.autofit || isAutofitLoc(curGame, curScreen));
+      if (curScreen) renderScreen(curScreen, { isInitial: true });
+      syncToolsUI();
+    }
   },
   onToggleClip: () => {
     prefs.clipLong = !prefs.clipLong;
@@ -1156,7 +1181,7 @@ async function startGame(game, { fresh = false } = {}) {
       endingKind: ending?.source || "",
       endingLoc: ending?.label || (ending ? initLoc : ""),
       latencyMs: perf.stepMs,
-      immediate: Boolean(ending || initErr),
+      immediate: true,
     });
   } else {
     playlog.setContext(initLoc, curTurn);
@@ -1167,6 +1192,7 @@ async function startGame(game, { fresh = false } = {}) {
   } else if (!saved?.state) {
     scheduleRemoteSave(curGame, sess, screen, ending, { immediate: Boolean(ending) });
   }
+  syncTopBarTitle();
   renderScreen(screen, { isInitial: true });
   console.log(
     `[playqst-perf] ${game.id}: fetch=${perf.fetchMs.toFixed(2)}ms load=${perf.loadMs.toFixed(2)}ms ` +
@@ -1365,4 +1391,7 @@ async function boot() {
   }
 }
 
+document.fonts?.ready?.then(() => {
+  if (!libraryOpen && sess) scheduleOverflowFitCheck();
+});
 boot();

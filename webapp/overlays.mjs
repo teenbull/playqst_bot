@@ -4,10 +4,13 @@
  * центральная пилюля (тап = модалка, длинное нажатие = скрытые иконки) и меню ≡.
  */
 
+import { primaryScreenLoc } from "./logic.mjs";
+
 const LONG_PRESS_MS = 440;
 const LONG_PRESS_MOVE_PX = 10;
 
 export function createOverlaysController({
+  elTopBar,
   elStage,
   elLog,
   elBackdrop,
@@ -38,6 +41,7 @@ export function createOverlaysController({
   onThemeCycle,
   onFontDelta,
   onToggleTopBar,
+  onToggleAutofit,
   onToggleClip,
   onRestart,
   onShowLibrary,
@@ -56,8 +60,21 @@ export function createOverlaysController({
   let endingNudgeTimer = null;
   let endingNudgeClearTimer = null;
   let endingCheckTimer = null;
+  let pillTapTimer = null;
   let pendingQuoteText = "";
   let toolsOpen = false;
+
+  function flashPillTap() {
+    if (!elEndBtn) return;
+    elEndBtn.classList.remove("is-tapped");
+    void elEndBtn.offsetWidth;
+    elEndBtn.classList.add("is-tapped");
+    if (pillTapTimer) clearTimeout(pillTapTimer);
+    pillTapTimer = setTimeout(() => {
+      pillTapTimer = null;
+      elEndBtn?.classList.remove("is-tapped");
+    }, 320);
+  }
 
   let longPressTimer = null;
   let longPressFired = false;
@@ -140,7 +157,7 @@ export function createOverlaysController({
     endingNudgeClearTimer = setTimeout(() => {
       endingNudgeClearTimer = null;
       elEndBtn?.classList.remove("is-nudging");
-    }, 600);
+    }, 1250);
   }
 
   function startEndingNudgeLoop() {
@@ -500,7 +517,7 @@ export function createOverlaysController({
     const curTurn = getCurTurn();
     const fbFoot = document.createElement("div");
     fbFoot.className = "fb-foot";
-    const locName = curScreen?.current_loc || "";
+    const locName = primaryScreenLoc(curScreen);
     const fbMeta = document.createElement("span");
     fbMeta.className = "fb-meta";
     fbMeta.textContent = [locName ? `:${locName}` : "", curTurn ? `ход ${curTurn}` : ""].filter(Boolean).join(" · ");
@@ -665,6 +682,8 @@ export function createOverlaysController({
       longPressFired = true;
       pendingQuoteText = "";
       toggleTools();
+      flashPillTap();
+      elEndBtn?.blur?.();
       try {
         tg?.HapticFeedback?.impactOccurred?.("light");
       } catch {
@@ -686,12 +705,7 @@ export function createOverlaysController({
   elEndBtn?.addEventListener("pointercancel", cancelLongPress);
   elEndBtn?.addEventListener("pointerleave", cancelLongPress);
 
-  elEndBtn?.addEventListener("click", () => {
-    cancelLongPress();
-    if (longPressFired) {
-      longPressFired = false;
-      return;
-    }
+  function openGameModalFromTrigger() {
     if (!getCurGame() || !hasSession() || isLibraryOpen()) return;
     const quote = pendingQuoteText || readLogSelection();
     pendingQuoteText = "";
@@ -704,6 +718,25 @@ export function createOverlaysController({
     }
     closeFabMenu();
     openEndingMenu(getCurEnding(), { quote });
+  }
+
+  elEndBtn?.addEventListener("click", () => {
+    cancelLongPress();
+    elEndBtn?.blur?.();
+    if (longPressFired) {
+      longPressFired = false;
+      return;
+    }
+    flashPillTap();
+    openGameModalFromTrigger();
+  });
+
+  elTopBar?.addEventListener("pointerdown", () => {
+    pendingQuoteText = readLogSelection();
+  });
+
+  elTopBar?.addEventListener("click", () => {
+    openGameModalFromTrigger();
   });
 
   elStage?.addEventListener("scroll", () => {
@@ -742,6 +775,8 @@ export function createOverlaysController({
       onFontDelta?.(0.1);
     } else if (act === "topbar") {
       onToggleTopBar?.();
+    } else if (act === "autofit") {
+      onToggleAutofit?.();
     } else if (act === "clip") {
       onToggleClip?.();
     } else if (act === "restart") {

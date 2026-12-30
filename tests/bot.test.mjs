@@ -494,18 +494,20 @@ describe("webapp/storage.mjs (prefs, marks, local/remote saves)", () => {
     const st = makeMockStorage();
     assert.deepEqual(
       webappLogic.THEMES.map((t) => t.id),
-      ["jurq", "paper", "fireurq", "urq_dos", "darkblue", "high_contrast"]
+      ["jurq", "paper", "fireurq", "urq_dos", "high_contrast"]
     );
+    assert.equal(webappLogic.THEMES[0].label, "jURQ");
+    /* Удалённая тема darkblue безопасно откатывается к urq_dos */
     st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "darkblue", fontScale: 1.1 }));
-    assert.equal(webappStorage.loadPrefs(st).theme, "darkblue");
+    assert.equal(webappStorage.loadPrefs(st).theme, "urq_dos");
     st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "high_contrast", fontScale: 1.2 }));
     assert.equal(webappStorage.loadPrefs(st).theme, "high_contrast");
 
-    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true, showTopBar: true, muted: true }));
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true, showTopBar: true, muted: true });
+    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true, autofit: true, showTopBar: false, muted: true }));
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true, autofit: true, showTopBar: false, muted: true });
 
     st.setItem(webappStorage.PREFS_KEY, "{broken");
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false, showTopBar: false, muted: false });
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, showTopBar: true, muted: false });
 
     const marks = webappStorage.createMarksStore(st);
     const game = { id: "hamster1", completed: true };
@@ -1087,34 +1089,48 @@ describe("Audit fixes (contract, initData HMAC, SSRF/encoding, toggleDone & paus
     assert.equal(mines?.overflow, true);
   });
 
-  it("imports every exported logic/storage function called directly by webapp/app.mjs", () => {
-    const appSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "app.mjs"), "utf8");
-    const stripped = appSrc
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/^\s*\/\/.*$/gm, "");
-    const defined = new Set();
-    for (const m of stripped.matchAll(/import\s*\{([\s\S]*?)\}\s*from\s*["'][^"']+["']\s*;/g)) {
-      for (const part of m[1].split(",")) {
-        const clean = part.trim();
-        if (!clean) continue;
-        const asMatch = /\bas\s+([A-Za-z_$][\w$]*)$/.exec(clean);
-        defined.add(asMatch ? asMatch[1] : clean);
-      }
-    }
-    for (const m of stripped.matchAll(/\b(?:function|const|let|var)\s+([A-Za-z_$][\w$]*)\b/g)) {
-      defined.add(m[1]);
-    }
-    const body = stripped.replace(/import\s*\{[\s\S]*?\}\s*from\s*["'][^"']+["']\s*;/g, "");
-    for (const mod of [webappLogic, webappStorage]) {
-      for (const [sym, val] of Object.entries(mod)) {
-        if (typeof val !== "function") continue;
-        const callRe = new RegExp(`(?<![.\\w$])${sym}\\s*\\(`);
-        if (callRe.test(body)) {
-          assert.ok(defined.has(sym), `webapp/app.mjs calls ${sym}() without importing or declaring it`);
+  it("imports every exported logic/storage function called directly by webapp/app.mjs and webapp/overlays.mjs", () => {
+    const checkModule = (relName) => {
+      const src = fs.readFileSync(path.join(ROOT_DIR, "webapp", relName), "utf8");
+      const stripped = src
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/^\s*\/\/.*$/gm, "");
+      const defined = new Set();
+      for (const m of stripped.matchAll(/import\s*\{([\s\S]*?)\}\s*from\s*["'][^"']+["']\s*;/g)) {
+        for (const part of m[1].split(",")) {
+          const clean = part.trim();
+          if (!clean) continue;
+          const asMatch = /\bas\s+([A-Za-z_$][\w$]*)$/.exec(clean);
+          defined.add(asMatch ? asMatch[1] : clean);
         }
       }
-    }
-    assert.ok(defined.has("isAutofitLoc"), "webapp/app.mjs must import isAutofitLoc");
-    assert.ok(defined.has("isClipLongLoc"), "webapp/app.mjs must import isClipLongLoc");
+      for (const m of stripped.matchAll(/\b(?:function|const|let|var)\s+([A-Za-z_$][\w$]*)\b/g)) {
+        defined.add(m[1]);
+      }
+      for (const m of stripped.matchAll(/function\s+[A-Za-z_$][\w$]*\s*\(\s*\{([\s\S]*?)\}\s*\)/g)) {
+        for (const part of m[1].split(",")) {
+          const clean = part.trim().split("=")[0].trim();
+          if (!clean) continue;
+          const alias = clean.includes(":") ? clean.split(":").pop().trim() : clean;
+          if (/^[A-Za-z_$][\w$]*$/.test(alias)) defined.add(alias);
+        }
+      }
+      const body = stripped.replace(/import\s*\{[\s\S]*?\}\s*from\s*["'][^"']+["']\s*;/g, "");
+      for (const mod of [webappLogic, webappStorage]) {
+        for (const [sym, val] of Object.entries(mod)) {
+          if (typeof val !== "function") continue;
+          const callRe = new RegExp(`(?<![.\\w$])${sym}\\s*\\(`);
+          if (callRe.test(body)) {
+            assert.ok(defined.has(sym), `webapp/${relName} calls ${sym}() without importing or declaring it`);
+          }
+        }
+      }
+      return defined;
+    };
+    const appDef = checkModule("app.mjs");
+    const ovDef = checkModule("overlays.mjs");
+    assert.ok(appDef.has("isAutofitLoc"), "webapp/app.mjs must import isAutofitLoc");
+    assert.ok(appDef.has("isClipLongLoc"), "webapp/app.mjs must import isClipLongLoc");
+    assert.ok(ovDef.has("primaryScreenLoc"), "webapp/overlays.mjs must import primaryScreenLoc");
   });
 });

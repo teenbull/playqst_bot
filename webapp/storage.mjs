@@ -21,11 +21,12 @@ export function loadPrefs(storage = globalThis.localStorage) {
       theme: THEMES.some((t) => t.id === raw.theme) ? raw.theme : "urq_dos",
       fontScale: typeof raw.fontScale === "number" ? clamp(raw.fontScale, 0.75, 1.6) : 1,
       clipLong: typeof raw.clipLong === "boolean" ? raw.clipLong : false,
-      showTopBar: typeof raw.showTopBar === "boolean" ? raw.showTopBar : false,
+      autofit: typeof raw.autofit === "boolean" ? raw.autofit : false,
+      showTopBar: typeof raw.showTopBar === "boolean" ? raw.showTopBar : true,
       muted: typeof raw.muted === "boolean" ? raw.muted : false,
     };
   } catch {
-    return { theme: "urq_dos", fontScale: 1, clipLong: false, showTopBar: false, muted: false };
+    return { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, showTopBar: true, muted: false };
   }
 }
 

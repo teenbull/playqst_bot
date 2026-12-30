@@ -109,7 +109,7 @@ def build_tarball(content_only=False):
                     info.mtime = int(os.path.getmtime(full))
                     tf.addfile(info, io.BytesIO(raw))
         test_src = os.path.join(BOT_LOCAL_DIR, "tests", "bot.test.mjs")
-        if not content_only and os.path.isfile(test_src):
+        if os.path.isfile(test_src):
             raw = open(test_src, "rb").read().replace(b"\r\n", b"\n")
             info = tarfile.TarInfo("tests/bot.test.mjs")
             info.size = len(raw)
@@ -143,6 +143,7 @@ def main():
                 "tar -xzf /tmp/playqst_sync.tar.gz -C \"$TMP\"; "
                 "chmod -R a+rX,ug+w \"$TMP\"; "
                 "for f in \"$TMP\"/webapp/*.js \"$TMP\"/webapp/*.mjs; do if [ -f \"$f\" ]; then node --check \"$f\"; fi; done; "
+                f"if [ -f \"$TMP/tests/bot.test.mjs\" ]; then mkdir -p \"$TMP/testroot\"; ln -s {REMOTE_DIR}/package.json {REMOTE_DIR}/server.mjs {REMOTE_DIR}/bot_*.mjs \"$TMP/testroot/\"; ln -s \"$TMP/config.json\" \"$TMP/games\" \"$TMP/webapp\" \"$TMP/tests\" \"$TMP/testroot/\"; BOT_ROOT_DIR=\"$TMP/testroot\" node --test \"$TMP/testroot/tests/bot.test.mjs\"; fi; "
                 f"rm -rf {REMOTE_DIR}/games.prev; "
                 f"[ -d {REMOTE_DIR}/games ] && mv {REMOTE_DIR}/games {REMOTE_DIR}/games.prev; "
                 f"mv \"$TMP/games\" {REMOTE_DIR}/games; "
