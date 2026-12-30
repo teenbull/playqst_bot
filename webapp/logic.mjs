@@ -1,6 +1,6 @@
 /**
  * Чистая игровая и каталожная логика Mini App (без DOM и браузерных API).
- * Переиспользуется браузером (webapp/app.js) и unit-тестами (tests/bot.test.mjs).
+ * Переиспользуется браузером (webapp/app.mjs) и unit-тестами (tests/bot.test.mjs).
  */
 
 export const FMT = Object.freeze({

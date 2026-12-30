@@ -12,8 +12,8 @@
 - `bot_uploads.mjs` — чтение `config.json` (hot-reload по `mtime`), content-addressed кэш каталога (`data/catalog_cache/`) и менеджер пользовательских игр (`data/uploads/<sha256>` + `tg_file_id` / `source_url`).
 - `bot_import.mjs` — безопасная загрузка квестов по HTTP/HTTPS (SSRF-защита, поиск файлов на HTML-страницах) и перепаковка `.rar`/`.7z`/`.zip` в `.qsz`.
 - `bot_audit.mjs` — изолированный журнал прохождений (схема v2: единый `player_id` в `data/audit/global.sqlite`, отдельная SQLite-база на каждую игру `data/audit/games/<id>.sqlite` с `think_ms`/`active_ms`/`sessions_count`/`client_run_key` и пакетным `recordBatch()`, сжатые версии квестов в `blobs/`, заметки игроков и `/admin` / `/bug`).
-- `webapp/` — клиентский веб-плеер (Telegram Mini App) без сборщиков поверх `fireurq_core_wasm.wasm`: `index.html`, `style.css`, `app.js`, чистая логика `logic.mjs`, слой хранилища и журнала прохождений `storage.mjs`, библиотека `library.mjs` и локальный шрифт `fonts/JetBrainsMono-*.woff2`.
-- `tests/bot.test.mjs` — zero-deps unit-тесты на встроенном `node:test` (29 тестов: бэкенд-модули, Mini App API, синхронизация `user_marks`, временной журнал прохождений, `webapp/logic.mjs` и `webapp/storage.mjs`).
+- `webapp/` — клиентский веб-плеер (Telegram Mini App) без сборщиков поверх `fireurq_core_wasm.wasm`: `index.html`, `style.css`, `app.mjs`, чистая логика `logic.mjs`, слой хранилища/Undo/журнала прохождений `storage.mjs`, библиотека `library.mjs`, оверлеи и меню `overlays.mjs` и локальный шрифт `fonts/JetBrainsMono-*.woff2`.
+- `tests/bot.test.mjs` — zero-deps unit-тесты на встроенном `node:test` (35 тестов: бэкенд-модули, Mini App API, синхронизация `user_marks`, временной журнал прохождений, безопасность SSRF/HMAC, `webapp/logic.mjs`, `webapp/storage.mjs` и `webapp/overlays.mjs`).
 - `config.json` — все лимиты, настройки UI/Mini App/аудита и тексты бота (перечитывается автоматически без рестарта).
 - `games/` — каталог встроенных игр (`catalog.json` и локальные папки квестов в нижнем регистре).
 - `PROJECT.md`, `TODO.md`, `CHANGELOG.md` — паспорт проекта, актуальный роудмап и история изменений.
@@ -136,7 +136,7 @@
 Лёгкий клиентский веб-плеер без сборщиков и внешних зависимостей — запускает WASM-ядро FireURQ-SDL прямо в браузере/WebView с нулевой задержкой ходов и общими сохранениями с чат-ботом.
 
 - **Маршруты в `server.mjs`:**
-  - `/playqst/` — статика `webapp/` (`index.html`, `style.css`, `app.js`, `logic.mjs`, `storage.mjs`, `library.mjs`, `fonts/*.woff2`) с `ETag`/`304 Not Modified` и 7-дневным кэшем шрифтов;
+  - `/playqst/` — статика `webapp/` (`index.html`, `style.css`, `app.mjs`, `logic.mjs`, `storage.mjs`, `library.mjs`, `overlays.mjs`, `fonts/*.woff2`) с `ETag`/`304 Not Modified` и 7-дневным кэшем шрифтов;
   - `/playqst/wasm/` — WASM-ядро из `deploy/wasm/` (отдаётся с `no-cache`, `ETag` и версионированием `?v=<wasmRev>`);
   - `GET /playqst/api/catalog`, `GET /playqst/api/quest/:id`, `GET|PUT /playqst/api/save/:id`, `PUT /playqst/api/mark/:id`, `POST /playqst/api/audit`, `POST /playqst/api/feedback` — каталог, байты квеста, общие сохранения/слоты и синхронизируемые отметки `user_marks` (`✓` и избранное, единые с чат-ботом) в `sessions.sqlite`, пакетный журнал прохождений (`client = 'mini_app'`, видимый `think_ms`) и отправка отзывов/багрепортов (авторизация по HMAC-SHA256 подписи `X-Telegram-Init-Data`).
 - **Возможности плеера:**

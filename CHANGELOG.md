@@ -1,5 +1,11 @@
 # История изменений playqst_bot
 
+## 2026-12-30 — Переименование `webapp/app.js` → `webapp/app.mjs` и инверсия альбомной панели
+- **Альбомная панель (`webapp/style.css`):**
+  - В альбомной ориентации порядок иконок на правой вертикальной панели инвертирован: **инвентарь (`📦`) и иконки инструментов перенесены наверх** (`grid-row: 1`, `column-reverse` — скрытые иконки раскрываются вниз к пилюле), пилюля осталась по центру, а **меню `≡` перенесено вниз** (`grid-row: 3`, выпадающее меню `.fab-menu` раскрывается влево и вверх от нижнего края с защитой по высоте `max-height`).
+- **Унификация модулей (`webapp/app.mjs`, `webapp/index.html`, `tests/bot.test.mjs`, `README.md`, `PROJECT.md`, `STATE.md`):**
+  - Точка входа Mini App переименована из `webapp/app.js` в `webapp/app.mjs` — все 5 клиентских ES-модулей (`app.mjs`, `logic.mjs`, `storage.mjs`, `library.mjs`, `overlays.mjs`) теперь единого формата `.mjs` и напрямую читаются с Google Диска без обходных скриптов.
+
 ## 2026-12-30 — Фикс регрессии пустого экрана после выноса `webapp/overlays.mjs`
 - **Mini App (`webapp/app.js`, `webapp/overlays.mjs`, `tests/bot.test.mjs`):**
   - В `renderScreen()` заменены оставшиеся после выноса `overlays.mjs` ссылки на `endingAwake`/`endingNudgeDismissed`/`stopEndingNudge` на `overlays.resetEndingNotice()` (устраняет `ReferenceError` и пустой экран при запуске любой игры).
