@@ -37,8 +37,8 @@
   --line-h: 1.62;
   --radius: 0.75rem;
 
-  /* Светлая тема: оригинал jURQ (Z:\jurq\styles\_variables.css, _base.css, _buttons.css) */
-  --bg: #f9fafb;
+  /* Светлая тема: оригинал jURQ (белое поле .game-log, плоские белые кнопки и тень на активной/наведённой кнопке) */
+  --bg: #ffffff;
   --fg: #1f2937;
   --echo: #6b7280;
   --muted: #4b5563;
@@ -47,15 +47,15 @@
   --link-h-bg: #ffe288;
   --btn-bg: #ffffff;
   --btn-border: #e5e7eb;
-  --btn-fg: #1f2937;
-  --btn-shadow: 0 2px 4px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --btn-fg: #111827;
+  --btn-shadow: none;
   --btn-h-bg: #f9fafb;
   --btn-h-border: #d1d5db;
   --btn-h-fg: #111827;
   --btn-shadow-h: 0 4px 6px rgba(0, 0, 0, 0.1);
-  --btn-f-bg: #f3f4f6;
+  --btn-f-bg: #f9fafb;
   --btn-f-border: #d1d5db;
-  --btn-f-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+  --btn-f-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
   --panel-bg: #ffffff;
   --panel-border: #e5e7eb;
   --panel-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
@@ -444,14 +444,6 @@ html[data-theme="urq_dos"] .u-link:focus-visible {
   outline: none;
 }
 
-html[data-theme="jurq"] body {
-  background: linear-gradient(to bottom right, #f9fafb, #f3f4f6);
-}
-
-html[data-theme="jurq"] .bottombar {
-  background: #f3f4f6;
-}
-
 html[data-theme="jurq"] .u-link {
   color: inherit;
   text-decoration: none;
@@ -464,7 +456,7 @@ html[data-theme="jurq"] .u-link:focus-visible {
   border-bottom-color: transparent;
   background: #ffe288;
   color: #1f2937;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.1));
 }
 
 html[data-theme="jurq"] .done-toggle.is-done .done-badge {
@@ -488,11 +480,34 @@ html[data-theme="jurq"] .fb-kind.is-active {
   color: #111827;
 }
 
+html[data-theme="jurq"] .u-choices {
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
 html[data-theme="jurq"] .u-choices .u-btn,
 html[data-theme="paper"] .u-choices .u-btn {
   flex: 1 1 auto;
   justify-content: center;
   text-align: center;
+}
+
+html[data-theme="jurq"] .u-btn {
+  padding: 0.75rem 1rem;
+  font-size: calc(1rem * var(--font-scale));
+  box-shadow: none;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0));
+  transition: all 0.2s ease-out;
+}
+
+html[data-theme="jurq"] .u-btn.is-focused,
+html[data-theme="jurq"] .u-btn:hover,
+html[data-theme="jurq"] .u-btn:focus-visible {
+  background: #f9fafb;
+  border-color: #d1d5db;
+  color: #111827;
+  box-shadow: none;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.1));
 }
 
 html[data-theme="jurq"] .u-btn:hover {
