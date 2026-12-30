@@ -425,6 +425,21 @@ const server = http.createServer(async (req, res) => {
           }
         }
 
+        if (req.method === "PUT" && subPath.startsWith("api/mark/")) {
+          if (!auth) return sendJson(res, 401, { ok: false, error: "unauthorized" });
+          const questId = decodeURIComponent(subPath.slice("api/mark/".length));
+          const body = await readJsonBody(req, MAX_BODY_BYTES);
+          const result = handlers.putMiniAppMark(auth.chatId, questId, body, auth.user);
+          return sendJson(res, 200, result);
+        }
+
+        if (req.method === "POST" && subPath === "api/audit") {
+          if (!auth) return sendJson(res, 401, { ok: false, error: "unauthorized" });
+          const body = await readJsonBody(req, MAX_BODY_BYTES);
+          const result = handlers.postMiniAppAudit(auth.chatId, body, auth.user);
+          return sendJson(res, 200, result);
+        }
+
         if (req.method === "POST" && subPath === "api/feedback") {
           if (!auth) return sendJson(res, 401, { ok: false, error: "unauthorized" });
           const body = await readJsonBody(req, MAX_BODY_BYTES);

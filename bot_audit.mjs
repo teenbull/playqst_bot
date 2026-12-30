@@ -20,7 +20,10 @@ import { DatabaseSync } from "node:sqlite";
 import zlib from "node:zlib";
 
 const GLOBAL_SCHEMA_VER = 1;
-const GAME_SCHEMA_VER = 1;
+const GAME_SCHEMA_VER = 2;
+const MAX_THINK_MS = 15 * 60 * 1000;
+const NEW_SESSION_GAP_MS = 15 * 60 * 1000;
+const MAX_BATCH_EVENTS = 50;
 
 function safeSlug(raw) {
   const s = String(raw || "unknown").trim().replace(/[^a-zA-Z0-9._-]+/g, "_");
@@ -140,7 +143,10 @@ function initGameDb(db) {
       ended_at INTEGER NOT NULL DEFAULT 0,
       turns INTEGER NOT NULL DEFAULT 0,
       ending_kind TEXT NOT NULL DEFAULT '',
-      ending_loc TEXT NOT NULL DEFAULT ''
+      ending_loc TEXT NOT NULL DEFAULT '',
+      active_ms INTEGER NOT NULL DEFAULT 0,
+      sessions_count INTEGER NOT NULL DEFAULT 1,
+      client_run_key TEXT NOT NULL DEFAULT ''
     );
     CREATE INDEX IF NOT EXISTS idx_runs_player ON runs(player_id, started_at DESC);
     CREATE INDEX IF NOT EXISTS idx_runs_ver ON runs(quest_sha256);
@@ -160,7 +166,8 @@ function initGameDb(db) {
       vm_state TEXT NOT NULL DEFAULT '',
       vm_error TEXT NOT NULL DEFAULT '',
       ending_kind TEXT NOT NULL DEFAULT '',
-      latency_ms INTEGER NOT NULL DEFAULT 0
+      latency_ms INTEGER NOT NULL DEFAULT 0,
+      think_ms INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS idx_events_run ON events(run_id, id);
     CREATE INDEX IF NOT EXISTS idx_events_loc ON events(loc_to);
@@ -192,6 +199,19 @@ function initGameDb(db) {
     CREATE INDEX IF NOT EXISTS idx_snapshots_run ON snapshots(run_id, turn);
     PRAGMA user_version = ${GAME_SCHEMA_VER};
   `);
+  for (const sql of [
+    "ALTER TABLE runs ADD COLUMN active_ms INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE runs ADD COLUMN sessions_count INTEGER NOT NULL DEFAULT 1",
+    "ALTER TABLE runs ADD COLUMN client_run_key TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE events ADD COLUMN think_ms INTEGER NOT NULL DEFAULT 0",
+  ]) {
+    try {
+      db.exec(sql);
+    } catch {
+      /* column already exists */
+    }
+  }
+  db.exec("CREATE INDEX IF NOT EXISTS idx_runs_client_key ON runs(player_id, client_run_key)");
   return {
     db,
     knownVersions: new Set(),
@@ -201,14 +221,26 @@ function initGameDb(db) {
       "INSERT OR IGNORE INTO versions (quest_sha256, rev, virtual_file, size_bytes, blob_saved, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
     ),
     stTouchVersion: db.prepare("UPDATE versions SET last_seen_at = ? WHERE quest_sha256 = ?"),
+    stFindClientRun: db.prepare(
+      "SELECT run_id FROM runs WHERE player_id = ? AND client_run_key = ? ORDER BY run_id DESC LIMIT 1"
+    ),
     stInsertRun: db.prepare(
-      "INSERT INTO runs (player_id, quest_sha256, source, client, engine_ver, seed, started_at, updated_at, turns) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)"
+      "INSERT INTO runs (player_id, quest_sha256, source, client, engine_ver, seed, started_at, updated_at, turns, active_ms, sessions_count, client_run_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?)"
     ),
     stUpdateRun: db.prepare(
-      "UPDATE runs SET updated_at = ?, turns = MAX(turns, ?), quest_sha256 = CASE WHEN ? <> '' THEN ? ELSE quest_sha256 END, ended_at = CASE WHEN ? > 0 THEN ? ELSE ended_at END, ending_kind = CASE WHEN ? <> '' THEN ? ELSE ending_kind END, ending_loc = CASE WHEN ? <> '' THEN ? ELSE ending_loc END WHERE run_id = ?"
+      "UPDATE runs SET " +
+      "sessions_count = sessions_count + CASE WHEN updated_at > 0 AND (? - updated_at) > ? THEN 1 ELSE 0 END, " +
+      "active_ms = active_ms + ?, " +
+      "updated_at = MAX(updated_at, ?), " +
+      "turns = MAX(turns, ?), " +
+      "quest_sha256 = CASE WHEN ? <> '' THEN ? ELSE quest_sha256 END, " +
+      "ended_at = CASE WHEN ? > 0 THEN ? ELSE ended_at END, " +
+      "ending_kind = CASE WHEN ? <> '' THEN ? ELSE ending_kind END, " +
+      "ending_loc = CASE WHEN ? <> '' THEN ? ELSE ending_loc END " +
+      "WHERE run_id = ?"
     ),
     stInsertEvent: db.prepare(
-      "INSERT INTO events (ts, run_id, player_id, quest_sha256, turn, event_type, loc_from, loc_to, visited_json, action_text, action_arg, vm_state, vm_error, ending_kind, latency_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO events (ts, run_id, player_id, quest_sha256, turn, event_type, loc_from, loc_to, visited_json, action_text, action_arg, vm_state, vm_error, ending_kind, latency_ms, think_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     ),
     stInsertComment: db.prepare(
       "INSERT INTO comments (ts, run_id, player_id, quest_sha256, turn, loc, visited_json, text, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'new')"
@@ -402,7 +434,20 @@ export function createAuditManager(auditDir, getConfigFn) {
     h.knownVersions.add(sha256);
   }
 
-  function startRun({ chatId, user, game, questSha256, virtualFile, bytes, source = "catalog", engineVer = "", seed = 0, ts = Date.now() }) {
+  function startRun({
+    chatId,
+    user,
+    game,
+    questSha256,
+    virtualFile,
+    bytes,
+    source = "catalog",
+    client = "tg_bot",
+    clientRunKey = "",
+    engineVer = "",
+    seed = 0,
+    ts = Date.now(),
+  }) {
     if (!isEnabled()) return 0;
     try {
       const key = gameKeyFor(game);
@@ -412,20 +457,71 @@ export function createAuditManager(auditDir, getConfigFn) {
       const h = getGameHandle(key);
       if (!h) return 0;
       ensureVersionOnHandle(h, questSha256, virtualFile, bytes);
+      const cleanClient = String(client || "tg_bot").slice(0, 24);
+      const cleanKey = String(clientRunKey || "").trim().slice(0, 64);
       const ins = h.stInsertRun.run(
         playerId,
         String(questSha256 || ""),
         String(source || "catalog"),
-        "tg_bot",
+        cleanClient,
         String(engineVer || ""),
         Number(seed) || 0,
         ts,
-        ts
+        ts,
+        cleanKey
       );
       return Number(ins.lastInsertRowid) || 0;
     } catch (err) {
       console.error("[playqst-audit] startRun error:", err?.message || err);
       return 0;
+    }
+  }
+
+  function resolveOrCreateClientRun({
+    chatId,
+    user,
+    game,
+    client = "mini_app",
+    clientRunKey = "",
+    questSha256 = "",
+    virtualFile = "",
+    bytes = null,
+    source = "catalog",
+    engineVer = "",
+    seed = 0,
+    ts = Date.now(),
+  }) {
+    if (!isEnabled()) return { runId: 0, playerId: 0 };
+    try {
+      const key = gameKeyFor(game);
+      if (!key) return { runId: 0, playerId: 0 };
+      const playerId = ensurePlayer(chatId, user);
+      if (!playerId) return { runId: 0, playerId: 0 };
+      const h = getGameHandle(key);
+      if (!h) return { runId: 0, playerId: 0 };
+      if (questSha256) ensureVersionOnHandle(h, questSha256, virtualFile, bytes);
+      const cleanKey = String(clientRunKey || "").trim().slice(0, 64);
+      if (cleanKey) {
+        const found = h.stFindClientRun.get(playerId, cleanKey);
+        if (found?.run_id) {
+          return { runId: Number(found.run_id), playerId };
+        }
+      }
+      const ins = h.stInsertRun.run(
+        playerId,
+        String(questSha256 || ""),
+        String(source || "catalog"),
+        String(client || "mini_app").slice(0, 24),
+        String(engineVer || ""),
+        Number(seed) || 0,
+        ts,
+        ts,
+        cleanKey
+      );
+      return { runId: Number(ins.lastInsertRowid) || 0, playerId };
+    } catch (err) {
+      console.error("[playqst-audit] resolveOrCreateClientRun error:", err?.message || err);
+      return { runId: 0, playerId: 0 };
     }
   }
 
@@ -470,8 +566,9 @@ export function createAuditManager(auditDir, getConfigFn) {
         list = [];
         pendingEvents.set(key, list);
       }
+      const thinkMs = Math.max(0, Math.min(MAX_THINK_MS, Math.round(Number(rec.thinkMs) || 0)));
       list.push({
-        ts: rec.ts || Date.now(),
+        ts: Number(rec.ts) > 0 ? Math.round(Number(rec.ts)) : Date.now(),
         runId: Number(rec.runId) || 0,
         playerId,
         questSha256: String(rec.questSha256 || ""),
@@ -487,12 +584,95 @@ export function createAuditManager(auditDir, getConfigFn) {
         endingKind: String(rec.endingKind || "").slice(0, 32),
         endingLoc: String(rec.endingLoc || "").slice(0, 128),
         latencyMs: Math.max(0, Math.round(Number(rec.latencyMs) || 0)),
+        thinkMs,
         snapshot: rec.snapshot || null,
       });
       pendingCount++;
       scheduleFlush();
     } catch (err) {
       console.error("[playqst-audit] recordStep error:", err?.message || err);
+    }
+  }
+
+  function recordBatch({
+    chatId,
+    user = null,
+    game,
+    client = "mini_app",
+    clientRunKey = "",
+    questSha256 = "",
+    virtualFile = "",
+    engineVer = "",
+    seed = 0,
+    source = "catalog",
+    events = [],
+  }) {
+    if (!isEnabled() || !Array.isArray(events) || events.length === 0) {
+      return { ok: true, runId: 0, accepted: 0 };
+    }
+    try {
+      const key = gameKeyFor(game);
+      if (!key) return { ok: true, runId: 0, accepted: 0 };
+      const slice = events.slice(0, MAX_BATCH_EVENTS);
+      const firstTs = Number(slice[0]?.ts) > 0 ? Math.round(Number(slice[0].ts)) : Date.now();
+      const { runId, playerId } = resolveOrCreateClientRun({
+        chatId,
+        user,
+        game,
+        client,
+        clientRunKey,
+        questSha256,
+        virtualFile,
+        source,
+        engineVer,
+        seed,
+        ts: firstTs,
+      });
+      if (!runId || !playerId) return { ok: false, runId: 0, accepted: 0 };
+
+      const cfg = getCfg();
+      const isUpload = Boolean(game?.isUserUpload || String(game?.id || "").startsWith("u:"));
+      const allowInputText = cfg.logInputText !== false && !isUpload;
+
+      let accepted = 0;
+      for (const raw of slice) {
+        if (!raw || typeof raw !== "object") continue;
+        const evType = String(raw.eventType || raw.type || "step").slice(0, 32);
+        let actionText = String(raw.actionText || "").slice(0, 200);
+        let actionArg = String(raw.actionArg || "").slice(0, 200);
+        if (evType === "input" && !allowInputText) {
+          const rawLen = actionText.length || actionArg.length;
+          actionText = "";
+          actionArg = `[len:${rawLen}]`;
+        }
+        recordStep({
+          ts: Number(raw.ts) > 0 ? Math.round(Number(raw.ts)) : Date.now(),
+          chatId,
+          playerId,
+          user,
+          game,
+          runId,
+          questSha256: String(raw.questSha256 || questSha256 || ""),
+          turn: Math.max(0, Number(raw.turn) || 0),
+          eventType: evType,
+          locFrom: String(raw.locFrom || ""),
+          locTo: String(raw.locTo || ""),
+          visitedLocs: Array.isArray(raw.visitedLocs) ? raw.visitedLocs : [],
+          actionText,
+          actionArg,
+          vmState: String(raw.vmState || ""),
+          vmError: String(raw.vmError || ""),
+          endingKind: String(raw.endingKind || ""),
+          endingLoc: String(raw.endingLoc || ""),
+          latencyMs: Math.max(0, Math.round(Number(raw.latencyMs) || 0)),
+          thinkMs: Math.max(0, Math.min(MAX_THINK_MS, Math.round(Number(raw.thinkMs) || 0))),
+        });
+        accepted++;
+      }
+      return { ok: true, runId, accepted };
+    } catch (err) {
+      console.error("[playqst-audit] recordBatch error:", err?.message || err);
+      return { ok: false, runId: 0, accepted: 0 };
     }
   }
 
@@ -630,12 +810,16 @@ export function createAuditManager(auditDir, getConfigFn) {
               ev.vmState,
               ev.vmError,
               ev.endingKind,
-              ev.latencyMs
+              ev.latencyMs,
+              ev.thinkMs || 0
             );
             const evId = Number(ins.lastInsertRowid) || 0;
             if (ev.runId > 0) {
               const endedAt = ev.endingKind ? ev.ts : 0;
               h.stUpdateRun.run(
+                ev.ts,
+                NEW_SESSION_GAP_MS,
+                ev.thinkMs || 0,
                 ev.ts,
                 ev.turn,
                 ev.questSha256,
@@ -709,6 +893,7 @@ export function createAuditManager(auditDir, getConfigFn) {
     ensureVersion,
     startRun,
     recordStep,
+    recordBatch,
     recordComment,
     recordAdminMessage,
     recordBotError,

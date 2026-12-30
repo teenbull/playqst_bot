@@ -32,6 +32,9 @@ export function createMiniAppApi({
   stDeleteSlots,
   stSetActive,
   stClearActive,
+  stGetMark,
+  stListMarks,
+  stUpsertMark,
   notifyAdmins,
 }) {
   async function syncMiniAppMenuButton(api) {
@@ -53,6 +56,7 @@ export function createMiniAppApi({
   function getMiniAppCatalog(chatId = 0) {
     const cat = loadCatalog();
     const playedMap = new Map();
+    const marksObj = {};
     let userQuests = [];
     if (chatId) {
       for (const r of stListPlayedSaves.all(chatId)) {
@@ -63,10 +67,28 @@ export function createMiniAppApi({
         playedMap.set(r.quest_id, {
           id: r.quest_id,
           turn: Number(r.turn) || 0,
+          createdAt: Number(r.created_at) || 0,
           updatedAt: Number(r.updated_at) || 0,
+          completedAt: Number(r.completed_at) || 0,
+          playMs: Number(r.play_ms) || 0,
           finished,
           completed,
         });
+      }
+      if (stListMarks) {
+        for (const m of stListMarks.all(chatId)) {
+          if (!m?.quest_id) continue;
+          const done = m.done_override === null || m.done_override === undefined
+            ? null
+            : Number(m.done_override) === 1;
+          marksObj[m.quest_id] = {
+            done,
+            fav: Boolean(m.favorite),
+            doneAt: Number(m.done_at) || 0,
+            favAt: Number(m.fav_at) || 0,
+            updatedAt: Number(m.updated_at) || 0,
+          };
+        }
       }
       userQuests = uploads.listUserQuests(chatId).map((q) => ({
         id: q.id,
@@ -78,30 +100,37 @@ export function createMiniAppApi({
     }
     return {
       title: cat.title,
+      greeting: cat.greeting || "",
       categories: cat.categories.map((c) => ({
         id: c.id,
         title: c.title,
         cycle: Boolean(c.cycle),
         chat: c.chat !== false,
       })),
-      games: cat.games.map((g) => ({
-        id: g.id,
-        title: g.title,
-        author: g.author,
-        year: g.year || null,
-        description: g.description,
-        categories: g.categories,
-        chat: g.chat,
-        theme: g.theme,
-        monospace: g.monospace,
-        overflow: g.overflow || false,
-        features: g.features,
-        next: g.next,
-        hooks: g.hooks,
-        hasFile: Boolean(g.file),
-        hasUrl: Boolean(g.url),
-        completed: Boolean(playedMap.get(g.id)?.completed),
-      })),
+      games: cat.games.map((g) => {
+        const mk = marksObj[g.id] || null;
+        return {
+          id: g.id,
+          title: g.title,
+          author: g.author,
+          year: g.year || null,
+          description: g.description,
+          categories: g.categories,
+          chat: g.chat,
+          theme: g.theme,
+          monospace: g.monospace,
+          overflow: g.overflow || false,
+          features: g.features,
+          next: g.next,
+          hooks: g.hooks,
+          hasFile: Boolean(g.file),
+          hasUrl: Boolean(g.url),
+          completed: Boolean(playedMap.get(g.id)?.completed),
+          doneOverride: mk ? mk.done : null,
+          fav: mk ? mk.fav : false,
+        };
+      }),
+      marks: marksObj,
       played: Array.from(playedMap.values()),
       userQuests,
     };
@@ -142,6 +171,10 @@ export function createMiniAppApi({
       screen_json: row.screen_json || "",
       turn: Number(row.turn) || 0,
       completed: Boolean(row.completed),
+      createdAt: Number(row.created_at) || 0,
+      updatedAt: Number(row.updated_at) || 0,
+      completedAt: Number(row.completed_at) || 0,
+      playMs: Number(row.play_ms) || 0,
       slots,
     };
   }
@@ -167,6 +200,10 @@ export function createMiniAppApi({
     const completed = body?.completed ? 1 : 0;
     const finished = Boolean(body?.finished);
     const questSha = typeof body?.quest_sha256 === "string" ? body.quest_sha256.slice(0, 64) : (prev?.quest_sha256 || "");
+    const deltaPlayMs = Math.max(0, Math.min(3600000, Math.round(Number(body?.delta_play_ms) || 0)));
+    const nextRunId = Number(body?.audit_run_id) > 0
+      ? Number(body.audit_run_id)
+      : (Number(prev?.audit_run_id) || 0);
     const now = Date.now();
 
     audit.ensurePlayer(chatId, user);
@@ -189,9 +226,12 @@ export function createMiniAppApi({
       screenJson,
       turn,
       now,
-      Number(prev?.audit_run_id) || 0,
+      nextRunId,
       questSha,
-      completed
+      completed,
+      now,
+      completed ? now : 0,
+      deltaPlayMs
     );
     if (body?.slots && typeof body.slots === "object" && !Array.isArray(body.slots)) {
       for (const [k, v] of Object.entries(body.slots)) {
@@ -274,12 +314,91 @@ export function createMiniAppApi({
     return { ok: true, id: commentRes.id || adminId, kind };
   }
 
+  function putMiniAppMark(chatId, questId, body, user = null) {
+    if (!chatId) throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });
+    const id = String(questId || "").trim();
+    if (!id) throw Object.assign(new Error("Missing quest id"), { statusCode: 400 });
+    const game = resolveGame(chatId, id);
+    if (!game) throw Object.assign(new Error("Quest not found"), { statusCode: 404 });
+
+    const prev = stGetMark ? stGetMark.get(chatId, game.id) : null;
+    const now = Date.now();
+
+    let doneOverride = prev ? prev.done_override : null;
+    let doneAt = Number(prev?.done_at) || 0;
+    if (body && Object.prototype.hasOwnProperty.call(body, "done")) {
+      if (body.done === true) {
+        doneOverride = 1;
+        doneAt = now;
+      } else if (body.done === false) {
+        doneOverride = 0;
+        doneAt = 0;
+      } else if (body.done === null) {
+        doneOverride = null;
+        doneAt = 0;
+      } else {
+        throw Object.assign(new Error("Invalid done value"), { statusCode: 400 });
+      }
+    }
+
+    let favorite = prev ? Number(prev.favorite) || 0 : 0;
+    let favAt = Number(prev?.fav_at) || 0;
+    if (body && Object.prototype.hasOwnProperty.call(body, "fav")) {
+      if (typeof body.fav !== "boolean") {
+        throw Object.assign(new Error("Invalid fav value"), { statusCode: 400 });
+      }
+      favorite = body.fav ? 1 : 0;
+      favAt = body.fav ? now : 0;
+    }
+
+    audit.ensurePlayer(chatId, user);
+    stUpsertMark.run(chatId, game.id, doneOverride, favorite, doneAt, favAt, now);
+
+    return {
+      ok: true,
+      questId: game.id,
+      done: doneOverride === null || doneOverride === undefined ? null : doneOverride === 1,
+      fav: favorite === 1,
+      doneAt,
+      favAt,
+      updatedAt: now,
+    };
+  }
+
+  function postMiniAppAudit(chatId, body, user = null) {
+    if (!chatId) throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });
+    const questId = String(body?.questId || "").trim();
+    const game = questId ? resolveGame(chatId, questId) : null;
+    if (!game) throw Object.assign(new Error("Quest not found"), { statusCode: 404 });
+    const events = Array.isArray(body?.events) ? body.events : null;
+    if (!events || events.length === 0) {
+      throw Object.assign(new Error("Missing events array"), { statusCode: 400 });
+    }
+    const source = game.isUserUpload ? (game.sourceUrl ? "url" : "upload") : "catalog";
+    const res = audit.recordBatch({
+      chatId,
+      user,
+      game,
+      client: "mini_app",
+      clientRunKey: String(body?.clientRunKey || "").trim().slice(0, 64),
+      questSha256: String(body?.questSha256 || body?.quest_sha256 || "").trim().slice(0, 64),
+      virtualFile: String(body?.virtualFile || game.file || `${game.id}.qst`).slice(0, 160),
+      engineVer: String(body?.engineVer || "").trim().slice(0, 32),
+      seed: Number(body?.seed) || 0,
+      source,
+      events,
+    });
+    return { ok: Boolean(res?.ok), runId: Number(res?.runId) || 0, accepted: Number(res?.accepted) || 0 };
+  }
+
   return {
     syncMiniAppMenuButton,
     getMiniAppCatalog,
     getMiniAppQuestBytes,
     getMiniAppSave,
     putMiniAppSave,
+    putMiniAppMark,
+    postMiniAppAudit,
     postMiniAppFeedback,
   };
 }

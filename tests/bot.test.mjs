@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { after, describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -556,5 +557,161 @@ describe("webapp/storage.mjs (prefs, marks, local/remote saves)", () => {
     await saver.flush({ keepalive: true });
     assert.equal(calls.length, 2);
     assert.equal(calls[1].init.keepalive, true);
+  });
+});
+
+describe("Stage 3.3A (user_marks sync, save timestamps & Mini App playlog batches)", () => {
+  it("persists 3-state user_marks with timestamps and exposes them in Mini App catalog", () => {
+    const cid = 777010;
+    const m1 = botApp.putMiniAppMark(cid, "hamster1", { done: true, fav: true });
+    assert.equal(m1.ok, true);
+    assert.equal(m1.done, true);
+    assert.equal(m1.fav, true);
+    assert.ok(m1.doneAt > 0 && m1.favAt > 0 && m1.updatedAt > 0);
+
+    const cat1 = botApp.getMiniAppCatalog(cid);
+    const g1 = cat1.games.find((g) => g.id === "hamster1");
+    assert.equal(g1?.doneOverride, true);
+    assert.equal(g1?.fav, true);
+    assert.equal(cat1.marks.hamster1?.done, true);
+    assert.equal(cat1.marks.hamster1?.fav, true);
+
+    /* Ручное снятие (false) не сбрасывает fav и очищает doneAt */
+    const m2 = botApp.putMiniAppMark(cid, "hamster1", { done: false });
+    assert.equal(m2.done, false);
+    assert.equal(m2.doneAt, 0);
+    assert.equal(m2.fav, true);
+    assert.ok(m2.favAt > 0);
+
+    /* Возврат в авторежим (null) и снятие fav */
+    const m3 = botApp.putMiniAppMark(cid, "hamster1", { done: null, fav: false });
+    assert.equal(m3.done, null);
+    assert.equal(m3.fav, false);
+    assert.equal(m3.favAt, 0);
+
+    assert.throws(() => botApp.putMiniAppMark(0, "hamster1", { done: true }), (e) => e?.statusCode === 401);
+    assert.throws(() => botApp.putMiniAppMark(cid, "no_such_99", { done: true }), (e) => e?.statusCode === 404);
+    assert.throws(() => botApp.putMiniAppMark(cid, "hamster1", { done: "yes" }), (e) => e?.statusCode === 400);
+  });
+
+  it("tracks createdAt, completedAt (immutable once set) and accumulates playMs in user_saves", () => {
+    const cid = 777011;
+    const st = Buffer.from("STATE_TIME_TEST", "utf8").toString("base64");
+
+    botApp.putMiniAppSave(cid, "hamster2", { state_b64: st, turn: 1, delta_play_ms: 12000, completed: false });
+    const s1 = botApp.getMiniAppSave(cid, "hamster2");
+    assert.ok(s1.createdAt > 0 && s1.updatedAt >= s1.createdAt);
+    assert.equal(s1.completedAt, 0);
+    assert.equal(s1.playMs, 12000);
+
+    botApp.putMiniAppSave(cid, "hamster2", { state_b64: st, turn: 2, delta_play_ms: 8500, completed: true, finished: true });
+    const s2 = botApp.getMiniAppSave(cid, "hamster2");
+    assert.equal(s2.createdAt, s1.createdAt);
+    assert.ok(s2.completedAt > 0);
+    assert.equal(s2.playMs, 20500);
+
+    /* Повторная запись не перезатирает completedAt и продолжает копить playMs */
+    botApp.putMiniAppSave(cid, "hamster2", { state_b64: st, turn: 3, delta_play_ms: 5000, completed: false });
+    const s3 = botApp.getMiniAppSave(cid, "hamster2");
+    assert.equal(s3.completedAt, s2.completedAt);
+    assert.equal(s3.playMs, 25500);
+  });
+
+  it("glues Mini App playlog batches by clientRunKey, tracks think_ms/active_ms/sessions_count and masks input when disabled", () => {
+    const auditDir = path.join(TMP_DATA, "audit_batch_test");
+    let logInputText = false;
+    const mgr = botAudit.createAuditManager(auditDir, () => ({
+      audit: { ...botUploads.DEFAULT_CONFIG.audit, logInputText },
+    }));
+    const game = { id: "batch_game", title: "Batch Test" };
+    const t0 = 1700000000000;
+
+    /* Батч 1: старт + 2 хода в рамках одного присеста */
+    const b1 = mgr.recordBatch({
+      chatId: 55501,
+      user: { username: "mini_tester" },
+      game,
+      client: "mini_app",
+      clientRunKey: "run-key-A",
+      questSha256: "sha_v1",
+      engineVer: "0.2.111",
+      seed: 12345,
+      events: [
+        { ts: t0, turn: 1, eventType: "start", locTo: "intro", vmState: "end", thinkMs: 0 },
+        { ts: t0 + 15000, turn: 2, eventType: "btn", locFrom: "intro", locTo: "hall", actionText: "Войти", thinkMs: 14200, latencyMs: 3 },
+        { ts: t0 + 45000, turn: 3, eventType: "input", locFrom: "hall", locTo: "door", actionText: "секретный пароль", actionArg: "секретный пароль", thinkMs: 28000 },
+      ],
+    });
+    assert.equal(b1.ok, true);
+    assert.equal(b1.accepted, 3);
+    assert.ok(b1.runId > 0);
+    mgr.flush();
+
+    /* Батч 2 той же партии спустя 20 минут -> тот же runId, sessions_count увеличивается до 2 */
+    const b2 = mgr.recordBatch({
+      chatId: 55501,
+      game,
+      client: "mini_app",
+      clientRunKey: "run-key-A",
+      questSha256: "sha_v1",
+      events: [
+        { ts: t0 + 20 * 60 * 1000, turn: 4, eventType: "btn", locFrom: "door", locTo: "win", actionText: "Открыть", endingKind: "hook", endingLoc: "win", thinkMs: 9000 },
+      ],
+    });
+    assert.equal(b2.runId, b1.runId);
+    assert.equal(b2.accepted, 1);
+
+    /* Рестарт с новым clientRunKey -> новый run_id + лимит 50 событий */
+    const many = Array.from({ length: 65 }, (_, i) => ({
+      ts: t0 + 30 * 60 * 1000 + i * 1000,
+      turn: i + 1,
+      eventType: "btn",
+      locFrom: "a",
+      locTo: "b",
+      thinkMs: 1000,
+    }));
+    const b3 = mgr.recordBatch({
+      chatId: 55501,
+      game,
+      client: "mini_app",
+      clientRunKey: "run-key-B",
+      events: many,
+    });
+    assert.notEqual(b3.runId, b1.runId);
+    assert.equal(b3.accepted, 50);
+    mgr.close();
+
+    /* Проверяем фактические значения в SQLite */
+    const gdb = new DatabaseSync(path.join(auditDir, "games", "batch_game.sqlite"));
+    const runA = gdb.prepare("SELECT * FROM runs WHERE run_id = ?").get(b1.runId);
+    assert.equal(runA.client, "mini_app");
+    assert.equal(runA.seed, 12345);
+    assert.equal(runA.turns, 4);
+    assert.equal(runA.active_ms, 14200 + 28000 + 9000);
+    assert.equal(runA.sessions_count, 2);
+    assert.equal(runA.ending_kind, "hook");
+    assert.equal(runA.ending_loc, "win");
+
+    const evsA = gdb.prepare("SELECT event_type, action_text, action_arg, think_ms FROM events WHERE run_id = ? ORDER BY id").all(b1.runId);
+    assert.equal(evsA.length, 4);
+    assert.equal(evsA[1].think_ms, 14200);
+    assert.equal(evsA[2].event_type, "input");
+    assert.equal(evsA[2].action_text, "");
+    assert.equal(evsA[2].action_arg, "[len:16]");
+    gdb.close();
+
+    /* Guard-проверки через botApp.postMiniAppAudit */
+    const apiRes = botApp.postMiniAppAudit(777012, {
+      questId: "hamster1",
+      clientRunKey: "mini-api-run-1",
+      seed: 77,
+      events: [{ ts: Date.now(), turn: 1, eventType: "start", locTo: "start", thinkMs: 500 }],
+    });
+    assert.equal(apiRes.ok, true);
+    assert.equal(apiRes.accepted, 1);
+    assert.ok(apiRes.runId > 0);
+    assert.throws(() => botApp.postMiniAppAudit(0, { questId: "hamster1", events: [{}] }), (e) => e?.statusCode === 401);
+    assert.throws(() => botApp.postMiniAppAudit(777012, { questId: "hamster1", events: [] }), (e) => e?.statusCode === 400);
+    assert.throws(() => botApp.postMiniAppAudit(777012, { questId: "no_such_99", events: [{}] }), (e) => e?.statusCode === 404);
   });
 });

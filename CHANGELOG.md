@@ -1,5 +1,15 @@
 # История изменений playqst_bot
 
+## 2026-12-30 — Серверная синхронизация статусов (`user_marks`) и временной журнал прохождений (Этап 3.3A)
+- **Синхронизация статусов и даты в `sessions.sqlite` (`bot_app.mjs`, `bot_miniapp.mjs`, `server.mjs`):**
+  - Добавлена таблица `user_marks` (`done_override`, `favorite`, `done_at`, `fav_at`, `updated_at`) и REST-эндпоинт `PUT /playqst/api/mark/:id` (3-значное состояние «Пройдено»: авто / отмечено / снято + «Избранное»).
+  - Чат-бот (`sendMainMenu`, `sendCategoryMenu`, `listPlayedGames`) переведён на единый расчёт `✓` с учётом `user_marks`.
+  - В `user_saves` добавлены `created_at`, `completed_at` (фиксируется при первом завершении) и `play_ms` (накопленное активное время игры).
+- **Журнал прохождений и учёт активного времени (`bot_audit.mjs`, `server.mjs`):**
+  - Схема per-game SQLite обновлена до v2 с мягкой автомиграцией: добавлены `think_ms` в `events`, `active_ms`, `sessions_count` (пауза > 15 мин = новый присест) и `client_run_key` в `runs`.
+  - Добавлены `recordBatch()` и `POST /playqst/api/audit` (`client = 'mini_app'`) с лимитом 50 событий, склейкой батчей по `clientRunKey` и уважением флага `audit.logInputText`; в чат-боте на каждом ходе пишется `think_ms` (с капом 5 мин).
+- **Тесты (`tests/bot.test.mjs`):** добавлены 3 объёмных unit-теста на `user_marks`, временные поля `user_saves` и пакетный журнал прохождений (`active_ms`, `sessions_count`, `clientRunKey`, маскирование `input` и `401`/`400`/`404`).
+
 ## 2026-12-30 — Завершение рефакторинга Mini App (`webapp/library.mjs`)
 - **Клиентские ES-модули (`webapp/library.mjs`, `webapp/logic.mjs`, `webapp/app.js`):**
   - Вся библиотека (вкладки Недавние / Каталог / Избранное / Пройденное / Мои, живой поиск, облако тегов и строки игр) вынесена из `webapp/app.js` в отдельный модуль `webapp/library.mjs` (`createLibraryController`), а `buildOrganicCloudOrder()` перенесён в чистый `webapp/logic.mjs` и покрыт unit-тестом.

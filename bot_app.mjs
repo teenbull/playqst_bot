@@ -104,6 +104,16 @@ db.exec(`
     prefs_json TEXT NOT NULL,
     updated_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS user_marks (
+    chat_id INTEGER NOT NULL,
+    quest_id TEXT NOT NULL,
+    done_override INTEGER,
+    favorite INTEGER NOT NULL DEFAULT 0,
+    done_at INTEGER NOT NULL DEFAULT 0,
+    fav_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (chat_id, quest_id)
+  );
 `);
 
 const stGetActive = db.prepare("SELECT quest_id FROM user_active WHERE chat_id = ?");
@@ -111,30 +121,21 @@ const stSetActive = db.prepare(
   "INSERT INTO user_active (chat_id, quest_id, updated_at) VALUES (?, ?, ?) " +
   "ON CONFLICT(chat_id) DO UPDATE SET quest_id = excluded.quest_id, updated_at = excluded.updated_at"
 );
-try {
-  db.exec("ALTER TABLE user_saves ADD COLUMN turn INTEGER NOT NULL DEFAULT 0");
-} catch {
-  /* column already exists */
-}
-try {
-  db.exec("ALTER TABLE user_saves ADD COLUMN last_msg_id INTEGER NOT NULL DEFAULT 0");
-} catch {
-  /* column already exists */
-}
-try {
-  db.exec("ALTER TABLE user_saves ADD COLUMN audit_run_id INTEGER NOT NULL DEFAULT 0");
-} catch {
-  /* column already exists */
-}
-try {
-  db.exec("ALTER TABLE user_saves ADD COLUMN quest_sha256 TEXT NOT NULL DEFAULT ''");
-} catch {
-  /* column already exists */
-}
-try {
-  db.exec("ALTER TABLE user_saves ADD COLUMN completed INTEGER NOT NULL DEFAULT 0");
-} catch {
-  /* column already exists */
+for (const sql of [
+  "ALTER TABLE user_saves ADD COLUMN turn INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE user_saves ADD COLUMN last_msg_id INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE user_saves ADD COLUMN audit_run_id INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE user_saves ADD COLUMN quest_sha256 TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE user_saves ADD COLUMN completed INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE user_saves ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE user_saves ADD COLUMN completed_at INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE user_saves ADD COLUMN play_ms INTEGER NOT NULL DEFAULT 0",
+]) {
+  try {
+    db.exec(sql);
+  } catch {
+    /* column already exists */
+  }
 }
 
 const uploads = createUploadManager(db, UPLOADS_DIR);
@@ -168,19 +169,23 @@ export function closeAll() {
 
 const stClearActive = db.prepare("DELETE FROM user_active WHERE chat_id = ? AND quest_id = ?");
 const stGetSave = db.prepare(
-  "SELECT state_blob, gss_blob, screen_json, turn, last_msg_id, audit_run_id, quest_sha256, completed FROM user_saves WHERE chat_id = ? AND quest_id = ?"
+  "SELECT state_blob, gss_blob, screen_json, turn, last_msg_id, audit_run_id, quest_sha256, completed, updated_at, created_at, completed_at, play_ms FROM user_saves WHERE chat_id = ? AND quest_id = ?"
 );
 const stSetLastMsgId = db.prepare(
   "UPDATE user_saves SET last_msg_id = ? WHERE chat_id = ? AND quest_id = ?"
 );
 const stUpsertSave = db.prepare(
-  "INSERT INTO user_saves (chat_id, quest_id, state_blob, gss_blob, screen_json, turn, updated_at, audit_run_id, quest_sha256, completed) " +
-  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+  "INSERT INTO user_saves (chat_id, quest_id, state_blob, gss_blob, screen_json, turn, updated_at, audit_run_id, quest_sha256, completed, created_at, completed_at, play_ms) " +
+  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
   "ON CONFLICT(chat_id, quest_id) DO UPDATE SET " +
   "state_blob = excluded.state_blob, gss_blob = excluded.gss_blob, " +
   "screen_json = excluded.screen_json, turn = excluded.turn, updated_at = excluded.updated_at, " +
-  "audit_run_id = excluded.audit_run_id, quest_sha256 = excluded.quest_sha256, " +
-  "completed = MAX(user_saves.completed, excluded.completed)"
+  "audit_run_id = CASE WHEN excluded.audit_run_id > 0 THEN excluded.audit_run_id ELSE user_saves.audit_run_id END, " +
+  "quest_sha256 = excluded.quest_sha256, " +
+  "completed = MAX(user_saves.completed, excluded.completed), " +
+  "created_at = CASE WHEN user_saves.created_at > 0 THEN user_saves.created_at ELSE excluded.created_at END, " +
+  "completed_at = CASE WHEN user_saves.completed_at > 0 THEN user_saves.completed_at WHEN excluded.completed = 1 THEN excluded.completed_at ELSE 0 END, " +
+  "play_ms = user_saves.play_ms + excluded.play_ms"
 );
 const stDeleteSave = db.prepare(
   "DELETE FROM user_saves WHERE chat_id = ? AND quest_id = ?"
@@ -196,7 +201,23 @@ const stDeleteSlots = db.prepare(
   "DELETE FROM user_slots WHERE chat_id = ? AND quest_id = ?"
 );
 const stListPlayedSaves = db.prepare(
-  "SELECT quest_id, turn, updated_at, screen_json, audit_run_id, quest_sha256, completed FROM user_saves WHERE chat_id = ? AND state_blob IS NOT NULL ORDER BY updated_at DESC"
+  "SELECT quest_id, turn, updated_at, screen_json, audit_run_id, quest_sha256, completed, created_at, completed_at, play_ms FROM user_saves WHERE chat_id = ? AND state_blob IS NOT NULL ORDER BY updated_at DESC"
+);
+const stGetMark = db.prepare(
+  "SELECT done_override, favorite, done_at, fav_at, updated_at FROM user_marks WHERE chat_id = ? AND quest_id = ?"
+);
+const stListMarks = db.prepare(
+  "SELECT quest_id, done_override, favorite, done_at, fav_at, updated_at FROM user_marks WHERE chat_id = ?"
+);
+const stUpsertMark = db.prepare(
+  "INSERT INTO user_marks (chat_id, quest_id, done_override, favorite, done_at, fav_at, updated_at) " +
+  "VALUES (?, ?, ?, ?, ?, ?, ?) " +
+  "ON CONFLICT(chat_id, quest_id) DO UPDATE SET " +
+  "done_override = excluded.done_override, favorite = excluded.favorite, " +
+  "done_at = excluded.done_at, fav_at = excluded.fav_at, updated_at = excluded.updated_at"
+);
+const stDeleteMark = db.prepare(
+  "DELETE FROM user_marks WHERE chat_id = ? AND quest_id = ?"
 );
 const stGetUserSettings = db.prepare(
   "SELECT prefs_json FROM user_settings WHERE chat_id = ?"
@@ -478,8 +499,38 @@ function parseScreenJson(raw) {
 
 /* detectScreenEnding / resolveNextCycleGame / isScreenFinished импортируются из bot_catalog.mjs */
 
+function getUserMarksMap(chatId) {
+  const map = new Map();
+  if (!chatId) return map;
+  for (const r of stListMarks.all(chatId)) {
+    if (r?.quest_id) map.set(r.quest_id, r);
+  }
+  return map;
+}
+
+function resolveCompletedStatus(autoCompleted, markRow) {
+  if (markRow && markRow.done_override !== null && markRow.done_override !== undefined) {
+    return Number(markRow.done_override) === 1;
+  }
+  return Boolean(autoCompleted);
+}
+
+function getCompletedIds(chatId, played = null) {
+  const marksMap = getUserMarksMap(chatId);
+  const done = new Set();
+  for (const p of played || listPlayedGames(chatId)) {
+    if (p.completed) done.add(p.game.id);
+  }
+  for (const [qid, m] of marksMap.entries()) {
+    if (m.done_override === 1) done.add(qid);
+    else if (m.done_override === 0) done.delete(qid);
+  }
+  return done;
+}
+
 function listPlayedGames(chatId) {
   const rows = stListPlayedSaves.all(chatId);
+  const marksMap = getUserMarksMap(chatId);
   const out = [];
   const seen = new Set();
   for (const r of rows) {
@@ -489,7 +540,8 @@ function listPlayedGames(chatId) {
     if (!game.isUserUpload && game.chat === false) continue;
     seen.add(r.quest_id);
     const finished = isScreenFinished(parseScreenJson(r.screen_json), game);
-    const completed = Boolean(r.completed) || finished;
+    const autoCompleted = Boolean(r.completed) || finished;
+    const completed = resolveCompletedStatus(autoCompleted, marksMap.get(r.quest_id));
     out.push({ game, turn: Number(r.turn) || 0, updatedAt: Number(r.updated_at) || 0, finished, completed });
   }
   return out;
@@ -559,7 +611,7 @@ async function sendMainMenu(api, chatId, editMsgId = 0) {
   const chatGames = cfg.miniApp?.enabled ? cat.games : cat.games.filter((g) => g.chat);
   const userQuests = uploads.listUserQuests(chatId);
   const played = listPlayedGames(chatId);
-  const completedIds = new Set(played.filter((p) => p.completed).map((p) => p.game.id));
+  const completedIds = getCompletedIds(chatId, played);
   const latestGame = getLatestPlayedGame(chatId, played);
 
   const headPrefix = cfg.ui.useEmoji ? "\u{1F4DA} " : "";
@@ -722,7 +774,7 @@ async function sendCategoryMenu(api, chatId, catId, editMsgId = 0) {
     await sendMainMenu(api, chatId, editMsgId);
     return;
   }
-  const completedIds = new Set(listPlayedGames(chatId).filter((p) => p.completed).map((p) => p.game.id));
+  const completedIds = getCompletedIds(chatId);
   const list = cat.games.filter((g) => (g.chat || cfg.miniApp?.enabled) && g.categories.includes(category.id));
   const headPrefix = cfg.ui.useEmoji ? `${category.icon || "\u{1F4C2}"} ` : "";
   const lines = [`${headPrefix}<b>${escapeHtml(category.title)}</b>`];
@@ -1036,6 +1088,10 @@ async function runQuestStep(api, chatId, game, op, user = null) {
     if (game.isUserUpload) {
       uploads.touchUserQuest(chatId, game.id);
     }
+    const prevUpdatedAt = Number(saveRow?.updated_at) || 0;
+    const chatThinkMs = (!isFreshStart && op.kind !== "resume" && prevUpdatedAt > 0 && now > prevUpdatedAt)
+      ? Math.min(now - prevUpdatedAt, 5 * 60 * 1000)
+      : 0;
     stUpsertSave.run(
       chatId,
       game.id,
@@ -1046,7 +1102,10 @@ async function runQuestStep(api, chatId, game, op, user = null) {
       now,
       runId,
       questSha,
-      ending ? 1 : 0
+      ending ? 1 : 0,
+      now,
+      ending ? now : 0,
+      chatThinkMs
     );
     for (const ds of dirtySlots) {
       stUpsertSlot.run(chatId, game.id, ds.slot, Buffer.from(ds.data));
@@ -1076,6 +1135,7 @@ async function runQuestStep(api, chatId, game, op, user = null) {
         endingKind: ending?.source || "",
         endingLoc: ending?.label || (ending ? locTo : ""),
         latencyMs: Date.now() - tStart,
+        thinkMs: chatThinkMs,
         snapshot: vmError
           ? { reason: "vm_error", stateBlob: newState, gssBlob: newGss || saveRow?.gss_blob || null, screenJson: screenJsonStr }
           : null,
@@ -1669,7 +1729,10 @@ async function importQuestBytes(api, chatId, { origName, ext, rawBytes, tgFileId
     now,
     initRunId,
     savedGame.sha256 || "",
-    initEnding ? 1 : 0
+    initEnding ? 1 : 0,
+    now,
+    initEnding ? now : 0,
+    0
   );
   for (const ds of initDirtySlots) {
     stUpsertSlot.run(chatId, savedGame.id, ds.slot, Buffer.from(ds.data));
@@ -1863,6 +1926,9 @@ const miniAppApi = createMiniAppApi({
   stDeleteSlots,
   stSetActive,
   stClearActive,
+  stGetMark,
+  stListMarks,
+  stUpsertMark,
   notifyAdmins,
 });
 
@@ -1871,6 +1937,8 @@ export const getMiniAppCatalog = miniAppApi.getMiniAppCatalog;
 export const getMiniAppQuestBytes = miniAppApi.getMiniAppQuestBytes;
 export const getMiniAppSave = miniAppApi.getMiniAppSave;
 export const putMiniAppSave = miniAppApi.putMiniAppSave;
+export const putMiniAppMark = miniAppApi.putMiniAppMark;
+export const postMiniAppAudit = miniAppApi.postMiniAppAudit;
 export const postMiniAppFeedback = miniAppApi.postMiniAppFeedback;
 
 /* ===================== Реакции, заметки игроков и /admin /bug ===================== */
@@ -2282,6 +2350,7 @@ export async function handleCallback(api, query) {
         if (removed) {
           stDeleteSave.run(chatId, questId);
           stDeleteSlots.run(chatId, questId);
+          stDeleteMark.run(chatId, questId);
           stClearActive.run(chatId, questId);
           void answerCb(fmtText(t.deletedQuest, { title: getGameDisplayName(removed) }));
         } else {
