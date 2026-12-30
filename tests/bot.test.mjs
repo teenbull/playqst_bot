@@ -715,3 +715,150 @@ describe("Stage 3.3A (user_marks sync, save timestamps & Mini App playlog batche
     assert.throws(() => botApp.postMiniAppAudit(777012, { questId: "no_such_99", events: [{}] }), (e) => e?.statusCode === 404);
   });
 });
+
+describe("Stage 3.3B (client marks sync, delta_play_ms & createPlaylogClient)", () => {
+  function makeMockStorage() {
+    const map = new Map();
+    return {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+      removeItem: (k) => map.delete(k),
+      _map: map,
+    };
+  }
+
+  it("syncs marks from server, migrates local-only marks and pushes toggles via PUT /api/mark/:id", async () => {
+    const st = makeMockStorage();
+    st.setItem(
+      webappStorage.MARKS_KEY,
+      JSON.stringify({
+        hamster1: { done: true },
+        dagger1: { done: false, fav: true },
+      })
+    );
+    const reqs = [];
+    const marks = webappStorage.createMarksStore(st, {
+      isApiMode: () => true,
+      getInitData: () => "init_ok",
+      apiHeaders: (x) => ({ "x-telegram-init-data": "init_ok", ...x }),
+      fetchFn: async (url, init) => {
+        reqs.push({ url, method: init.method, body: JSON.parse(init.body) });
+        return { ok: true };
+      },
+    });
+
+    /* Сервер знает про dagger1 (done=true, fav=false), но не знает про hamster1 -> hamster1 мигрирует */
+    const migrated = marks.syncFromCatalog({
+      dagger1: { done: true, fav: false },
+    });
+    await marks.flush();
+    assert.deepEqual(migrated, ["hamster1"]);
+    assert.equal(marks.getDoneState({ id: "dagger1", completed: false }), "user");
+    assert.equal(marks.isFav({ id: "dagger1" }), false);
+    assert.equal(reqs.length, 1);
+    assert.equal(reqs[0].url, "./api/mark/hamster1");
+    assert.deepEqual(reqs[0].body, { done: true });
+
+    marks.toggleFav({ id: "dagger1" });
+    await marks.flush();
+    assert.equal(reqs.length, 2);
+    assert.equal(reqs[1].url, "./api/mark/dagger1");
+    assert.deepEqual(reqs[1].body, { fav: true });
+  });
+
+  it("accumulates delta_play_ms across debounced saves and passes audit_run_id", async () => {
+    const calls = [];
+    const fakeSession = {
+      saveState: () => new Uint8Array([1, 2, 3]),
+      saveGss: () => new Uint8Array(0),
+      getDirtySlots: () => [],
+      clearDirtySlots() {},
+    };
+    const saver = webappStorage.createRemoteSaver({
+      isApiMode: () => true,
+      getInitData: () => "init_ok",
+      getTurn: () => 5,
+      getQuestSha: () => "sha_x",
+      getAuditRunId: () => 42,
+      apiHeaders: (x) => x,
+      fetchFn: async (_url, init) => {
+        calls.push(JSON.parse(init.body));
+        return { ok: true };
+      },
+      debounceMs: 5000,
+    });
+    saver.schedule({ id: "hamster1" }, fakeSession, { state: "end" }, null, { deltaPlayMs: 3200 });
+    saver.schedule({ id: "hamster1" }, fakeSession, { state: "end" }, null, { deltaPlayMs: 4800 });
+    await saver.flush();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].delta_play_ms, 8000);
+    assert.equal(calls[0].audit_run_id, 42);
+  });
+
+  it("tracks honest visible think_ms excluding hidden time, preserves clientRunKey on resume and flushes leave", async () => {
+    const st = makeMockStorage();
+    let now = 1_700_000_000_000;
+    let visible = true;
+    const batches = [];
+
+    const pl = webappStorage.createPlaylogClient({
+      isApiMode: () => true,
+      getInitData: () => "init_ok",
+      apiHeaders: (x) => x,
+      storage: st,
+      nowFn: () => now,
+      isVisibleFn: () => visible,
+      fetchFn: async (url, init) => {
+        batches.push({ url, keepalive: Boolean(init.keepalive), body: JSON.parse(init.body) });
+        return { ok: true, async json() { return { ok: true, runId: 99 }; } };
+      },
+      flushIntervalMs: 60_000,
+      maxBatchSize: 10,
+    });
+
+    const key1 = pl.startRun({ gameId: "hamster1", questSha256: "sha1", seed: 101, fresh: true });
+    const tStart = pl.recordEvent({ eventType: "start", turn: 1, locTo: "cell" });
+    assert.equal(tStart, 0);
+
+    /* Читает 4 сек -> сворачивает на 10 мин -> возвращается и читает ещё 3 сек -> кликает */
+    now += 4000;
+    visible = false;
+    pl.onVisibilityChange(false);
+    now += 600_000;
+    visible = true;
+    pl.onVisibilityChange(true);
+    now += 3000;
+
+    const think1 = pl.recordEvent({
+      eventType: "btn",
+      turn: 2,
+      locFrom: "cell",
+      locTo: "floor",
+      actionText: "Выйти",
+    });
+    assert.equal(think1, 7000);
+
+    /* Прочитал 2.5 сек и закрыл приложение -> recordLeave с keepalive */
+    now += 2500;
+    const leaveMs = pl.recordLeave({ keepalive: true });
+    assert.equal(leaveMs, 2500);
+    await pl.flush();
+
+    assert.equal(batches.length, 1);
+    assert.equal(batches[0].url, "./api/audit");
+    assert.equal(batches[0].keepalive, true);
+    assert.equal(batches[0].body.clientRunKey, key1);
+    assert.equal(batches[0].body.events.length, 3);
+    assert.equal(batches[0].body.events[1].thinkMs, 7000);
+    assert.equal(batches[0].body.events[2].eventType, "leave");
+    assert.equal(batches[0].body.events[2].thinkMs, 2500);
+    assert.equal(pl.getRunId(), 99);
+
+    /* Повторный запуск без fresh сохраняет тот же clientRunKey, а с fresh генерирует новый */
+    const keyResume = pl.startRun({ gameId: "hamster1", questSha256: "sha1", seed: 102, fresh: false });
+    assert.equal(keyResume, key1);
+    const keyFresh = pl.startRun({ gameId: "hamster1", questSha256: "sha1", seed: 103, fresh: true });
+    assert.notEqual(keyFresh, key1);
+    assert.equal(webappLogic.primaryScreenLoc({ current_loc: "a", visited_locs: ["b", "c"] }), "c");
+  });
+});

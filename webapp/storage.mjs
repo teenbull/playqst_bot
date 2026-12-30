@@ -8,7 +8,11 @@ import { THEMES, b64ToBytes, bytesToB64, clamp } from "./logic.mjs";
 export const PREFS_KEY = "playqst_web_prefs_v1";
 export const SAVE_PREFIX = "playqst_web_save_v1:";
 export const MARKS_KEY = "playqst_marks_v1";
+export const RUN_KEY_PREFIX = "playqst_run_key_v1:";
 export const SAVE_DEBOUNCE_MS = 1800;
+export const PLAYLOG_FLUSH_MS = 8000;
+export const PLAYLOG_MAX_BATCH = 15;
+export const PLAYLOG_MAX_THINK_MS = 15 * 60 * 1000;
 
 export function loadPrefs(storage = globalThis.localStorage) {
   try {
@@ -30,13 +34,39 @@ export function savePrefs(prefs, storage = globalThis.localStorage) {
   }
 }
 
-export function createMarksStore(storage = globalThis.localStorage) {
-  let data = {};
+export function createMarksStore(storage = globalThis.localStorage, remoteOpts = null) {
+  const data = {};
   try {
     const raw = JSON.parse(storage?.getItem(MARKS_KEY) || "{}");
-    if (raw && typeof raw === "object" && !Array.isArray(raw)) data = raw;
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      Object.assign(data, raw);
+    }
   } catch {
-    data = {};
+    /* ignore */
+  }
+
+  let syncQueue = Promise.resolve();
+
+  function canRemote() {
+    return Boolean(remoteOpts && remoteOpts.isApiMode?.() && remoteOpts.getInitData?.());
+  }
+
+  function pushMark(questId, patch) {
+    if (!canRemote() || !questId) return syncQueue;
+    const fetchFn = remoteOpts.fetchFn || globalThis.fetch;
+    if (typeof fetchFn !== "function") return syncQueue;
+    const url = `./api/mark/${encodeURIComponent(questId)}`;
+    const reqInit = {
+      method: "PUT",
+      headers: remoteOpts.apiHeaders({ "content-type": "application/json" }),
+      body: JSON.stringify(patch),
+    };
+    syncQueue = syncQueue
+      .then(() => fetchFn(url, reqInit))
+      .catch(() => {
+        /* fail-open */
+      });
+    return syncQueue;
   }
 
   function save() {
@@ -45,6 +75,38 @@ export function createMarksStore(storage = globalThis.localStorage) {
     } catch {
       /* ignore quota */
     }
+  }
+
+  function syncFromCatalog(serverMarks, { pushLocalMissing = true } = {}) {
+    const srv = serverMarks && typeof serverMarks === "object" && !Array.isArray(serverMarks)
+      ? serverMarks
+      : {};
+    const srvKeys = new Set(Object.keys(srv));
+
+    for (const [qid, sm] of Object.entries(srv)) {
+      if (!sm || typeof sm !== "object") continue;
+      const next = {};
+      if (typeof sm.done === "boolean") next.done = sm.done;
+      if (sm.fav) next.fav = true;
+      if (Object.keys(next).length > 0) data[qid] = next;
+      else delete data[qid];
+    }
+
+    const migrated = [];
+    if (pushLocalMissing && canRemote()) {
+      for (const [qid, lm] of Object.entries(data)) {
+        if (srvKeys.has(qid) || !lm || typeof lm !== "object") continue;
+        const patch = {};
+        if (typeof lm.done === "boolean") patch.done = lm.done;
+        if (lm.fav === true) patch.fav = true;
+        if (Object.keys(patch).length > 0) {
+          migrated.push(qid);
+          pushMark(qid, patch);
+        }
+      }
+    }
+    save();
+    return migrated;
   }
 
   function getDoneState(g) {
@@ -62,6 +124,7 @@ export function createMarksStore(storage = globalThis.localStorage) {
     const next = cur === "user" ? false : true;
     data[g.id] = { ...(data[g.id] || {}), done: next };
     save();
+    pushMark(g.id, { done: next });
     return next;
   }
 
@@ -69,10 +132,15 @@ export function createMarksStore(storage = globalThis.localStorage) {
     const next = !isFav(g);
     data[g.id] = { ...(data[g.id] || {}), fav: next };
     save();
+    pushMark(g.id, { fav: next });
     return next;
   }
 
-  return { data, save, getDoneState, isFav, toggleDone, toggleFav };
+  function flush() {
+    return syncQueue;
+  }
+
+  return { data, save, syncFromCatalog, getDoneState, isFav, toggleDone, toggleFav, flush };
 }
 
 export function persistLocalSave(gameId, session, storage = globalThis.localStorage) {
@@ -119,6 +187,7 @@ export function createRemoteSaver({
   getInitData,
   getTurn,
   getQuestSha,
+  getAuditRunId = null,
   apiHeaders,
   fetchFn = globalThis.fetch,
   debounceMs = SAVE_DEBOUNCE_MS,
@@ -153,16 +222,20 @@ export function createRemoteSaver({
     return queue;
   }
 
-  function schedule(game, session, screen, ending, { resetSlots = false, immediate = false } = {}) {
+  function schedule(
+    game,
+    session,
+    screen,
+    ending,
+    { resetSlots = false, immediate = false, deltaPlayMs = 0 } = {}
+  ) {
     if (!isApiMode() || !getInitData() || !game || !session) return;
     const st = session.saveState("");
     if (!st || !st.length) return;
     const gss = session.saveGss();
     const dirty = session.getDirtySlots();
-    const mergedSlots =
-      pending && pending.gameId === game.id && !resetSlots
-        ? { ...(pending.payload.slots || {}) }
-        : {};
+    const sameGame = Boolean(pending && pending.gameId === game.id);
+    const mergedSlots = sameGame && !resetSlots ? { ...(pending.payload.slots || {}) } : {};
     let hasDirtySlots = false;
     for (const ds of dirty) {
       if (ds?.data?.length) {
@@ -172,12 +245,14 @@ export function createRemoteSaver({
     }
     session.clearDirtySlots();
 
-    if (pending && pending.gameId !== game.id) {
+    if (pending && !sameGame) {
       flush();
     }
-    const keepReset = Boolean(
-      resetSlots || (pending && pending.gameId === game.id && pending.payload.resetSlots)
-    );
+    const prevDelta = sameGame ? (Number(pending.payload.delta_play_ms) || 0) : 0;
+    const addDelta = Math.max(0, Math.round(Number(deltaPlayMs) || 0));
+    const keepReset = Boolean(resetSlots || (sameGame && pending.payload.resetSlots));
+    const runId = typeof getAuditRunId === "function" ? (Number(getAuditRunId()) || 0) : 0;
+
     pending = {
       gameId: game.id,
       payload: {
@@ -188,6 +263,8 @@ export function createRemoteSaver({
         completed: Boolean(ending),
         finished: Boolean(ending),
         quest_sha256: getQuestSha(),
+        delta_play_ms: prevDelta + addDelta,
+        audit_run_id: runId,
         resetSlots: keepReset,
         slots: mergedSlots,
       },
@@ -205,4 +282,263 @@ export function createRemoteSaver({
   }
 
   return { flush, schedule };
+}
+
+export function createPlaylogClient({
+  isApiMode,
+  getInitData,
+  apiHeaders,
+  storage = globalThis.localStorage,
+  fetchFn = globalThis.fetch,
+  nowFn = () => Date.now(),
+  isVisibleFn = () => (typeof document === "undefined" || document.visibilityState === "visible"),
+  flushIntervalMs = PLAYLOG_FLUSH_MS,
+  maxBatchSize = PLAYLOG_MAX_BATCH,
+  maxThinkMs = PLAYLOG_MAX_THINK_MS,
+}) {
+  let activeRun = null;
+  let pending = [];
+  let timer = null;
+  let queue = Promise.resolve();
+  let visibleSince = null;
+  let accThinkMs = 0;
+
+  function genRunKey(ts) {
+    return `m_${ts.toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  function loadOrCreateRunKey(gameId, fresh, ts) {
+    const k = RUN_KEY_PREFIX + gameId;
+    if (!fresh) {
+      try {
+        const existing = storage?.getItem(k);
+        if (existing && typeof existing === "string" && existing.length >= 6) {
+          return existing;
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    const next = genRunKey(ts);
+    try {
+      storage?.setItem(k, next);
+    } catch {
+      /* ignore */
+    }
+    return next;
+  }
+
+  function pauseClock() {
+    if (visibleSince !== null) {
+      const now = nowFn();
+      if (now > visibleSince) accThinkMs += now - visibleSince;
+      visibleSince = null;
+    }
+  }
+
+  function resumeClock() {
+    if (activeRun && visibleSince === null && isVisibleFn()) {
+      visibleSince = nowFn();
+    }
+  }
+
+  function consumeThinkMs() {
+    pauseClock();
+    const ms = Math.max(0, Math.min(maxThinkMs, Math.round(accThinkMs)));
+    accThinkMs = 0;
+    resumeClock();
+    return ms;
+  }
+
+  function onVisibilityChange(visible) {
+    if (visible) resumeClock();
+    else pauseClock();
+  }
+
+  function flush({ keepalive = false } = {}) {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (!activeRun || pending.length === 0) return queue;
+    const batch = pending.splice(0, pending.length);
+    if (!isApiMode() || !getInitData() || typeof fetchFn !== "function") {
+      return queue;
+    }
+    const runSnap = activeRun;
+    const CHUNK = 50;
+    for (let i = 0; i < batch.length; i += CHUNK) {
+      const slice = batch.slice(i, i + CHUNK);
+      const bodyStr = JSON.stringify({
+        questId: runSnap.gameId,
+        clientRunKey: runSnap.clientRunKey,
+        questSha256: runSnap.questSha256,
+        virtualFile: runSnap.virtualFile,
+        engineVer: runSnap.engineVer,
+        seed: runSnap.seed,
+        events: slice,
+      });
+      const reqInit = {
+        method: "POST",
+        headers: apiHeaders({ "content-type": "application/json" }),
+        body: bodyStr,
+      };
+      if (keepalive && bodyStr.length < 60000) {
+        reqInit.keepalive = true;
+      }
+      queue = queue
+        .then(() => fetchFn("./api/audit", reqInit))
+        .then((res) => (res && res.ok && typeof res.json === "function" ? res.json() : null))
+        .then((data) => {
+          if (data?.runId > 0) runSnap.lastRunId = Number(data.runId);
+        })
+        .catch(() => {
+          /* fail-open */
+        });
+    }
+    return queue;
+  }
+
+  function scheduleFlush() {
+    if (pending.length >= maxBatchSize) {
+      flush();
+      return;
+    }
+    if (timer) return;
+    timer = setTimeout(() => {
+      timer = null;
+      flush();
+    }, flushIntervalMs);
+  }
+
+  function recordLeave({ keepalive = true } = {}) {
+    if (!activeRun) return 0;
+    pauseClock();
+    const ms = Math.max(0, Math.min(maxThinkMs, Math.round(accThinkMs)));
+    accThinkMs = 0;
+    if (ms >= 1000) {
+      pending.push({
+        ts: nowFn(),
+        turn: activeRun.lastTurn,
+        eventType: "leave",
+        locFrom: activeRun.lastLoc,
+        locTo: activeRun.lastLoc,
+        visitedLocs: [],
+        actionText: "",
+        actionArg: "",
+        vmState: "",
+        vmError: "",
+        endingKind: "",
+        endingLoc: "",
+        latencyMs: 0,
+        thinkMs: ms,
+      });
+    }
+    flush({ keepalive });
+    return ms;
+  }
+
+  function startRun({
+    gameId,
+    questSha256 = "",
+    virtualFile = "",
+    engineVer = "",
+    seed = 0,
+    fresh = false,
+  }) {
+    if (activeRun) {
+      recordLeave({ keepalive: false });
+    }
+    const ts = nowFn();
+    activeRun = {
+      gameId: String(gameId || ""),
+      clientRunKey: loadOrCreateRunKey(String(gameId || ""), Boolean(fresh), ts),
+      questSha256: String(questSha256 || ""),
+      virtualFile: String(virtualFile || ""),
+      engineVer: String(engineVer || ""),
+      seed: Number(seed) || 0,
+      lastRunId: 0,
+      lastLoc: "",
+      lastTurn: 0,
+    };
+    accThinkMs = 0;
+    visibleSince = isVisibleFn() ? ts : null;
+    return activeRun.clientRunKey;
+  }
+
+  function setContext(loc, turn) {
+    if (!activeRun) return;
+    activeRun.lastLoc = String(loc || "");
+    activeRun.lastTurn = Number(turn) || 0;
+    accThinkMs = 0;
+    visibleSince = isVisibleFn() ? nowFn() : null;
+  }
+
+  function recordEvent({
+    eventType = "step",
+    turn = 0,
+    locFrom = "",
+    locTo = "",
+    visitedLocs = [],
+    actionText = "",
+    actionArg = "",
+    vmState = "",
+    vmError = "",
+    endingKind = "",
+    endingLoc = "",
+    latencyMs = 0,
+    immediate = false,
+  }) {
+    if (!activeRun) return 0;
+    const isInit = eventType === "start" || eventType === "restart";
+    const thinkMs = isInit ? 0 : consumeThinkMs();
+    if (isInit) {
+      accThinkMs = 0;
+      visibleSince = isVisibleFn() ? nowFn() : null;
+    }
+    const loc = String(locTo || "");
+    activeRun.lastLoc = loc || activeRun.lastLoc;
+    activeRun.lastTurn = Number(turn) || activeRun.lastTurn;
+    pending.push({
+      ts: nowFn(),
+      turn: Number(turn) || 0,
+      eventType: String(eventType || "step"),
+      locFrom: String(locFrom || ""),
+      locTo: loc,
+      visitedLocs: Array.isArray(visitedLocs) ? visitedLocs.slice(0, 64) : [],
+      actionText: String(actionText || "").slice(0, 200),
+      actionArg: String(actionArg || "").slice(0, 200),
+      vmState: String(vmState || ""),
+      vmError: String(vmError || "").slice(0, 500),
+      endingKind: String(endingKind || ""),
+      endingLoc: String(endingLoc || ""),
+      latencyMs: Math.max(0, Math.round(Number(latencyMs) || 0)),
+      thinkMs,
+    });
+    if (immediate || endingKind || vmError) {
+      flush();
+    } else {
+      scheduleFlush();
+    }
+    return thinkMs;
+  }
+
+  function getRunId() {
+    return activeRun?.lastRunId || 0;
+  }
+
+  function getRunKey() {
+    return activeRun?.clientRunKey || "";
+  }
+
+  return {
+    startRun,
+    setContext,
+    recordEvent,
+    recordLeave,
+    onVisibilityChange,
+    flush,
+    getRunId,
+    getRunKey,
+  };
 }

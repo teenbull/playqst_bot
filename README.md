@@ -8,12 +8,12 @@
 - `bot_app.mjs` — оркестратор чат-бота: маршрутизация команд и callback-ов, выполнение ходов в WASM, общие сохранения и настройки в `sessions.sqlite`, обработка `cls` / `anykey` / `pause`, загрузки и заметки игроков.
 - `bot_render.mjs` — чистый слой форматирования и Telegram HTML-рендера (`textmarkup = 1`, клавиатуры, карточка концовки, безопасное разбиение чанков с балансировкой HTML-тегов).
 - `bot_catalog.mjs` — загрузка `games/catalog.json` (hot-reload по `mtime`), нормализация `hooks`, автодетект концовок, циклы, deep-ссылки `?start=...` и сборка пакетов игр с LRU-кэшем.
-- `bot_miniapp.mjs` — обработчики REST API Mini App (`catalog`, `quest`, `save`, `feedback`, синхронизация кнопки меню).
+- `bot_miniapp.mjs` — обработчики REST API Mini App (`catalog`, `quest`, `save`, `mark`, `audit`, `feedback`, синхронизация кнопки меню).
 - `bot_uploads.mjs` — чтение `config.json` (hot-reload по `mtime`), content-addressed кэш каталога (`data/catalog_cache/`) и менеджер пользовательских игр (`data/uploads/<sha256>` + `tg_file_id` / `source_url`).
 - `bot_import.mjs` — безопасная загрузка квестов по HTTP/HTTPS (SSRF-защита, поиск файлов на HTML-страницах) и перепаковка `.rar`/`.7z`/`.zip` в `.qsz`.
-- `bot_audit.mjs` — изолированный журнал прохождений (единый `player_id` в `data/audit/global.sqlite`, отдельная SQLite-база на каждую игру `data/audit/games/<id>.sqlite`, сжатые версии квестов в `blobs/`, заметки игроков и `/admin` / `/bug`).
-- `webapp/` — клиентский веб-плеер (Telegram Mini App) без сборщиков поверх `fireurq_core_wasm.wasm`: `index.html`, `style.css`, `app.js`, чистая логика `logic.mjs`, слой хранилища `storage.mjs`, библиотека `library.mjs` и локальный шрифт `fonts/JetBrainsMono-*.woff2`.
-- `tests/bot.test.mjs` — zero-deps unit-тесты на встроенном `node:test` (бэкенд-модули, Mini App API, `webapp/logic.mjs` и `webapp/storage.mjs`).
+- `bot_audit.mjs` — изолированный журнал прохождений (схема v2: единый `player_id` в `data/audit/global.sqlite`, отдельная SQLite-база на каждую игру `data/audit/games/<id>.sqlite` с `think_ms`/`active_ms`/`sessions_count`/`client_run_key` и пакетным `recordBatch()`, сжатые версии квестов в `blobs/`, заметки игроков и `/admin` / `/bug`).
+- `webapp/` — клиентский веб-плеер (Telegram Mini App) без сборщиков поверх `fireurq_core_wasm.wasm`: `index.html`, `style.css`, `app.js`, чистая логика `logic.mjs`, слой хранилища и журнала прохождений `storage.mjs`, библиотека `library.mjs` и локальный шрифт `fonts/JetBrainsMono-*.woff2`.
+- `tests/bot.test.mjs` — zero-deps unit-тесты на встроенном `node:test` (29 тестов: бэкенд-модули, Mini App API, синхронизация `user_marks`, временной журнал прохождений, `webapp/logic.mjs` и `webapp/storage.mjs`).
 - `config.json` — все лимиты, настройки UI/Mini App/аудита и тексты бота (перечитывается автоматически без рестарта).
 - `games/` — каталог встроенных игр (`catalog.json` и локальные папки квестов в нижнем регистре).
 - `PROJECT.md`, `TODO.md`, `CHANGELOG.md` — паспорт проекта, актуальный роудмап и история изменений.
@@ -138,7 +138,7 @@
 - **Маршруты в `server.mjs`:**
   - `/playqst/` — статика `webapp/` (`index.html`, `style.css`, `app.js`, `logic.mjs`, `storage.mjs`, `library.mjs`, `fonts/*.woff2`) с `ETag`/`304 Not Modified` и 7-дневным кэшем шрифтов;
   - `/playqst/wasm/` — WASM-ядро из `deploy/wasm/` (отдаётся с `no-cache`, `ETag` и версионированием `?v=<wasmRev>`);
-  - `GET /playqst/api/catalog`, `GET /playqst/api/quest/:id`, `GET|PUT /playqst/api/save/:id`, `POST /playqst/api/feedback` — каталог, байты квеста, общие сохранения/слоты в `sessions.sqlite` и отправка отзывов/багрепортов (авторизация по HMAC-SHA256 подписи `X-Telegram-Init-Data`).
+  - `GET /playqst/api/catalog`, `GET /playqst/api/quest/:id`, `GET|PUT /playqst/api/save/:id`, `PUT /playqst/api/mark/:id`, `POST /playqst/api/audit`, `POST /playqst/api/feedback` — каталог, байты квеста, общие сохранения/слоты и синхронизируемые отметки `user_marks` (`✓` и избранное, единые с чат-ботом) в `sessions.sqlite`, пакетный журнал прохождений (`client = 'mini_app'`, видимый `think_ms`) и отправка отзывов/багрепортов (авторизация по HMAC-SHA256 подписи `X-Telegram-Init-Data`).
 - **Возможности плеера:**
   - 4 темы оформления (`URQ_DOS`, `Светлая`, `Бумага`, `FireURQ`), локальный `JetBrains Mono` без лигатур для ровной псевдографики и сетки «Сапёра», нативный `textmarkup = 1`, инлайн-ссылки `[[...]]`, `%-меню`, `input` (с выделением `input_default` / `input_text`), `anykey`, потоковые `pause` с работающими кнопками и картинки из `.qsz`;
   - нижняя панель под большой палец: меню `≡`, постоянная нейтральная центральная пилюля (пробуждается и мягко напоминает о себе на концовке только после прокрутки текста до низа; открывает единое модальное окно с `Далее`/`Заново`/`Игры`, тумблером «Игра пройдена» и формой «Отзыв / Опечатка / Баг»), кнопка автофита `⤢` (для `overflow`-локаций) и инвентарь `📦`;

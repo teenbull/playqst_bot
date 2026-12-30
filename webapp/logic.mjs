@@ -73,7 +73,7 @@ export function detectEnding(game, screen) {
     for (const loc of locs) {
       const hit = byLow.get(String(loc || "").trim().toLowerCase());
       if (hit === true || (typeof hit === "object" && hit.ending)) {
-        return { source: "hook", hook: typeof hit === "object" ? hit : { ending: true } };
+        return { source: "hook", label: String(loc || ""), hook: typeof hit === "object" ? hit : { ending: true } };
       }
     }
   }
@@ -102,6 +102,13 @@ export function resolveNextGame(game, ending, catalog) {
   }
   if (!nextId) return null;
   return (catalog.games || []).find((g) => !g.disabled && g.id === nextId) || null;
+}
+
+export function primaryScreenLoc(screen) {
+  if (!screen) return "";
+  const v = Array.isArray(screen.visited_locs) ? screen.visited_locs : [];
+  if (v.length > 0 && v[v.length - 1]) return String(v[v.length - 1]);
+  return String(screen.current_loc || "");
 }
 
 export function shortCatLabel(c) {

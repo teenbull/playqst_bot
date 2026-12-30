@@ -27,7 +27,7 @@
 - [x] **Этап 3.3A — Серверный слой синхронизации статусов и временного журнала прохождений (`bot_app.mjs`, `bot_miniapp.mjs`, `bot_audit.mjs`, `server.mjs`):**
   - В `sessions.sqlite` добавлена таблица `user_marks` (`done_override`, `favorite`, `done_at`, `fav_at`, `updated_at`) и поля `created_at`/`completed_at`/`play_ms` в `user_saves`; чат-бот и Mini App используют единый источник истины для `✓`, добавлен `PUT /playqst/api/mark/:id`.
   - В `bot_audit.mjs` (схема v2 с автомиграцией) добавлены `think_ms` на событиях, `active_ms`, `sessions_count` (пауза > 15 мин = новый присест), `client_run_key` (склейка батчей одной партии) и `recordBatch()`; подключён `POST /playqst/api/audit` (`client = 'mini_app'`), закрыто unit-тестами.
-- [ ] **Этап 3.3B — Клиентская интеграция в Mini App (`webapp/storage.mjs`, `webapp/app.js`):** двусторонняя синхронизация `user_marks` с сервером (включая мягкую миграцию из `localStorage`) и пакетная отправка лога прохождений с честным подсчётом `think_ms` (строго при видимом окне `visibilityState === "visible"` + `keepalive` на закрытии).
+- [x] **Этап 3.3B — Клиентская интеграция в Mini App (`webapp/storage.mjs`, `webapp/app.js`, `webapp/logic.mjs`):** подключена двусторонняя синхронизация `user_marks` с сервером (`PUT /playqst/api/mark/:id` + мягкая миграция из `localStorage`), накопление `delta_play_ms` в сохранениях и пакетная отправка лога прохождений (`createPlaylogClient` → `POST /playqst/api/audit`) с честным подсчётом видимого `think_ms` по `visibilityState`, склейкой по `clientRunKey` и `leave`/`keepalive` при уходе; покрыто unit-тестами (`29/29`). Весь Этап 3 завершён.
 
 ## Среднесрочный роудмап (ядро WASM и механики)
 

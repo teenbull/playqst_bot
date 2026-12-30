@@ -10,11 +10,13 @@ import {
   clamp,
   detectEnding,
   isOverflowLoc,
+  primaryScreenLoc,
   resolveNextGame as resolveNextGameFromCatalog,
 } from "./logic.mjs";
 import {
   clearLocalSave,
   createMarksStore,
+  createPlaylogClient,
   createRemoteSaver,
   loadPrefs,
   persistLocalSave,
@@ -52,7 +54,11 @@ const elBench = document.getElementById("bench");
 const perf = { wasmMs: 0, fetchMs: 0, loadMs: 0, stepMs: 0, renderMs: 0, turns: 0 };
 window.__playqstPerf = perf;
 
-const marksStore = createMarksStore();
+const marksStore = createMarksStore(undefined, {
+  isApiMode: () => apiMode,
+  getInitData: () => tgInitData,
+  apiHeaders,
+});
 const userMarks = marksStore.data;
 const saveMarks = () => marksStore.save();
 const getGameDoneState = (g) => marksStore.getDoneState(g);
@@ -271,8 +277,6 @@ let curTurnEl = null;
 let curLineEl = null;
 let sheetKind = "";
 let libraryOpen = false;
-let libTab = "recent";
-let libCat = "all";
 const prefs = loadPrefs();
 const savePrefs = () => savePrefsStore(prefs);
 applyPrefs();
@@ -300,11 +304,18 @@ function apiHeaders(extra = {}) {
   return tgInitData ? { "x-telegram-init-data": tgInitData, ...extra } : { ...extra };
 }
 
+const playlog = createPlaylogClient({
+  isApiMode: () => apiMode,
+  getInitData: () => tgInitData,
+  apiHeaders,
+});
+
 const remoteSaver = createRemoteSaver({
   isApiMode: () => apiMode,
   getInitData: () => tgInitData,
   getTurn: () => curTurn,
   getQuestSha: () => curQuestSha,
+  getAuditRunId: () => playlog.getRunId(),
   apiHeaders,
 });
 const flushRemoteSave = (opts) => remoteSaver.flush(opts);
@@ -457,6 +468,9 @@ function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
               echoText: isMenuLink ? "" : label,
               isUserMove: !isMenuLink,
               isMenuOp: isMenuLink,
+              auditType: "link",
+              actionText: label,
+              actionArg: actionId,
             });
           });
           curLinkEl = linkBtn;
@@ -927,6 +941,9 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
       doStep(() => sess.input(val, true), {
         echoText: val || screen.input_default || "",
         isUserMove: true,
+        auditType: "input",
+        actionText: val,
+        actionArg: val,
       });
     });
     turnEl.appendChild(row);
@@ -944,7 +961,9 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
     btn.className = "u-btn";
     btn.type = "button";
     btn.textContent = "Продолжить…";
-    btn.addEventListener("click", () => doStep(() => sess.anykey(13), { isPauseTick: false, isUserMove: false }));
+    btn.addEventListener("click", () =>
+      doStep(() => sess.anykey(13), { isPauseTick: false, isUserMove: false, auditType: "anykey", actionArg: "13" })
+    );
     wrap.appendChild(btn);
     turnEl.appendChild(wrap);
     curLineEl = null;
@@ -978,6 +997,9 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
             echoText: isMenuBtn ? "" : b.text,
             isUserMove: !isMenuBtn,
             isMenuOp: isMenuBtn,
+            auditType: "btn",
+            actionText: b.text || "",
+            actionArg: b.action_id || "",
           })
         );
         box.appendChild(el);
@@ -1031,6 +1053,7 @@ function doStep(fn, optsOrEcho = "") {
     closeSheet();
   }
   clearTimers();
+  const locFrom = primaryScreenLoc(curScreen);
   const t0 = performance.now();
   const res = fn();
   perf.stepMs = performance.now() - t0;
@@ -1047,11 +1070,37 @@ function doStep(fn, optsOrEcho = "") {
   const ending = detectEnding(curGame, res.screen);
   const hasDirtySlots = sess.getDirtySlots().length > 0;
   const shouldSave = !isPauseTick && !isMenuOp && (isUserMove || Boolean(ending) || hasDirtySlots);
+  const nextTurn = shouldSave ? curTurn + 1 : curTurn;
+  const vmErr = Array.isArray(res.screen.errors) && res.screen.errors.length > 0
+    ? res.screen.errors.join(" | ")
+    : "";
+  const locTo = primaryScreenLoc(res.screen);
+  let thinkMs = 0;
+  if ((!isPauseTick && opts.auditType) || Boolean(ending) || Boolean(vmErr)) {
+    thinkMs = playlog.recordEvent({
+      eventType: opts.auditType || (isPauseTick ? "pause" : "step"),
+      turn: nextTurn,
+      locFrom,
+      locTo,
+      visitedLocs: Array.isArray(res.screen.visited_locs) ? res.screen.visited_locs : [],
+      actionText: opts.actionText !== undefined ? opts.actionText : (opts.echoText || ""),
+      actionArg: opts.actionArg !== undefined ? String(opts.actionArg) : "",
+      vmState: res.screen.state || "",
+      vmError: vmErr,
+      endingKind: ending?.source || "",
+      endingLoc: ending?.label || (ending ? locTo : ""),
+      latencyMs: perf.stepMs,
+      immediate: Boolean(ending || vmErr),
+    });
+  }
   if (shouldSave) {
-    curTurn++;
+    curTurn = nextTurn;
     if (ending && curGame) curGame.completed = true;
     persistLocalSave(curGame?.id, sess);
-    scheduleRemoteSave(curGame, sess, res.screen, ending, { immediate: Boolean(ending || hasDirtySlots) });
+    scheduleRemoteSave(curGame, sess, res.screen, ending, {
+      immediate: Boolean(ending || hasDirtySlots),
+      deltaPlayMs: thinkMs,
+    });
   }
   renderScreen(res.screen, {
     echoText: opts.echoText || "",
@@ -1105,6 +1154,9 @@ function openChoiceMenu(screen) {
         echoText: isSub ? "" : it.text,
         isUserMove: !isSub,
         isMenuOp: isSub,
+        auditType: "menu",
+        actionText: it.text || "",
+        actionArg: it.action_id || "",
       })
     );
     frag.appendChild(btn);
@@ -1113,7 +1165,7 @@ function openChoiceMenu(screen) {
     screen.menu_title || "Выбор",
     frag,
     () => {
-      if (curScreen?.state === "menu") doStep(() => sess.cancelMenu(), { isMenuOp: true });
+      if (curScreen?.state === "menu") doStep(() => sess.cancelMenu(), { isMenuOp: true, auditType: "mcancel" });
     },
     "menu"
   );
@@ -1134,7 +1186,13 @@ function openInventory() {
       btn.type = "button";
       btn.textContent = ga.name || "Действие";
       btn.addEventListener("click", () =>
-        doStep(() => sess.invUse(ga.label_idx), { echoText: ga.name || "", isUserMove: true })
+        doStep(() => sess.invUse(ga.label_idx), {
+          echoText: ga.name || "",
+          isUserMove: true,
+          auditType: "inv",
+          actionText: ga.name || "",
+          actionArg: String(ga.label_idx),
+        })
       );
       frag.appendChild(btn);
     }
@@ -1156,7 +1214,13 @@ function openInventory() {
           btn.type = "button";
           btn.textContent = a.name || "Использовать";
           btn.addEventListener("click", () =>
-            doStep(() => sess.invUse(a.label_idx), { echoText: `${disp}: ${a.name || ""}`, isUserMove: true })
+            doStep(() => sess.invUse(a.label_idx), {
+              echoText: `${disp}: ${a.name || ""}`,
+              isUserMove: true,
+              auditType: "inv",
+              actionText: `${disp}: ${a.name || ""}`,
+              actionArg: String(a.label_idx),
+            })
           );
           acts.appendChild(btn);
         }
@@ -1191,6 +1255,7 @@ function showLibrary() {
   startGameSeq++;
   closeFabMenu();
   closeSheet();
+  playlog.recordLeave({ keepalive: false });
   flushRemoteSave();
   libraryOpen = true;
   elLog.classList.add("hidden");
@@ -1300,21 +1365,24 @@ async function startGame(game, { fresh = false } = {}) {
   perf.fetchMs = performance.now() - tf0;
 
   const tl0 = performance.now();
+  const runSeed = (Date.now() & 0x7fffffff) >>> 0;
   sess = core.createSession({
     maxSteps: 100000,
     autoSkipPause: false,
-    seed: (Date.now() & 0x7fffffff) >>> 0,
+    seed: runSeed,
   });
   const ld = sess.loadQuest(vname, curBytes);
   if (!ld.ok) throw new Error(`Ошибка загрузки квеста: ${ld.error}`);
   perf.loadMs = performance.now() - tl0;
 
   let screen = null;
+  let isFreshRun = false;
   const ts0 = performance.now();
   if (fresh) {
     clearLocalSave(game.id);
     screen = sess.start().screen;
     curTurn = 1;
+    isFreshRun = true;
   } else if (saved?.state) {
     if (saved.gss) sess.loadGss(saved.gss);
     if (saved.slots) {
@@ -1330,16 +1398,47 @@ async function startGame(game, { fresh = false } = {}) {
     } else {
       screen = sess.start().screen;
       curTurn = 1;
+      isFreshRun = true;
     }
   } else {
     screen = sess.start().screen;
     curTurn = 1;
+    isFreshRun = true;
   }
   perf.stepMs = performance.now() - ts0;
   perf.turns = 0;
 
   const ending = detectEnding(curGame, screen);
   if (ending) curGame.completed = true;
+  const initLoc = primaryScreenLoc(screen);
+  playlog.startRun({
+    gameId: game.id,
+    questSha256: curQuestSha,
+    virtualFile: vname,
+    engineVer: typeof core.version === "function" ? core.version() : "",
+    seed: runSeed,
+    fresh: isFreshRun,
+  });
+  if (isFreshRun) {
+    const initErr = Array.isArray(screen?.errors) && screen.errors.length > 0
+      ? screen.errors.join(" | ")
+      : "";
+    playlog.recordEvent({
+      eventType: fresh ? "restart" : "start",
+      turn: curTurn,
+      locFrom: "",
+      locTo: initLoc,
+      visitedLocs: Array.isArray(screen?.visited_locs) ? screen.visited_locs : [],
+      vmState: screen?.state || "",
+      vmError: initErr,
+      endingKind: ending?.source || "",
+      endingLoc: ending?.label || (ending ? initLoc : ""),
+      latencyMs: perf.stepMs,
+      immediate: Boolean(ending || initErr),
+    });
+  } else {
+    playlog.setContext(initLoc, curTurn);
+  }
   persistLocalSave(game.id, sess);
   if (fresh) {
     scheduleRemoteSave(curGame, sess, screen, ending, { resetSlots: true, immediate: true });
@@ -1408,9 +1507,17 @@ elBackdrop.addEventListener("click", () => closeSheet(true));
 elSheetClose.addEventListener("click", () => closeSheet(true));
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") flushRemoteSave({ keepalive: true });
+  const vis = document.visibilityState === "visible";
+  playlog.onVisibilityChange(vis);
+  if (!vis) {
+    playlog.recordLeave({ keepalive: true });
+    flushRemoteSave({ keepalive: true });
+  }
 });
-window.addEventListener("pagehide", () => flushRemoteSave({ keepalive: true }));
+window.addEventListener("pagehide", () => {
+  playlog.recordLeave({ keepalive: true });
+  flushRemoteSave({ keepalive: true });
+});
 
 document.addEventListener("focusin", (ev) => {
   if (ev.target && (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA")) {
@@ -1442,7 +1549,7 @@ document.addEventListener("keydown", (ev) => {
   if (curScreen?.state === "anykey") {
     ev.preventDefault();
     const kc = ev.key.length === 1 ? ev.key.charCodeAt(0) : (ev.keyCode || 13);
-    doStep(() => sess.anykey(kc), { isUserMove: false });
+    doStep(() => sess.anykey(kc), { isUserMove: false, auditType: "anykey", actionArg: String(kc) });
     return;
   }
   const canAct = curScreen?.state === "end" || curScreen?.state === "pause";
@@ -1539,6 +1646,9 @@ async function boot() {
       if (apiRes.ok) {
         catalog = await apiRes.json();
         apiMode = true;
+        if (tgInitData) {
+          marksStore.syncFromCatalog(catalog?.marks || {});
+        }
       }
     } catch {
       apiMode = false;
@@ -1560,7 +1670,6 @@ async function boot() {
     if (target) {
       await startGame(target);
     } else {
-      libTab = listRecentGames().length > 0 ? "recent" : "catalog";
       showLibrary();
     }
   } catch (err) {

@@ -1,5 +1,16 @@
 # История изменений playqst_bot
 
+## 2026-12-30 — Клиентская синхронизация статусов и журнал прохождений Mini App (Этап 3.3B — завершение Этапа 3)
+- **Синхронизация `user_marks` и сохранения (`webapp/storage.mjs`, `webapp/app.js`):**
+  - `createMarksStore` переведён на двустороннюю синхронизацию с сервером (`PUT /playqst/api/mark/:id`): при загрузке каталога серверные отметки синхронизируются в клиент, а локальные отметки из `localStorage`, которых ещё нет на сервере, однократно мигрируют на VPS.
+  - `createRemoteSaver` накапливает `delta_play_ms` между дебаунсированными сохранениями и передаёт `audit_run_id`.
+- **Пакетный журнал прохождений Mini App (`webapp/storage.mjs`, `webapp/logic.mjs`, `webapp/app.js`):**
+  - Добавлен `createPlaylogClient` (`POST /playqst/api/audit`): честный учёт видимого времени чтения `think_ms` с остановкой таймера при скрытии вкладки/окна (`visibilitychange`), сохранение `clientRunKey` при продолжении партии и генерация нового при рестарте, фиксация события `leave` с `keepalive` при сворачивании/закрытии/переходе в библиотеку.
+  - В `webapp/logic.mjs` добавлена `primaryScreenLoc()` и сохранение `label` в `detectEnding()`; из `webapp/app.js` удалены оставшиеся неиспользуемые переменные `libTab`/`libCat`.
+- **Тесты и документация (`tests/bot.test.mjs`, `README.md`, `PROJECT.md`, `TODO.md`):**
+  - Добавлен сьют `Stage 3.3B` (+3 теста, всего **29/29**): двусторонняя синхронизация `user_marks`, накопление `delta_play_ms` и видимый `think_ms` / `leave` / `clientRunKey` в `createPlaylogClient`.
+  - Актуализированы `README.md`, `PROJECT.md` и `TODO.md` — **Этап 3 полностью закрыт**.
+
 ## 2026-12-30 — Серверная синхронизация статусов (`user_marks`) и временной журнал прохождений (Этап 3.3A)
 - **Синхронизация статусов и даты в `sessions.sqlite` (`bot_app.mjs`, `bot_miniapp.mjs`, `server.mjs`):**
   - Добавлена таблица `user_marks` (`done_override`, `favorite`, `done_at`, `fav_at`, `updated_at`) и REST-эндпоинт `PUT /playqst/api/mark/:id` (3-значное состояние «Пройдено»: авто / отмечено / снято + «Избранное»).
