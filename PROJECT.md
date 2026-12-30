@@ -9,12 +9,16 @@ Telegram-бот и встроенный **Telegram Mini App** (клиентск�
 ## 1. Архитектура и границы ответственности
 
 - **Слой бота и API (`Z:\vps\playqst_bot\`):** Node.js 22+ без `npm`-зависимостей (`node:http`, `node:sqlite`, `node:crypto`, `fetch`, `FormData`, `zlib`).
-  - `server.mjs` — HTTP webhook-раннер (`127.0.0.1:8081`, `/webhook/playqst`, `/healthz`), статика Mini App (`/playqst/`, `/playqst/wasm/`) и REST API (`/playqst/api/*`) с HMAC-проверкой `Telegram.WebApp.initData`.
-  - `bot_app.mjs` — игровая логика, рендер Telegram HTML (вкл. `textmarkup = 1`), каталог/категории/циклы/хуки, общие сохранения и настройки в `sessions.sqlite`, `cls` / `anykey` / `pause`, deep links (`?start=...`) и обработчики API Mini App.
+  - `server.mjs` — HTTP webhook-раннер (`127.0.0.1:8081`, `/webhook/playqst`, `/healthz`), статика Mini App (`/playqst/`, `/playqst/wasm/`) с `ETag`/`304 Not Modified`, REST API (`/playqst/api/*`) с HMAC-проверкой `Telegram.WebApp.initData` и симметричным закрытием ресурсов `closeAll()`.
+  - `bot_app.mjs` — оркестратор чат-бота: маршрутизация команд и callback-ов, выполнение ходов в WASM, общие сохранения и настройки в `sessions.sqlite`, обработка `cls` / `anykey` / `pause`, загрузки и заметки игроков.
+  - `bot_render.mjs` — чистый слой форматирования и Telegram HTML-рендера (`textmarkup = 1`, клавиатуры, карточка концовки, балансировка HTML-чанков).
+  - `bot_catalog.mjs` — каталог с hot-reload, `hooks`, автодетект концовок, циклы, deep links (`?start=...`) и загрузка пакетов игр с LRU-кэшем.
+  - `bot_miniapp.mjs` — REST API-хелперы Mini App (`catalog`, `quest`, `save`, `feedback`, `syncMiniAppMenuButton`).
   - `bot_uploads.mjs` — `config.json` (hot-reload по `mtime`), кэш пользовательских файлов (`data/uploads/`) и content-addressed кэш каталога (`data/catalog_cache/` с проверкой SHA-256).
   - `bot_import.mjs` — импорт по HTTP/HTTPS (SSRF-защита, парсинг ссылок с HTML-страниц) и безопасная перепаковка `.rar` / `.7z` / `.zip` в `.qsz` (с выбором `entry` и поддержкой CP866-имён).
-  - `bot_audit.mjs` — изолированный аудит прохождений (`data/audit/global.sqlite`, отдельные базы на каждую игру `data/audit/games/<id>.sqlite`, gzip-версии квестов в `blobs/`, заметки `✍` и `/admin` / `/bug`).
-- **Слой Mini App (`Z:\vps\playqst_bot\webapp\`):** чистые HTML/CSS/ESM без сборщиков (`index.html`, `style.css`, `app.js`, `fonts/JetBrainsMono-*.woff2`), запускает клиентский `fireurq_core_wasm.wasm` и делит сохранения с чат-ботом через `/playqst/api/*`.
+  - `bot_audit.mjs` — изолированный журнал прохождений (`data/audit/global.sqlite`, отдельные базы на каждую игру `data/audit/games/<id>.sqlite`, gzip-версии квестов в `blobs/`, заметки `✍` и `/admin` / `/bug`).
+  - `tests/bot.test.mjs` — zero-deps unit-тесты на `node:test` (бэкенд-модули, Mini App API и клиентские ESM-модули `webapp/logic.mjs`, `webapp/storage.mjs`).
+- **Слой Mini App (`Z:\vps\playqst_bot\webapp\`):** чистые HTML/CSS/ESM без сборщиков (`index.html`, `style.css`, `app.js`, `logic.mjs`, `storage.mjs`, `library.mjs`, `fonts/JetBrainsMono-*.woff2`), запускает клиентский `fireurq_core_wasm.wasm` и делит сохранения с чат-ботом через `/playqst/api/*`.
 - **Слой движка (`Z:\fireurq-sdl\`):** ядро URQL на C11 и headless WASM-сборка. Артефакты WASM выгружаются CI (`deploy-vps.yml`) отдельно в `/srv/bots/playqst_bot/deploy/wasm/`. Баги парсера/ВМ/разметки исправляются в `fireurq-sdl`, а не костылями в боте.
 - **Среда выполнения на VPS (`/srv/bots/playqst_bot`):**
   - Сервис: `systemd` (`playqst-bot`) за `Caddy` (`/webhook/playqst` и `/playqst/*`).

@@ -4,12 +4,16 @@
 
 ## Структура репозитория
 
-- `server.mjs` — HTTP webhook-раннер (`127.0.0.1:8081`, `/webhook/playqst`, `/healthz`), раздача статики Mini App (`/playqst/`, `/playqst/wasm/`) и REST API (`/playqst/api/*`) с HMAC-проверкой `Telegram.WebApp.initData`.
-- `bot_app.mjs` — игровая логика бота и API Mini App, каталог и категории, общие сохранения в SQLite, обработка `cls` / `anykey` / `pause`, deep-ссылки `?start=...`.
+- `server.mjs` — HTTP webhook-раннер (`127.0.0.1:8081`, `/webhook/playqst`, `/healthz`), раздача статики Mini App (`/playqst/`, `/playqst/wasm/`) с `ETag`/`304 Not Modified` и 7-дневным кэшем шрифтов, REST API (`/playqst/api/*`) с HMAC-проверкой `Telegram.WebApp.initData` и симметричный `shutdownClean()` с `closeAll()`.
+- `bot_app.mjs` — оркестратор чат-бота: маршрутизация команд и callback-ов, выполнение ходов в WASM, общие сохранения и настройки в `sessions.sqlite`, обработка `cls` / `anykey` / `pause`, загрузки и заметки игроков.
+- `bot_render.mjs` — чистый слой форматирования и Telegram HTML-рендера (`textmarkup = 1`, клавиатуры, карточка концовки, безопасное разбиение чанков с балансировкой HTML-тегов).
+- `bot_catalog.mjs` — загрузка `games/catalog.json` (hot-reload по `mtime`), нормализация `hooks`, автодетект концовок, циклы, deep-ссылки `?start=...` и сборка пакетов игр с LRU-кэшем.
+- `bot_miniapp.mjs` — обработчики REST API Mini App (`catalog`, `quest`, `save`, `feedback`, синхронизация кнопки меню).
 - `bot_uploads.mjs` — чтение `config.json` (hot-reload по `mtime`), content-addressed кэш каталога (`data/catalog_cache/`) и менеджер пользовательских игр (`data/uploads/<sha256>` + `tg_file_id` / `source_url`).
 - `bot_import.mjs` — безопасная загрузка квестов по HTTP/HTTPS (SSRF-защита, поиск файлов на HTML-страницах) и перепаковка `.rar`/`.7z`/`.zip` в `.qsz`.
-- `bot_audit.mjs` — изолированный аудит прохождений (единый `player_id` в `data/audit/global.sqlite`, отдельная SQLite-база на каждую игру `data/audit/games/<id>.sqlite`, сжатые версии квестов в `blobs/`, заметки игроков и `/admin` / `/bug`).
-- `webapp/` — клиентский веб-плеер (Telegram Mini App) на базе `fireurq_core_wasm.wasm`: `index.html`, `style.css`, `app.js` и локальный шрифт `fonts/JetBrainsMono-*.woff2`.
+- `bot_audit.mjs` — изолированный журнал прохождений (единый `player_id` в `data/audit/global.sqlite`, отдельная SQLite-база на каждую игру `data/audit/games/<id>.sqlite`, сжатые версии квестов в `blobs/`, заметки игроков и `/admin` / `/bug`).
+- `webapp/` — клиентский веб-плеер (Telegram Mini App) без сборщиков поверх `fireurq_core_wasm.wasm`: `index.html`, `style.css`, `app.js`, чистая логика `logic.mjs`, слой хранилища `storage.mjs`, библиотека `library.mjs` и локальный шрифт `fonts/JetBrainsMono-*.woff2`.
+- `tests/bot.test.mjs` — zero-deps unit-тесты на встроенном `node:test` (бэкенд-модули, Mini App API, `webapp/logic.mjs` и `webapp/storage.mjs`).
 - `config.json` — все лимиты, настройки UI/Mini App/аудита и тексты бота (перечитывается автоматически без рестарта).
 - `games/` — каталог встроенных игр (`catalog.json` и локальные папки квестов в нижнем регистре).
 - `PROJECT.md`, `TODO.md`, `CHANGELOG.md` — паспорт проекта, актуальный роудмап и история изменений.
@@ -120,7 +124,7 @@
 - `deepLinks` — базовый URL сайта (`defaultSiteBaseUrl`), белый список доменов (`allowedSites`) и ручные алиасы (`aliases`).
 - `archives` — лимиты распаковки `.rar` / `.7z` / `.zip` (`maxUnpackedBytes`, `maxFiles`, `timeoutMs`).
 - `engine` / `pause` — лимит шагов ВМ (`maxSteps`), режим живых пауз (`pause.enabled`, `minPauseMs`, `maxPauseMs`, `maxAutoPausesPerTurn`, `animateClock`, `animIntervalMs`).
-- `ui` — длина сообщения (`maxMessageChars`), режим обновления экрана (`editMode`: `"cls"` / `"always"` / `"off"`, по умолчанию `"off"`), антифлуд кликов (`minActionIntervalMs`), отправка фото из `.qsz` (`sendImagesFromQsz`), режим заголовка (`showTitleMode`: `"start"` / `"always"` / `"never"`, только при наличии метаданных), переключатель эмодзи (`useEmoji`, по умолчанию `false`), отдельная системная карточка о конце игры (`endingCard`, задержка `endingCardDelayMs`). Игрок может переопределять эти флаги индивидуально через кнопку «Настройки» (`/settings`).
+- `ui` — длина сообщения (`maxMessageChars`), лимит сообщений за один ход (`maxMessagesPerTurn`, по умолчанию `3` — с пометкой и кнопкой `[Веб-плеер]` при обрезке), режим обновления экрана (`editMode`: `"cls"` / `"always"` / `"off"`, по умолчанию `"off"`), антифлуд кликов (`minActionIntervalMs`), отправка фото из `.qsz` (`sendImagesFromQsz`), режим заголовка (`showTitleMode`: `"start"` / `"always"` / `"never"`, только при наличии метаданных), переключатель эмодзи (`useEmoji`, по умолчанию `false`), отдельная системная карточка о конце игры (`endingCard`, задержка `endingCardDelayMs`). Игрок может переопределять эти флаги индивидуально через кнопку «Настройки» (`/settings`).
 - `miniApp` — включение веб-плеера (`enabled`), публичный URL (`baseUrl`, например `https://textgames.top/playqst/`) и подпись кнопки меню слева от поля ввода (`menuButtonText`, синхронизируется при старте через `setChatMenuButton`).
 - `audit` — изолированная аналитика по играм (`enabled`, `flushIntervalMs`, `flushBatchSize`, `maxOpenDbs`, `saveQuestBlobs`, `maxBlobBytes`, `logUserUploads`, `logInputText`, `postEndCommentWindowMs`, `admins`). Обычный текст в чате во время игры (или сразу после концовки) тихо сохраняется в `comments` + `snapshots` текущей игры с реакцией `✍`; команды `/admin <текст>` и `/bug <текст>` пишутся в `global.sqlite` и дополнительно пересылаются ID из `TG_ADMIN_IDS` (env) и `audit.admins`.
 - `texts` — все системные фразы, подписи кнопок и тексты ошибок бота.
@@ -132,13 +136,13 @@
 Лёгкий клиентский веб-плеер без сборщиков и внешних зависимостей — запускает WASM-ядро FireURQ-SDL прямо в браузере/WebView с нулевой задержкой ходов и общими сохранениями с чат-ботом.
 
 - **Маршруты в `server.mjs`:**
-  - `/playqst/` — статика `webapp/` (`index.html`, `style.css`, `app.js`, `fonts/*.woff2`);
-  - `/playqst/wasm/` — WASM-ядро из `deploy/wasm/` (отдаётся с `no-cache` и версионированием `?v=<wasmRev>`);
-  - `GET /playqst/api/catalog`, `GET /playqst/api/quest/:id`, `GET|PUT /playqst/api/save/:id` — каталог, байты квеста и общие сохранения/слоты в `sessions.sqlite` (авторизация по HMAC-SHA256 подписи `X-Telegram-Init-Data`).
+  - `/playqst/` — статика `webapp/` (`index.html`, `style.css`, `app.js`, `logic.mjs`, `storage.mjs`, `library.mjs`, `fonts/*.woff2`) с `ETag`/`304 Not Modified` и 7-дневным кэшем шрифтов;
+  - `/playqst/wasm/` — WASM-ядро из `deploy/wasm/` (отдаётся с `no-cache`, `ETag` и версионированием `?v=<wasmRev>`);
+  - `GET /playqst/api/catalog`, `GET /playqst/api/quest/:id`, `GET|PUT /playqst/api/save/:id`, `POST /playqst/api/feedback` — каталог, байты квеста, общие сохранения/слоты в `sessions.sqlite` и отправка отзывов/багрепортов (авторизация по HMAC-SHA256 подписи `X-Telegram-Init-Data`).
 - **Возможности плеера:**
   - 4 темы оформления (`URQ_DOS`, `Светлая`, `Бумага`, `FireURQ`), локальный `JetBrains Mono` без лигатур для ровной псевдографики и сетки «Сапёра», нативный `textmarkup = 1`, инлайн-ссылки `[[...]]`, `%-меню`, `input` (с выделением `input_default` / `input_text`), `anykey`, потоковые `pause` с работающими кнопками и картинки из `.qsz`;
-  - нижняя панель под большой палец: меню `≡`, двухфазная анимированная центральная пилюля (`Вписать` для `overflow`-локаций / `Финал` на концовке) и инвентарь `📦`;
-  - библиотека со вкладками **Недавние / Каталог / Избранное / Пройденное / Мои**, органичным облаком тегов с выделением циклов (`↻`), быстрым поиском, кликабельными авторами/годами/тегами и ручными отметками `✓` / закладки.
+  - нижняя панель под большой палец: меню `≡`, постоянная нейтральная центральная пилюля (пробуждается и мягко напоминает о себе на концовке только после прокрутки текста до низа; открывает единое модальное окно с `Далее`/`Заново`/`Игры`, тумблером «Игра пройдена» и формой «Отзыв / Опечатка / Баг»), кнопка автофита `⤢` (для `overflow`-локаций) и инвентарь `📦`;
+  - библиотека со вкладками **Недавние / Каталог / Избранное / Пройденное / Мои**, органичным облаком тегов (цветовое выделение циклов и зелёная галочка `✓` у полностью пройденных категорий/циклов), быстрым поиском, кликабельными авторами/годами/тегами и ручными отметками `✓` / закладки.
 - **Локальная отладка:** при открытии `webapp/` как статики (например, через XAMPP) плеер автоматически переходит в автономный режим и читает локальные игры из `games/catalog.json` с сохранениями в `localStorage`.
 
 ---

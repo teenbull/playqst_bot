@@ -1,5 +1,10 @@
 # История изменений playqst_bot
 
+## 2026-12-30 — Завершение рефакторинга Mini App (`webapp/library.mjs`)
+- **Клиентские ES-модули (`webapp/library.mjs`, `webapp/logic.mjs`, `webapp/app.js`):**
+  - Вся библиотека (вкладки Недавние / Каталог / Избранное / Пройденное / Мои, живой поиск, облако тегов и строки игр) вынесена из `webapp/app.js` в отдельный модуль `webapp/library.mjs` (`createLibraryController`), а `buildOrganicCloudOrder()` перенесён в чистый `webapp/logic.mjs` и покрыт unit-тестом.
+  - Структурная декомпозиция бэкенда (`bot_render.mjs`, `bot_catalog.mjs`, `bot_miniapp.mjs`) и Mini App (`webapp/logic.mjs`, `webapp/storage.mjs`, `webapp/library.mjs`) завершена без регрессий.
+
 ## 2026-12-30 — Декомпозиция Mini App (`webapp/logic.mjs`, `webapp/storage.mjs`) и unit-тесты клиента
 - **Клиентские ES-модули (`webapp/logic.mjs`, `webapp/storage.mjs`, `webapp/app.js`):**
   - Без сборщиков и зависимостей из `webapp/app.js` выделены чистый модуль `webapp/logic.mjs` (`FMT`, `THEMES`, `clamp`, `bytesToB64`/`b64ToBytes`, `isOverflowLoc`, `detectEnding`, `resolveNextGame`, `shortCatLabel`) и модуль хранилища `webapp/storage.mjs` (настройки, `createMarksStore`, локальные сейвы и `createRemoteSaver` с очередью/дебаунсом).

@@ -434,6 +434,13 @@ describe("webapp/logic.mjs (pure Mini App logic)", () => {
     assert.equal(webappLogic.clamp(0.1, 0.75, 1.6), 0.75);
     assert.equal(webappLogic.clamp(2.5, 0.75, 1.6), 1.6);
     assert.equal(webappLogic.shortCatLabel({ title: "Цикл: Хомяк Семён" }), "Хомяк Семён");
+    const cloud = webappLogic.buildOrganicCloudOrder([
+      { id: "a", count: 1 },
+      { id: "b", count: 5 },
+      { id: "c", count: 3 },
+      { id: "d", count: 2 },
+    ]);
+    assert.deepEqual(cloud.map((x) => x.id), ["a", "c", "b", "d"]);
   });
 
   it("checks overflow across boolean, current_loc and visited_locs case-insensitively", () => {

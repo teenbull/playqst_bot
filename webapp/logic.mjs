@@ -107,3 +107,13 @@ export function resolveNextGame(game, ending, catalog) {
 export function shortCatLabel(c) {
   return String(c?.title || c?.id || "").replace(/^Цикл:\s*/i, "");
 }
+
+export function buildOrganicCloudOrder(items) {
+  const sorted = [...items].sort((a, b) => b.count - a.count);
+  const out = [];
+  for (let i = 0; i < sorted.length; ++i) {
+    if (i % 2 === 0) out.push(sorted[i]);
+    else out.unshift(sorted[i]);
+  }
+  return out;
+}
