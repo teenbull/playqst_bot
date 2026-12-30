@@ -18,3 +18,6 @@ Thumbs.db
 __pycache__/
 *.pyc
 node_modules/
+
+# Local unpacked .qsz folders for code inspection/debugging (not for Git/VPS)
+games/witch/witch/

@@ -1,5 +1,14 @@
 # История изменений playqst_bot
 
+## 2026-12-30 — Возврат цикла murq, игнор отладочной witch/, год teenbull и фикс вывода image в Mini App
+- **Каталог и деплой (`games/catalog.json`, `.gitignore`, `sync_vps.py`, `tests/bot.test.mjs`):**
+  - Возвращён `"cycle": true` для категории `murq` (игры одного конкурса МурКон).
+  - Проставлен год `2002` и тег `2000s` для `teenbull` («Про белого бычка»).
+  - Отладочная распаковка `games/witch/witch/` добавлена в `.gitignore`, а `sync_vps.py` теперь автоматически пропускает локальные распакованные подпапки рядом с одноимённым `.qsz` (не раздувая архив деплоя на VPS).
+- **Вывод картинок (`webapp/app.mjs`, `TODO.md`):**
+  - Исправлен баг DOM-порядка в `renderScreen()` (ранее `renderImagesInto(turnEl, screen)` вставлял `<img>` в конец локации после `.u-overflow-wrap` с текстом; теперь фолбэк-картинки вставляются перед текстом).
+  - В `renderSegmentsInto()` добавлена поддержка инлайн-сегментов `sg.image` под предстоящую доработку `fireurq-sdl/src/f2_headless.c` (строго последовательный вывод `image` в потоке `segments[]` + сохранение в `F2HL`).
+
 ## 2026-12-30 — «Автоподгон», ленивые эффекты hooks (Canvas 2D + Haptic) и обновление каталога (witch + годы)
 - **Меню Mini App (`webapp/index.html`):** пункт «Автофит» переименован в «Автоподгон».
 - **Визуальные и тактильные эффекты `hooks` (`webapp/logic.mjs`, `webapp/fx.mjs`, `webapp/app.mjs`):**

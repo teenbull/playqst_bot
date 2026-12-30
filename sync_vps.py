@@ -82,6 +82,10 @@ def build_tarball(content_only=False):
 
         for dirpath, dirnames, filenames in os.walk(GAMES_LOCAL_DIR):
             dirnames.sort()
+            dirnames[:] = [
+                d for d in dirnames
+                if not os.path.isfile(os.path.join(dirpath, f"{d}.qsz"))
+            ]
             for fn in sorted(filenames):
                 full = os.path.join(dirpath, fn)
                 rel = os.path.relpath(full, GAMES_LOCAL_DIR).replace("\\", "/")

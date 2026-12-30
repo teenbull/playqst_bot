@@ -371,6 +371,23 @@ function buildStyledSpan(text, fmt, url) {
   return node;
 }
 
+function createImageEl(rel) {
+  if (!rel || !curBytes || !sess) return null;
+  try {
+    const data = sess.extractQszAsset(curBytes, rel);
+    if (!data || !data.length) return null;
+    const url = URL.createObjectURL(new Blob([data]));
+    activeBlobUrls.push(url);
+    const img = document.createElement("img");
+    img.className = "u-img";
+    img.src = url;
+    img.alt = "";
+    return img;
+  } catch {
+    return null;
+  }
+}
+
 function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
   const hasSegs = Array.isArray(screen?.segments) && screen.segments.length > 0;
   let segs = null;
@@ -380,10 +397,11 @@ function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
     const txt = String(screen?.text || screen?.location_text || "");
     if (txt) segs = [{ text: txt, is_link: false, link_index: -1, fmt: 0 }];
   }
-  if (!segs || !segs.length) return;
+  if (!segs || !segs.length) return 0;
 
   let curLinkEl = null;
   let curLinkIdx = -1;
+  let inlineImages = 0;
 
   const ensureLine = (align) => {
     if (!curLineEl || curLineEl.parentNode !== container) {
@@ -409,6 +427,17 @@ function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
   };
 
   for (const sg of segs) {
+    if (sg.image) {
+      curLinkEl = null;
+      curLinkIdx = -1;
+      curLineEl = null;
+      const img = createImageEl(sg.image);
+      if (img) {
+        container.appendChild(img);
+        inlineImages++;
+      }
+      continue;
+    }
     const raw = String(sg.text || "");
     const parts = raw.split("\n");
     const isLink = Boolean(sg.is_link && sg.action_id);
@@ -458,6 +487,7 @@ function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
       }
     }
   }
+  return inlineImages;
 }
 
 function removeActiveControls() {
@@ -476,22 +506,16 @@ function freezeOldInteractive() {
   }
 }
 
-function renderImagesInto(container, screen) {
+function renderImagesInto(container, screen, beforeNode = null) {
   const imgs = Array.isArray(screen?.images) ? screen.images : [];
   if (!imgs.length || !curBytes) return;
   for (const rel of imgs) {
-    try {
-      const data = sess.extractQszAsset(curBytes, rel);
-      if (!data || !data.length) continue;
-      const url = URL.createObjectURL(new Blob([data]));
-      activeBlobUrls.push(url);
-      const img = document.createElement("img");
-      img.className = "u-img";
-      img.src = url;
-      img.alt = "";
+    const img = createImageEl(rel);
+    if (!img) continue;
+    if (beforeNode && beforeNode.parentNode === container) {
+      container.insertBefore(img, beforeNode);
+    } else {
       container.appendChild(img);
-    } catch {
-      /* ignore missing image */
     }
   }
 }
@@ -612,11 +636,12 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
   wrap.classList.toggle("is-overflow", isOv);
   const textTarget = wrap.firstElementChild;
 
-  if (!isMenuOp) {
-    renderImagesInto(turnEl, screen);
-  }
+  let inlineImages = 0;
   if (shouldEmitSegments) {
-    renderSegmentsInto(textTarget, screen, { allowFallback: !sameFlow });
+    inlineImages = renderSegmentsInto(textTarget, screen, { allowFallback: !sameFlow });
+  }
+  if (!isMenuOp && inlineImages === 0) {
+    renderImagesInto(turnEl, screen, wrap);
   }
 
   for (const err of screen?.errors || []) {

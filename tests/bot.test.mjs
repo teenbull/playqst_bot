@@ -1167,9 +1167,11 @@ describe("Audit fixes (contract, initData HMAC, SSRF/encoding, toggleDone & paus
 
     const cat = botApp.loadCatalog();
     const murqCat = cat.categories.find((c) => c.id === "murq");
-    assert.equal(murqCat?.cycle, false, "murq is a contest tag, not a sequential cycle");
+    assert.equal(murqCat?.cycle, true, "murq groups contest games as a cycle");
     const witch = cat.games.find((g) => g.id === "witch");
     assert.equal(witch?.file, "witch/witch.qsz");
     assert.equal(witch?.year, 2011);
+    const teenbull = cat.games.find((g) => g.id === "teenbull");
+    assert.equal(teenbull?.year, 2002);
   });
 });

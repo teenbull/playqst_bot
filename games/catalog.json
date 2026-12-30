@@ -42,6 +42,7 @@
     {
       "id": "murq",
       "title": "MURQ",
+      "cycle": true,
       "icon": "🐾",
       "description": "Игры платформы MURQ и конкурсов МурКон."
     },
@@ -500,9 +501,10 @@
       "id": "teenbull",
       "title": "Про белого бычка",
       "author": "Евгений Бычков",
+      "year": 2002,
       "description": "Первая в URQ докучная сказка.",
       "file": "teenbull/teenbull.qst",
-      "categories": ["other"]
+      "categories": ["other", "2000s"]
     }
   ]
 }
