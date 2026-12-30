@@ -36,6 +36,9 @@
               <button type="button" class="fab-mini" data-act="font-inc" aria-label="Увеличить шрифт">A+</button>
             </div>
           </div>
+          <button type="button" id="mi-clip-btn" class="fab-item hidden" data-act="clip">
+            <span>Обрезать строки</span><span id="mi-clip" class="fab-meta"></span>
+          </button>
           <div class="fab-sep"></div>
           <button type="button" class="fab-item" data-act="restart"><span>Заново</span></button>
           <button type="button" class="fab-item" data-act="games"><span>Игры</span></button>
@@ -45,7 +48,6 @@
       <div class="bottombar-center">
         <button id="end-btn" class="center-pill end-btn" type="button" aria-label="Меню игры: статус, отзыв, действия" title="Статус игры и отзыв" aria-hidden="true" tabindex="-1">
           <span class="pill-body">
-            <span class="end-btn-dot" aria-hidden="true"></span>
             <span class="pill-lbl">Финал</span>
           </span>
         </button>
@@ -75,7 +77,10 @@
   <div id="backdrop" class="backdrop hidden"></div>
   <section id="sheet" class="sheet hidden" role="dialog" aria-modal="true">
     <div class="sheet-head">
-      <h2 id="sheet-title" class="sheet-title"></h2>
+      <div class="sheet-head-text">
+        <h2 id="sheet-title" class="sheet-title"></h2>
+        <div id="sheet-sub" class="sheet-sub hidden"></div>
+      </div>
       <button id="sheet-close" class="sheet-close" type="button" aria-label="Закрыть">×</button>
     </div>
     <div id="sheet-body" class="sheet-body"></div>

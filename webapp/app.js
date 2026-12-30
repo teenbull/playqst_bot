@@ -44,9 +44,12 @@ const elEndBtn = document.getElementById("end-btn");
 const elInvBtn = document.getElementById("inv-btn");
 const elInvCnt = document.getElementById("inv-cnt");
 const elMiTheme = document.getElementById("mi-theme");
+const elMiClipBtn = document.getElementById("mi-clip-btn");
+const elMiClip = document.getElementById("mi-clip");
 const elBackdrop = document.getElementById("backdrop");
 const elSheet = document.getElementById("sheet");
 const elSheetTitle = document.getElementById("sheet-title");
+const elSheetSub = document.getElementById("sheet-sub");
 const elSheetBody = document.getElementById("sheet-body");
 const elSheetClose = document.getElementById("sheet-close");
 const elBench = document.getElementById("bench");
@@ -287,8 +290,10 @@ function applyPrefs(themeOverride = "") {
   const th = themeOverride && THEMES.some((t) => t.id === themeOverride) ? themeOverride : prefs.theme;
   document.documentElement.dataset.theme = th;
   document.documentElement.style.setProperty("--font-scale", String(prefs.fontScale));
+  document.documentElement.classList.toggle("clip-long", prefs.clipLong !== false);
   const info = THEMES.find((t) => t.id === th) || THEMES[0];
   elMiTheme.textContent = info.label;
+  if (elMiClip) elMiClip.textContent = prefs.clipLong !== false ? "Вкл" : "Выкл";
   if (tg && tgInitData && info.bg) {
     try {
       tg.setHeaderColor?.(info.bg);
@@ -327,9 +332,14 @@ const scheduleRemoteSave = (game, session, screen, ending, opts) =>
 function updateBench() {
   if (!BENCH) return;
   elBench.classList.remove("hidden");
+  const sa = tg?.safeAreaInset;
+  const csa = tg?.contentSafeAreaInset;
+  const insetInfo = (sa || csa)
+    ? ` | sa:${sa?.top || 0}/${sa?.bottom || 0} csa:${csa?.top || 0}/${csa?.bottom || 0}`
+    : "";
   elBench.textContent =
     `wasm ${perf.wasmMs.toFixed(1)}ms | load ${perf.loadMs.toFixed(1)}ms | ` +
-    `vm ${perf.stepMs.toFixed(2)}ms | dom ${perf.renderMs.toFixed(2)}ms | #${perf.turns}`;
+    `vm ${perf.stepMs.toFixed(2)}ms | dom ${perf.renderMs.toFixed(2)}ms | #${perf.turns}${insetInfo}`;
 }
 
 /* ===================== Концовки и циклы (webapp/logic.mjs) ===================== */
@@ -451,8 +461,13 @@ function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
       }
 
       const lineEl = ensureLine(sg.align);
-      const styled = buildStyledSpan(chunk, Number(sg.fmt) || 0, isLink ? "" : sg.url);
+      const isOverflowBox = container.classList.contains("u-overflow-inner");
+      const safeChunk = (!isLink && !isOverflowBox && chunk.length > 500)
+        ? chunk.replace(/\S{501,}/g, (m) => m.slice(0, 500))
+        : chunk;
+      const styled = buildStyledSpan(safeChunk, Number(sg.fmt) || 0, isLink ? "" : sg.url);
       if (isLink) {
+        lineEl.classList.add("u-has-links");
         if (!curLinkEl || curLinkIdx !== lidx || curLinkEl.parentNode !== lineEl) {
           const linkBtn = document.createElement("a");
           linkBtn.href = "#";
@@ -1118,10 +1133,18 @@ function syncBackButton() {
   else tg.BackButton?.hide?.();
 }
 
-function openSheet(title, contentEl, onClose = null, kind = "sys") {
+function openSheet(title, contentEl, onClose = null, kind = "sys", subtitle = "") {
   closeFabMenu();
   sheetKind = kind;
   elSheetTitle.textContent = title;
+  if (elSheetSub) {
+    const autoSub = (kind !== "inv" && kind !== "menu" && curGame)
+      ? (curGame.author || (curGame.isUserUpload ? (curGame.origName || "") : ""))
+      : "";
+    const subText = String(subtitle || autoSub || "").trim();
+    elSheetSub.textContent = subText;
+    elSheetSub.classList.toggle("hidden", !subText);
+  }
   elSheetBody.innerHTML = "";
   elSheetBody.appendChild(contentEl);
   elSheet._onClose = onClose;
@@ -1255,7 +1278,7 @@ function showLibrary() {
   startGameSeq++;
   closeFabMenu();
   closeSheet();
-  playlog.recordLeave({ keepalive: false });
+  playlog.pauseRun({ keepalive: false });
   flushRemoteSave();
   libraryOpen = true;
   elLog.classList.add("hidden");
@@ -1270,6 +1293,7 @@ function hideLibrary() {
   libraryOpen = false;
   elLibrary.classList.add("hidden");
   elLog.classList.remove("hidden");
+  playlog.resumeRun();
   syncInventoryUI();
   syncBackButton();
 }
@@ -1459,9 +1483,36 @@ function closeFabMenu() {
   elFab.setAttribute("aria-expanded", "false");
 }
 
+function hasOverflowingUnbrokenLines() {
+  if (libraryOpen || !elLog) return false;
+  const lines = elLog.querySelectorAll(".u-line:not(.u-has-links)");
+  if (!lines.length) return false;
+  const htmlEl = document.documentElement;
+  const wasClipped = htmlEl.classList.contains("clip-long");
+  if (!wasClipped) htmlEl.classList.add("clip-long");
+  let found = false;
+  for (const ln of lines) {
+    if (ln.closest(".u-overflow-wrap")) continue;
+    if (ln.scrollWidth > ln.clientWidth + 2) {
+      found = true;
+      break;
+    }
+  }
+  if (!wasClipped) htmlEl.classList.remove("clip-long");
+  return found;
+}
+
+function syncClipMenuItem() {
+  if (!elMiClipBtn) return;
+  const show = hasOverflowingUnbrokenLines();
+  elMiClipBtn.classList.toggle("hidden", !show);
+  if (elMiClip) elMiClip.textContent = prefs.clipLong !== false ? "Вкл" : "Выкл";
+}
+
 elFab.addEventListener("click", (ev) => {
   ev.stopPropagation();
   const open = elFabMenu.classList.toggle("hidden") === false;
+  if (open) syncClipMenuItem();
   elFab.setAttribute("aria-expanded", String(open));
 });
 
@@ -1493,6 +1544,10 @@ elFabMenu.addEventListener("click", (ev) => {
     applyPrefs(document.documentElement.dataset.theme);
   } else if (act === "font-inc") {
     prefs.fontScale = clamp(Math.round((prefs.fontScale + 0.1) * 10) / 10, 0.75, 1.6);
+    savePrefs();
+    applyPrefs(document.documentElement.dataset.theme);
+  } else if (act === "clip") {
+    prefs.clipLong = prefs.clipLong === false;
     savePrefs();
     applyPrefs(document.documentElement.dataset.theme);
   } else if (act === "restart") {
@@ -1619,6 +1674,7 @@ function syncTelegramSafeArea() {
   root.setProperty("--safe-bottom", `${Math.max(0, Math.round(bottom))}px`);
   root.setProperty("--safe-left", `${Math.max(0, Math.round(left))}px`);
   root.setProperty("--safe-right", `${Math.max(0, Math.round(right))}px`);
+  updateBench();
 }
 
 async function boot() {
