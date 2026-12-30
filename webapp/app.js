@@ -499,9 +499,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
 
   if (!sameFlow) {
     overflowFitted = false;
-    endingAwake = false;
-    endingNudgeDismissed = false;
-    stopEndingNudge();
+    overlays.resetEndingNotice();
   }
 
   if (!curTurnEl) {
@@ -949,7 +947,14 @@ function launchGameFromLibrary(g) {
     return;
   }
   prepareGameSwitch();
-  startGame(g);
+  startGame(g).catch((err) => {
+    console.error("[playqst-web] startGame error:", err);
+    elLog.innerHTML = "";
+    const box = document.createElement("div");
+    box.className = "u-error";
+    box.textContent = String(err?.message || err);
+    elLog.appendChild(box);
+  });
 }
 
 function showLibrary() {

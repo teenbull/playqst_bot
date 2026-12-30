@@ -1,5 +1,11 @@
 # История изменений playqst_bot
 
+## 2026-12-30 — Фикс регрессии пустого экрана после выноса `webapp/overlays.mjs`
+- **Mini App (`webapp/app.js`, `webapp/overlays.mjs`, `tests/bot.test.mjs`):**
+  - В `renderScreen()` заменены оставшиеся после выноса `overlays.mjs` ссылки на `endingAwake`/`endingNudgeDismissed`/`stopEndingNudge` на `overlays.resetEndingNotice()` (устраняет `ReferenceError` и пустой экран при запуске любой игры).
+  - В `launchGameFromLibrary()` добавлен `.catch(...)` с выводом ошибки в `.u-error` вместо молчаливого пустого экрана.
+  - В `tests/bot.test.mjs` добавлен регрессионный тест проверки импорта `webapp/overlays.mjs` и отсутствия «оторванных» ссылок на его приватные символы в `webapp/app.js` (**35/35**).
+
 ## 2026-12-30 — Этап 4.4: монохромное выделение в `urq_dos`, `::selection` по темам и темы `Тёмно-синяя` / `Контраст`
 - **Выделение текста и каретка (`webapp/style.css`):**
   - Добавлены переменные `--sel-bg`, `--sel-fg`, `--caret` и глобальный `::selection` для всех тем (больше нет системного синего выделения в `urq_dos` и `paper`):

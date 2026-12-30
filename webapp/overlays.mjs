@@ -108,12 +108,17 @@ export function createOverlaysController({
     elEndBtn?.classList.remove("is-nudging");
   }
 
-  function resetPill() {
+  function resetEndingNotice() {
     endingAwake = false;
     endingNudgeDismissed = false;
     stopEndingNudge();
+    elEndBtn?.classList.remove("is-ending-awake");
+  }
+
+  function resetPill() {
+    resetEndingNotice();
     if (elEndBtn) {
-      elEndBtn.classList.remove("is-shown", "is-ending-awake", "is-nudging", "is-tools-open");
+      elEndBtn.classList.remove("is-shown", "is-nudging", "is-tools-open");
       elEndBtn.setAttribute("aria-hidden", "true");
       elEndBtn.tabIndex = -1;
     }
@@ -764,6 +769,7 @@ export function createOverlaysController({
     syncGamePillUI,
     onEndingTransition,
     stopEndingNudge,
+    resetEndingNotice,
     resetPill,
     syncClipMenuItem,
   };

@@ -1045,4 +1045,28 @@ describe("Audit fixes (contract, initData HMAC, SSRF/encoding, toggleDone & paus
     b2[0] = 77;
     assert.deepEqual(u.pop().state, new Uint8Array([10, 20]));
   });
+
+  it("keeps webapp/app.js free of bare references to symbols moved into webapp/overlays.mjs", async () => {
+    const overlaysMod = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "overlays.mjs")).href);
+    assert.equal(typeof overlaysMod.createOverlaysController, "function");
+    const appSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "app.js"), "utf8");
+    const movedPrivate = [
+      "endingAwake",
+      "endingNudgeDismissed",
+      "endingNudgeTimer",
+      "endingNudgeClearTimer",
+      "endingCheckTimer",
+      "stopEndingNudge",
+      "isStageAtBottom",
+      "triggerEndingNudgeOnce",
+      "startEndingNudgeLoop",
+      "sheetKind",
+      "pendingQuoteText",
+      "readLogSelection",
+    ];
+    for (const sym of movedPrivate) {
+      const re = new RegExp(`(?<!\\.)\\b${sym}\\b`);
+      assert.equal(re.test(appSrc), false, `webapp/app.js still has bare reference to ${sym}`);
+    }
+  });
 });
