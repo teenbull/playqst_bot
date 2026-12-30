@@ -14,7 +14,7 @@ export const FMT = Object.freeze({
 });
 
 export const THEMES = Object.freeze([
-  { id: "jurq", label: "jURQ", bg: "#f4f5f7" },
+  { id: "jurq", label: "jURQ", bg: "#f9fafb" },
   { id: "paper", label: "Бумага", bg: "#f6f1e7" },
   { id: "fireurq", label: "FireURQ", bg: "#000000" },
   { id: "urq_dos", label: "URQ_DOS", bg: "#22252a" },

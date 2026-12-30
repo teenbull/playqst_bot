@@ -35,36 +35,36 @@
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono Local", ui-monospace, Consolas, "Liberation Mono", Menlo, monospace;
   --line-h: 1.62;
-  --radius: 8px;
+  --radius: 0.75rem;
 
-  /* Светлая тема: jURQ (исходные рамки и нейтрально-серый фон активной кнопки без синевы) */
-  --bg: #f4f5f7;
-  --fg: #22262c;
-  --echo: #8c95a2;
-  --muted: #687280;
-  --link: #1a66cc;
-  --link-h: #0e499e;
-  --link-h-bg: #e8f0fc;
+  /* Светлая тема: оригинал jURQ (Z:\jurq\styles\_variables.css, _base.css, _buttons.css) */
+  --bg: #f9fafb;
+  --fg: #1f2937;
+  --echo: #6b7280;
+  --muted: #4b5563;
+  --link: #3b82f6;
+  --link-h: #1f2937;
+  --link-h-bg: #ffe288;
   --btn-bg: #ffffff;
-  --btn-border: #dce1e8;
-  --btn-fg: #1e232a;
-  --btn-shadow: 0 2px 5px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --btn-h-bg: #f3f3f3;
-  --btn-h-border: #cfd3d9;
-  --btn-h-fg: #11151b;
-  --btn-shadow-h: 0 5px 12px rgba(15, 23, 42, 0.12), 0 2px 4px rgba(15, 23, 42, 0.06);
-  --btn-f-bg: #ededed;
-  --btn-f-border: #cfd3d9;
-  --btn-f-shadow: 0 4px 10px rgba(15, 23, 42, 0.11), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --btn-border: #e5e7eb;
+  --btn-fg: #1f2937;
+  --btn-shadow: 0 2px 4px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --btn-h-bg: #f9fafb;
+  --btn-h-border: #d1d5db;
+  --btn-h-fg: #111827;
+  --btn-shadow-h: 0 4px 6px rgba(0, 0, 0, 0.1);
+  --btn-f-bg: #f3f4f6;
+  --btn-f-border: #d1d5db;
+  --btn-f-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
   --panel-bg: #ffffff;
-  --panel-border: #d0d6df;
-  --panel-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
-  --accent: #1a66cc;
-  --sel-bg: #dce3ec;
-  --sel-fg: #11151b;
-  --caret: #22262c;
-  --danger: #c83232;
-  --ok: #2ea860;
+  --panel-border: #e5e7eb;
+  --panel-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  --accent: #3b82f6;
+  --sel-bg: #e5e7eb;
+  --sel-fg: #111827;
+  --caret: #3b82f6;
+  --danger: #ef4444;
+  --ok: #48b758;
   --cycle: #7c3aed;
   --fav: #d97706;
   color-scheme: light;
@@ -444,6 +444,50 @@ html[data-theme="urq_dos"] .u-link:focus-visible {
   outline: none;
 }
 
+html[data-theme="jurq"] body {
+  background: linear-gradient(to bottom right, #f9fafb, #f3f4f6);
+}
+
+html[data-theme="jurq"] .bottombar {
+  background: #f3f4f6;
+}
+
+html[data-theme="jurq"] .u-link {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px dotted #9ca3af;
+  border-radius: 0.25rem;
+}
+
+html[data-theme="jurq"] .u-link:hover,
+html[data-theme="jurq"] .u-link:focus-visible {
+  border-bottom-color: transparent;
+  background: #ffe288;
+  color: #1f2937;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+html[data-theme="jurq"] .done-toggle.is-done .done-badge {
+  border-color: #48b758;
+  background: #dcfce7;
+  color: #1c9a4c;
+}
+
+html[data-theme="jurq"] .done-toggle.is-done .done-toggle-hint {
+  color: #1c9a4c;
+}
+
+html[data-theme="jurq"] .lib-tab.active {
+  border-bottom-color: #374151;
+}
+
+html[data-theme="jurq"] .cloud-tag.active,
+html[data-theme="jurq"] .fb-kind.is-active {
+  background: #f3f4f6;
+  border-color: #d1d5db;
+  color: #111827;
+}
+
 html[data-theme="jurq"] .u-choices .u-btn,
 html[data-theme="paper"] .u-choices .u-btn {
   flex: 1 1 auto;
@@ -452,7 +496,7 @@ html[data-theme="paper"] .u-choices .u-btn {
 }
 
 html[data-theme="jurq"] .u-btn:hover {
-  transform: translateY(-1px);
+  transform: translateY(-2px);
 }
 
 .u-btn:active {
