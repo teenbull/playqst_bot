@@ -643,7 +643,7 @@ export function createOverlaysController({
     if (!wasClipped) htmlEl.classList.add("clip-long");
     let found = false;
     for (const ln of lines) {
-      if (ln.closest(".u-overflow-wrap")) continue;
+      if (ln.closest(".u-overflow-wrap.is-overflow")) continue;
       if (ln.scrollWidth > ln.clientWidth + 2) {
         found = true;
         break;

@@ -37,7 +37,7 @@
   --line-h: 1.62;
   --radius: 8px;
 
-  /* Светлая тема: jURQ (мягкий фон и кнопки без тёмных/чёрных рамок) */
+  /* Светлая тема: jURQ (исходные рамки и нейтрально-серый фон активной кнопки без синевы) */
   --bg: #f4f5f7;
   --fg: #22262c;
   --echo: #8c95a2;
@@ -46,19 +46,19 @@
   --link-h: #0e499e;
   --link-h-bg: #e8f0fc;
   --btn-bg: #ffffff;
-  --btn-border: rgba(15, 23, 42, 0.08);
+  --btn-border: #dce1e8;
   --btn-fg: #1e232a;
   --btn-shadow: 0 2px 5px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --btn-h-bg: #e8edf4;
-  --btn-h-border: rgba(15, 23, 42, 0.1);
+  --btn-h-bg: #f3f3f3;
+  --btn-h-border: #cfd3d9;
   --btn-h-fg: #11151b;
-  --btn-shadow-h: 0 4px 10px rgba(15, 23, 42, 0.1), 0 1px 3px rgba(15, 23, 42, 0.05);
-  --btn-f-bg: #e4e9f0;
-  --btn-f-border: transparent;
-  --btn-f-shadow: 0 2px 6px rgba(15, 23, 42, 0.09), 0 1px 2px rgba(15, 23, 42, 0.05);
+  --btn-shadow-h: 0 5px 12px rgba(15, 23, 42, 0.12), 0 2px 4px rgba(15, 23, 42, 0.06);
+  --btn-f-bg: #ededed;
+  --btn-f-border: #cfd3d9;
+  --btn-f-shadow: 0 4px 10px rgba(15, 23, 42, 0.11), 0 1px 3px rgba(15, 23, 42, 0.06);
   --panel-bg: #ffffff;
-  --panel-border: #dce1ea;
-  --panel-shadow: 0 12px 28px rgba(15, 23, 42, 0.13);
+  --panel-border: #d0d6df;
+  --panel-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
   --accent: #1a66cc;
   --sel-bg: #dce3ec;
   --sel-fg: #11151b;
@@ -319,7 +319,7 @@ html.clip-long .u-line:not(.u-has-links) {
   overflow-x: clip;
 }
 
-.u-overflow-wrap {
+.u-overflow-wrap.is-overflow {
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
@@ -327,22 +327,22 @@ html.clip-long .u-line:not(.u-has-links) {
   -ms-overflow-style: none;
 }
 
-.u-overflow-wrap::-webkit-scrollbar {
+.u-overflow-wrap.is-overflow::-webkit-scrollbar {
   display: none;
 }
 
-.u-overflow-wrap.is-fitted {
+.u-overflow-wrap.is-overflow.is-fitted {
   overflow-x: hidden;
 }
 
-.u-overflow-inner {
+.u-overflow-wrap.is-overflow > .u-overflow-inner {
   display: inline-block;
   min-width: 100%;
   transform-origin: top left;
 }
 
-.u-overflow-inner .u-line,
-html.clip-long .u-overflow-inner .u-line {
+.u-overflow-wrap.is-overflow .u-line,
+html.clip-long .u-overflow-wrap.is-overflow .u-line {
   white-space: pre;
   overflow-x: visible;
 }
@@ -1256,8 +1256,9 @@ body.kb-open .bottombar {
   bottom: calc(100% + 0.35rem);
   left: 0;
   z-index: 50;
-  min-width: calc(12.5rem * var(--font-scale));
-  max-width: calc(100vw - 3.6rem);
+  width: max-content;
+  min-width: calc(13.5rem * var(--font-scale));
+  max-width: calc(100vw - 2.4rem);
   padding: calc(0.35rem * var(--font-scale));
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
@@ -1272,7 +1273,7 @@ body.kb-open .bottombar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: calc(0.75rem * var(--font-scale));
+  gap: calc(0.85rem * var(--font-scale));
   width: 100%;
   padding: calc(0.48rem * var(--font-scale)) calc(0.62rem * var(--font-scale));
   border: 0;
@@ -1281,6 +1282,7 @@ body.kb-open .bottombar {
   color: var(--fg);
   font-family: var(--font-ui);
   font-size: calc(0.9rem * var(--font-scale));
+  white-space: nowrap;
   text-align: left;
 }
 
