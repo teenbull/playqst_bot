@@ -48,8 +48,8 @@
 - [ ] **Этап A (`fireurq-sdl` `v0.2.116–v0.2.117` — SSOT-хост и полный поток стилей):**
   - Единый `f2_host_common.h/.c` (`k_dos_colors`, `ARGB`, парсеры `IMAGE`/`FADEMUSIC`/`VOICE`, `F2HostViewState`, 43 `host_vars`) без дублей в `f2_vm_bridge.c` и `f2_headless.c` + `urq_img_probe_mem()` в Слое 0.
   - Подключение готовых `f2_config.c` (все 93 `style_*` + `f2_style_resolve_masked`), `f2_font_spec.c`, `urq_xml.c` и `f2_skin_load_xml_mem()` в `F2HeadlessSession` (`F2HL v6`); перенос всех 19 токенов `F2MarkupStyle`, потоковых `textcolor`/`textalign`/`textfont`/`outline`/`shadow` и блока `ui`/`scene` (строго дельтой в JSON).
-- [ ] **Этап B (`AssetResolver` + HTTP `Range` + звук в Mini App):**
-  - `GET /playqst/api/asset/:id/<rel>` (allowlist расширений, `ETag`, `Range 206`), клиентский `webapp/assets.mjs` (`.qsz` → API/XAMPP) и ленивый `webapp/audio.mjs` поверх очереди `audio[]` (привязан к `🔊/🔇` и `cur_music`; проверка на `dvl`, `mines`, `witch.qsz`).
+- [x] **Этап B (`AssetResolver` + HTTP `Range` + звук в Mini App):**
+  - `GET/HEAD /playqst/api/asset/:id/<rel>` (allowlist `ASSET_MIME`, `ETag`, `Range 206`), клиентский `webapp/assets.mjs` (XSS-safe `svg:` → `.qsz` → API/XAMPP + обрезка `img_rect`) и ленивый `webapp/audio.mjs` поверх очереди `audio[]` (`v0.2.115`) с автопоказом `🔊/🔇`, паузой в фоне и синхронизацией `cur_music` на `F5`/Undo; закрыто unit-тестами (`42/42`).
 - [ ] **Этап C (Применение стилей URQL + единый реестр настроек `GAME_SETTING_RULES`):**
   - Единая таблица настроек (`theme`, `monospace`, `overflow`, `autofit`, `clipLong`, `cols`, `fontScale`, `decorMode`, `noecho`, `indent` / «Красная строка») с контрактным тестом в `tests/bot.test.mjs`.
   - Полное применение `segments[]` (цвета, `bg`, размеры, `FontFace`, обводка, тень), `ui`, дельты `style` (CSS-переменные со сбросом на `perkill style_*`) и центрирование `urq_dos`.

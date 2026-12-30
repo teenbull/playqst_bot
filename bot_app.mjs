@@ -1926,6 +1926,7 @@ async function handleUrlImport(api, chatId, rawUrl, allowPageScan = true, opts =
 /* ===================== API-хелперы для Mini App (bot_miniapp.mjs) ===================== */
 
 const miniAppApi = createMiniAppApi({
+  gamesDir: GAMES_DIR,
   getBotConfig,
   getUserConfig,
   loadCatalog,
@@ -1950,6 +1951,7 @@ const miniAppApi = createMiniAppApi({
 export const syncMiniAppMenuButton = miniAppApi.syncMiniAppMenuButton;
 export const getMiniAppCatalog = miniAppApi.getMiniAppCatalog;
 export const getMiniAppQuestBytes = miniAppApi.getMiniAppQuestBytes;
+export const getMiniAppAsset = miniAppApi.getMiniAppAsset;
 export const getMiniAppSave = miniAppApi.getMiniAppSave;
 export const putMiniAppSave = miniAppApi.putMiniAppSave;
 export const putMiniAppMark = miniAppApi.putMiniAppMark;

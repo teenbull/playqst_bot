@@ -1,5 +1,12 @@
 # История изменений playqst_bot
 
+## 2026-12-31 — Этап B: AssetResolver, HTTP Range 206 и звук/музыка в Mini App
+- **Сервер (`server.mjs`, `bot_miniapp.mjs`, `bot_app.mjs`):** добавлен потоковый эндпоинт `GET/HEAD /playqst/api/asset/:id/<rel_path>` со строгим allowlist расширений `ASSET_MIME`, регистронезависимым поиском (без симлинков и `..`), `ETag`/`304` и поддержкой HTTP `Range` (`206 Partial Content` / `416`) для перемотки и стриминга аудио.
+- **Клиент (`webapp/assets.mjs`, `webapp/audio.mjs`, `webapp/app.mjs`):**
+  - Внедрён единый `AssetResolver` (`svg:` через XSS-safe `Blob URL` → память `.qsz` → API/XAMPP fallback) с кэшем на время игровой сессии (музыка не рвётся на `cls`) и поддержкой обрезки `img_rect` у инлайн-картинок.
+  - Добавлен лениво подгружаемый `webapp/audio.mjs` (`import("./audio.mjs")` только при появлении `screen.audio` / `screen.cur_music`): `music`, `music_stop`, `fademusic`, `play` (`loop`), `play_stop`, `voice`, `voice_stop`, разблокировка autoplay по первому жесту, автопоказ кнопки `🔊/🔇` для озвученных игр, пауза в фоне/библиотеке и синхронизация `cur_music` на `F5`/Undo.
+- **Тесты (`tests/bot.test.mjs`):** добавлено 4 новых теста (итого **42/42**): `parseByteRange`, `resolveSafeAssetPath`/`getMiniAppAsset`, `AssetResolver` и `createAudioController`.
+
 ## 2026-12-31 — Завершены годы выхода каталога (37/37, hamster5 = 2014) и роадмап SSOT
 - **Каталог (`games/catalog.json`, `tests/bot.test.mjs`, `TODO.md`):** по дате `hamster5.qst` в архиве `rilarhiv.ru/urq/hamster5.rar` проставлены `"year": 2014` и тег `"2010s"` — заполнены все **37/37** игр (#186 закрыт и защищён автотестом в `tests/bot.test.mjs`).
 - **Архитектура (`ROADMAP_ARCHITECTURE.md`):** зафиксирован единый SSOT-роадмап WASM ↔ Mini App (Этапы A–E).

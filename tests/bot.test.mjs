@@ -1182,3 +1182,189 @@ describe("Audit fixes (contract, initData HMAC, SSRF/encoding, toggleDone & paus
     );
   });
 });
+
+describe("Stage B (HTTP Range 206, getMiniAppAsset, AssetResolver & lazy audio.mjs)", () => {
+  it("parses valid and invalid HTTP Range headers accurately", () => {
+    assert.deepEqual(botMiniApp.parseByteRange("bytes=0-99", 500), { start: 0, end: 99, invalid: false });
+    assert.deepEqual(botMiniApp.parseByteRange("bytes=450-", 500), { start: 450, end: 499, invalid: false });
+    assert.deepEqual(botMiniApp.parseByteRange("bytes=-50", 500), { start: 450, end: 499, invalid: false });
+    assert.deepEqual(botMiniApp.parseByteRange("bytes=0-9999", 500), { start: 0, end: 499, invalid: false });
+    assert.equal(botMiniApp.parseByteRange("bytes=500-600", 500)?.invalid, true);
+    assert.equal(botMiniApp.parseByteRange("bytes=200-100", 500)?.invalid, true);
+    assert.equal(botMiniApp.parseByteRange("items=0-10", 500)?.invalid, true);
+    assert.equal(botMiniApp.parseByteRange("", 500), null);
+  });
+
+  it("enforces asset allowlist, case-insensitive resolution and traversal guards", () => {
+    const tmpGameDir = path.join(TMP_DATA, "asset_game_dir");
+    fs.mkdirSync(path.join(tmpGameDir, "Audio"), { recursive: true });
+    fs.writeFileSync(path.join(tmpGameDir, "Audio", "Theme.MP3"), Buffer.from("FAKE_MP3_BYTES"));
+    fs.writeFileSync(path.join(tmpGameDir, "secret.qst"), Buffer.from(":start\nend\n"));
+
+    const ok = botMiniApp.resolveSafeAssetPath(tmpGameDir, "audio\\theme.mp3");
+    assert.equal(ok.mime, "audio/mpeg");
+    assert.equal(ok.size, 14);
+    assert.ok(ok.etag.startsWith('W/"14-'));
+
+    assert.throws(() => botMiniApp.resolveSafeAssetPath(tmpGameDir, "secret.qst"), (e) => e?.statusCode === 403);
+    assert.throws(() => botMiniApp.resolveSafeAssetPath(tmpGameDir, "../catalog.json"), (e) => e?.statusCode === 403);
+    assert.throws(() => botMiniApp.resolveSafeAssetPath(tmpGameDir, "missing.png"), (e) => e?.statusCode === 404);
+
+    /* Проверка через botApp.getMiniAppAsset на реальном каталоге */
+    assert.throws(() => botApp.getMiniAppAsset(0, "dvl", "dvl.qst"), (e) => e?.statusCode === 403);
+    assert.throws(() => botApp.getMiniAppAsset(0, "dvl", "../catalog.json"), (e) => e?.statusCode === 403);
+    assert.throws(() => botApp.getMiniAppAsset(0, "u:abc", "a.png"), (e) => e?.statusCode === 404);
+    assert.throws(() => botApp.getMiniAppAsset(0, "no_such_game", "a.png"), (e) => e?.statusCode === 404);
+  });
+
+  it("resolves inline SVG, in-memory .qsz assets and HTTP fallbacks cleanly in webapp/assets.mjs", async () => {
+    const assetsMod = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "assets.mjs")).href);
+    assert.equal(assetsMod.normalizeAssetPath("sub\\pic.PNG"), "sub/pic.PNG");
+    assert.equal(assetsMod.normalizeAssetPath("../evil.png"), "");
+    assert.equal(assetsMod.normalizeAssetPath("javascript:alert(1)"), "");
+
+    const created = [];
+    const revoked = [];
+    let apiModeFlag = true;
+    const fakeGame = { id: "dvl", file: "dvl/dvl.qst" };
+    const fakeSess = {
+      extractQszAsset(_bytes, rel) {
+        if (rel === "img/hero.png") return new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+        return null;
+      },
+    };
+    const resolver = assetsMod.createAssetResolver({
+      getGame: () => fakeGame,
+      getSession: () => fakeSess,
+      getQuestBytes: () => new Uint8Array([1, 2, 3]),
+      isApiMode: () => apiModeFlag,
+      createObjectURL: (blob) => {
+        const u = `blob:mock-${created.length + 1}:${blob.type}`;
+        created.push(u);
+        return u;
+      },
+      revokeObjectURL: (u) => revoked.push(u),
+    });
+
+    /* 1. Inline SVG -> Blob URL (image/svg+xml) + дедупликация кэша */
+    const svg1 = resolver.resolveUrl('svg:<svg width="10" height="10"></svg>');
+    const svg2 = resolver.resolveUrl('svg:<svg width="10" height="10"></svg>');
+    assert.equal(svg1, svg2);
+    assert.ok(svg1.startsWith("blob:mock-1:image/svg+xml"));
+
+    /* 2. Извлечение из .qsz в памяти */
+    const png1 = resolver.resolveUrl("img/hero.png");
+    assert.ok(png1.startsWith("blob:mock-2:image/png"));
+    assert.equal(resolver.resolveUrl("IMG\\HERO.PNG"), png1);
+
+    /* 3. HTTP fallback: API vs XAMPP */
+    assert.equal(resolver.resolveUrl("snd/door.mp3"), "./api/asset/dvl/snd/door.mp3");
+    apiModeFlag = false;
+    assert.equal(resolver.resolveUrl("snd/door.mp3"), "../games/dvl/snd/door.mp3");
+
+    /* 4. Симметричный revokeAll() */
+    assert.equal(resolver.size(), 2);
+    resolver.revokeAll();
+    assert.equal(resolver.size(), 0);
+    assert.deepEqual(revoked, created);
+  });
+
+  it("replays audio[] queue, cur_music restore, mute, pause/resume and lazy-loads audio.mjs", async () => {
+    const audioMod = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "audio.mjs")).href);
+    const appSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "app.mjs"), "utf8");
+    assert.equal(/import\s+[\s\S]*?from\s+["']\.\/audio\.mjs["']/.test(appSrc), false, "app.mjs must lazy-load audio.mjs");
+    assert.ok(appSrc.includes('import("./audio.mjs")'), "app.mjs must dynamically import ./audio.mjs");
+
+    const instances = [];
+    let blockNextPlay = false;
+    class MockAudio {
+      constructor(src) {
+        this.src = src;
+        this.loop = false;
+        this.muted = false;
+        this.volume = 1;
+        this.paused = true;
+        this.playCalls = 0;
+        this.listeners = new Map();
+        instances.push(this);
+      }
+      addEventListener(ev, fn) {
+        this.listeners.set(ev, fn);
+      }
+      play() {
+        this.playCalls++;
+        if (blockNextPlay) {
+          blockNextPlay = false;
+          return Promise.reject(new Error("NotAllowedError"));
+        }
+        this.paused = false;
+        return Promise.resolve();
+      }
+      pause() {
+        this.paused = true;
+      }
+    }
+
+    let muted = false;
+    const ctrl = audioMod.createAudioController({
+      resolveUrl: (f) => `./api/asset/dvl/${f}`,
+      isMuted: () => muted,
+      AudioCtor: MockAudio,
+      maxSfx: 2,
+    });
+
+    /* Очередь хода: music + play + voice + fademusic */
+    ctrl.applyScreenAudio({
+      audio: [
+        { op: "music", file: "theme.mp3", volume: 200, fade_ms: 0, looped: true },
+        { op: "play", file: "step.wav", volume: 128, fade_ms: 0, looped: false },
+        { op: "voice", file: "hero.ogg", volume: 255, fade_ms: 0, looped: false },
+        { op: "fademusic", file: "", volume: 100, fade_ms: 0, looped: false },
+      ],
+      cur_music: "theme.mp3",
+      cur_music_looped: true,
+    });
+    assert.equal(ctrl.getState().musicFile, "theme.mp3");
+    assert.equal(ctrl.getState().musicVol, 100);
+    assert.equal(ctrl.getState().sfxCount, 1);
+    assert.equal(ctrl.getState().hasVoice, true);
+
+    /* Ограничение пула SFX (maxSfx = 2) и play_stop */
+    ctrl.applyScreenAudio({
+      audio: [
+        { op: "play", file: "s2.wav", volume: 255 },
+        { op: "play", file: "s3.wav", volume: 255 },
+      ],
+    });
+    assert.equal(ctrl.getState().sfxCount, 2);
+    ctrl.applyScreenAudio({ audio: [{ op: "play_stop", file: "s2.wav" }] });
+    assert.equal(ctrl.getState().sfxCount, 1);
+
+    /* Mute, pauseAll/resumeAll и остановка voice/music */
+    muted = true;
+    ctrl.setMuted(true);
+    assert.equal(instances[0].muted, true);
+    assert.equal(instances[0].volume, 0);
+    muted = false;
+    ctrl.setMuted(false);
+    ctrl.pauseAll();
+    assert.equal(ctrl.getState().musicPausedByBg, true);
+    ctrl.resumeAll();
+    assert.equal(ctrl.getState().musicPausedByBg, false);
+
+    /* Восстановление cur_music на isInitial (F5 / Undo) + unlock после NotAllowedError */
+    ctrl.stopAll();
+    blockNextPlay = true;
+    ctrl.applyScreenAudio({ audio: [], cur_music: "forest.mp3", cur_music_looped: true }, { isInitial: true });
+    await Promise.resolve();
+    assert.equal(ctrl.getState().musicFile, "forest.mp3");
+    assert.equal(ctrl.getState().pendingUnlockMusic, true);
+    ctrl.unlock();
+    assert.equal(ctrl.getState().pendingUnlockMusic, false);
+
+    /* Undo в точку без музыки останавливает трек */
+    ctrl.applyScreenAudio({ audio: [], cur_music: "", cur_music_looped: false }, { isInitial: true });
+    assert.equal(ctrl.getState().musicFile, "");
+    ctrl.stopAll();
+  });
+});

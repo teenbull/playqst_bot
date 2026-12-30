@@ -89,14 +89,13 @@
 - *Критерий готовности Этапа A:* `27+/27+` тестов, `check-docs` 100%, `check-deps` 4 DLL, `test-cli-e2e` 6/6, зелёный Linux ASan/UBSan + WASM smoke-тест, 0 дублей между `f2_vm_bridge.c` и `f2_headless.c`.
 
 ### Этап B — `AssetResolver`, HTTP `Range` и звук в `Z:\vps\playqst_bot\`
-- [ ] **B1 — Сервер (`server.mjs`, `bot_miniapp.mjs`, `tests/bot.test.mjs`):**
-  - Добавить `GET /playqst/api/asset/:id/<rel_path>` с allowlist расширений, защитой пути, `ETag` и HTTP `Range` `206`.
-- [ ] **B2 — Клиентский `webapp/assets.mjs`:**
-  - Единый резолвер ресурсов (память `.qsz` → `/api/asset/:id/...` или `../games/<dir>/...` в XAMPP) с кэшем `Blob URL` и симметричным `revokeAll()`.
-  - Перевести рендер картинок в `webapp/app.mjs` на `AssetResolver` (включая `img_rect` и XSS-safe `svg:`).
-- [ ] **B3 — Ленивый `webapp/audio.mjs`:**
-  - Динамический `import("./audio.mjs")` при первом непустом `screen.audio` или `screen.cur_music`; воспроизведение `music`, `music_stop`, `fademusic`, `play` (`loop`), `play_stop`, `voice`, `voice_stop`; разблокировка Web Audio по первому жесту, привязка к `🔊/🔇` и синхронизация `cur_music` на `F5`/Undo.
-  - Живая проверка на `dvl` (музыка/звуки), `mines` и `witch.qsz`.
+- [x] **B1 — Сервер (`server.mjs`, `bot_miniapp.mjs`, `bot_app.mjs`, `tests/bot.test.mjs`):**
+  - Добавлен `GET/HEAD /playqst/api/asset/:id/<rel_path>` с allowlist `ASSET_MIME`, регистронезависимым поиском без симлинков, `ETag`/`304` и потоковым HTTP `Range` `206`/`416`.
+- [x] **B2 — Клиентский `webapp/assets.mjs`:**
+  - Единый резолвер ресурсов (XSS-safe `svg:` → память `.qsz` → `/api/asset/:id/...` или `../games/<dir>/...` в XAMPP) с кэшем `Blob URL` на время игровой сессии и симметричным `revokeAll()`.
+  - Рендер картинок в `webapp/app.mjs` переведён на `AssetResolver` с поддержкой обрезки `img_rect`.
+- [x] **B3 — Ленивый `webapp/audio.mjs`:**
+  - Динамический `import("./audio.mjs")` строго при первом `screen.audio` / `screen.cur_music`; воспроизведение `music`/`music_stop`/`fademusic`/`play`/`play_stop`/`voice`/`voice_stop`, разблокировка по первому жесту, автопоказ `🔊/🔇` при наличии звука, пауза в библиотеке/фоне и синхронизация `cur_music` на `F5`/Undo.
 
 ### Этап C — Применение всех стилей/данных URQL и единый реестр настроек в Mini App
 - [ ] **C1 — Единый реестр `GAME_SETTING_RULES` (`webapp/logic.mjs`, `bot_miniapp.mjs`, `tests/bot.test.mjs`):**

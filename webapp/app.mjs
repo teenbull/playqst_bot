@@ -27,6 +27,7 @@ import {
   readLocalSave,
   savePrefs as savePrefsStore,
 } from "./storage.mjs";
+import { createAssetResolver } from "./assets.mjs";
 import { createLibraryController } from "./library.mjs";
 import { createOverlaysController } from "./overlays.mjs";
 
@@ -175,7 +176,6 @@ let sess = null;
 let curScreen = null;
 let curInv = { items: [], global_actions: [] };
 let activeTimer = null;
-let activeBlobUrls = [];
 let userPickedTheme = false;
 let curTurnEl = null;
 let curLineEl = null;
@@ -183,6 +183,58 @@ let libraryOpen = false;
 let fxCtrl = null;
 let fxLoadPromise = null;
 let lastFxSig = "";
+let audioCtrl = null;
+let audioLoadPromise = null;
+let hasGameAudio = false;
+
+const assetResolver = createAssetResolver({
+  getGame: () => curGame,
+  getSession: () => sess,
+  getQuestBytes: () => curBytes,
+  isApiMode: () => apiMode,
+});
+
+function stopGameAudio() {
+  audioCtrl?.stopAll?.();
+  hasGameAudio = false;
+}
+
+function syncScreenAudio(screen, { isInitial = false } = {}) {
+  const hasEvents = Array.isArray(screen?.audio) && screen.audio.length > 0;
+  const hasCurMusic = Boolean(screen?.cur_music);
+  if (!hasEvents && !hasCurMusic) {
+    if (isInitial && audioCtrl) {
+      audioCtrl.applyScreenAudio(screen, { isInitial: true });
+    }
+    return;
+  }
+  hasGameAudio = true;
+  if (audioCtrl) {
+    audioCtrl.applyScreenAudio(screen, { isInitial });
+    return;
+  }
+  if (!audioLoadPromise) {
+    audioLoadPromise = import("./audio.mjs")
+      .then((mod) => {
+        audioCtrl = mod.createAudioController({
+          resolveUrl: (rel) => assetResolver.resolveUrl(rel),
+          isMuted: () => Boolean(prefs.muted),
+        });
+        return audioCtrl;
+      })
+      .catch((err) => {
+        audioLoadPromise = null;
+        console.warn("[playqst-web] audio.mjs load failed:", err);
+        return null;
+      });
+  }
+  const runSeq = startGameSeq;
+  audioLoadPromise.then((ctrl) => {
+    if (ctrl && !libraryOpen && runSeq === startGameSeq) {
+      ctrl.applyScreenAudio(screen, { isInitial });
+    }
+  });
+}
 
 function clearScreenFx() {
   fxCtrl?.clearFx?.();
@@ -317,11 +369,6 @@ function clearTimers() {
   }
 }
 
-function revokeBlobs() {
-  for (const u of activeBlobUrls) URL.revokeObjectURL(u);
-  activeBlobUrls = [];
-}
-
 function buildStyledSpan(text, fmt, url) {
   let node = document.createTextNode(text);
   if (fmt & FMT.CODE) {
@@ -371,21 +418,27 @@ function buildStyledSpan(text, fmt, url) {
   return node;
 }
 
-function createImageEl(rel) {
-  if (!rel || !curBytes || !sess) return null;
-  try {
-    const data = sess.extractQszAsset(curBytes, rel);
-    if (!data || !data.length) return null;
-    const url = URL.createObjectURL(new Blob([data]));
-    activeBlobUrls.push(url);
-    const img = document.createElement("img");
-    img.className = "u-img";
-    img.src = url;
-    img.alt = "";
-    return img;
-  } catch {
-    return null;
+function createImageEl(rel, imgRect = null) {
+  if (!rel) return null;
+  const url = assetResolver.resolveUrl(rel);
+  if (!url) return null;
+  const img = document.createElement("img");
+  img.className = "u-img";
+  img.src = url;
+  img.alt = "";
+  if (Array.isArray(imgRect) && imgRect.length >= 4 && imgRect[2] > 0 && imgRect[3] > 0) {
+    const [ix, iy, iw, ih] = imgRect;
+    const crop = document.createElement("div");
+    crop.className = "u-img-crop";
+    crop.style.cssText =
+      `display:inline-block;overflow:hidden;max-width:100%;width:${iw}px;height:${ih}px;` +
+      "vertical-align:middle;border-radius:var(--radius);";
+    img.style.cssText =
+      `display:block;max-width:none;margin:0;border-radius:0;transform:translate(${-ix}px,${-iy}px);`;
+    crop.appendChild(img);
+    return crop;
   }
+  return img;
 }
 
 function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
@@ -431,7 +484,7 @@ function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
       curLinkEl = null;
       curLinkIdx = -1;
       curLineEl = null;
-      const img = createImageEl(sg.image);
+      const img = createImageEl(sg.image, sg.img_rect || null);
       if (img) {
         container.appendChild(img);
         inlineImages++;
@@ -536,7 +589,7 @@ function syncToolsUI() {
   }
   if (elMuteBtn) {
     const muted = Boolean(prefs.muted);
-    elMuteBtn.classList.toggle("hidden", !open);
+    elMuteBtn.classList.toggle("hidden", !(inGame && (open || hasGameAudio)));
     elMuteBtn.classList.toggle("is-muted", muted);
     elMuteBtn.setAttribute("aria-pressed", muted ? "true" : "false");
     elMuteBtn.title = muted ? "Включить звук" : "Выключить звук";
@@ -583,7 +636,6 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
 
   if (cleared || isInitial) {
     elLog.innerHTML = "";
-    revokeBlobs();
     clearScreenFx();
     curTurnEl = null;
     curLineEl = null;
@@ -789,6 +841,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
     syncFitButtonUI(applyWrapFit(wrap));
   }
   if (!isMenuOp) {
+    syncScreenAudio(screen, { isInitial });
     const fxList = extractScreenEffects(curGame, screen);
     const fxSig = fxList.length
       ? `${fxList.map((e) => e.name).join(",")}@${primaryScreenLoc(screen).toLowerCase()}#${curTurn}`
@@ -1041,6 +1094,7 @@ elOvBtn?.addEventListener("click", () => {
 elMuteBtn?.addEventListener("click", () => {
   prefs.muted = !prefs.muted;
   savePrefs();
+  audioCtrl?.setMuted?.(prefs.muted);
   applyPrefs(document.documentElement.dataset.theme);
   syncToolsUI();
 });
@@ -1065,7 +1119,8 @@ let startGameSeq = 0;
 
 function prepareGameSwitch() {
   clearTimers();
-  revokeBlobs();
+  stopGameAudio();
+  assetResolver.revokeAll();
   clearScreenFx();
   lastFxSig = "";
   closeFabMenu();
@@ -1108,6 +1163,7 @@ function launchGameFromLibrary(g) {
 function showLibrary() {
   startGameSeq++;
   clearScreenFx();
+  audioCtrl?.pauseAll?.();
   closeFabMenu();
   closeSheet();
   overlays.setToolsOpen(false);
@@ -1130,6 +1186,7 @@ function hideLibrary() {
   elLibrary.classList.add("hidden");
   elLog.classList.remove("hidden");
   playlog.resumeRun();
+  audioCtrl?.resumeAll?.();
   syncTopBarTitle();
   syncInventoryUI();
   syncBackButton();
@@ -1180,6 +1237,8 @@ async function startGame(game, { fresh = false } = {}) {
   const mySeq = ++startGameSeq;
   flushRemoteSave();
   clearTimers();
+  stopGameAudio();
+  assetResolver.revokeAll();
   hideLibrary();
   if (sess) {
     sess.destroy();
@@ -1320,12 +1379,19 @@ async function startGame(game, { fresh = false } = {}) {
 
 /* ===================== События жизненного цикла и горячие клавиши ===================== */
 
+document.addEventListener("pointerdown", () => {
+  audioCtrl?.unlock?.();
+}, { passive: true });
+
 document.addEventListener("visibilitychange", () => {
   const vis = document.visibilityState === "visible";
   playlog.onVisibilityChange(vis);
   if (!vis) {
+    audioCtrl?.pauseAll?.();
     playlog.recordLeave({ keepalive: true });
     flushRemoteSave({ keepalive: true });
+  } else if (!libraryOpen) {
+    audioCtrl?.resumeAll?.();
   }
 });
 window.addEventListener("pagehide", () => {
@@ -1352,6 +1418,7 @@ document.addEventListener("focusout", (ev) => {
 });
 
 document.addEventListener("keydown", (ev) => {
+  audioCtrl?.unlock?.();
   if (ev.target && (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA")) return;
   if (ev.key === "Escape") {
     if (!elSheet.classList.contains("hidden")) closeSheet(true);

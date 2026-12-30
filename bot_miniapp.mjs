@@ -4,9 +4,123 @@
  */
 
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { sha256Hex } from "./bot_uploads.mjs";
 import { isScreenFinished } from "./bot_catalog.mjs";
 import { getGameDisplayName, primaryScreenLoc } from "./bot_render.mjs";
+
+export const ASSET_MIME = Object.freeze({
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".mp3": "audio/mpeg",
+  ".ogg": "audio/ogg",
+  ".wav": "audio/wav",
+  ".xml": "application/xml; charset=utf-8",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".woff2": "font/woff2",
+});
+
+export function parseByteRange(rangeHeader, totalSize) {
+  const size = Number(totalSize) || 0;
+  const raw = String(rangeHeader || "").trim();
+  if (!raw) return null;
+  if (size <= 0) return { invalid: true };
+  const m = /^bytes=(\d*)-(\d*)$/i.exec(raw);
+  if (!m) return { invalid: true };
+  const [, startStr, endStr] = m;
+  if (!startStr && !endStr) return { invalid: true };
+  let start;
+  let end;
+  if (!startStr) {
+    const suffix = Number.parseInt(endStr, 10);
+    if (!Number.isFinite(suffix) || suffix <= 0) return { invalid: true };
+    start = Math.max(0, size - suffix);
+    end = size - 1;
+  } else {
+    start = Number.parseInt(startStr, 10);
+    end = endStr ? Number.parseInt(endStr, 10) : size - 1;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= size) {
+      return { invalid: true };
+    }
+    if (end >= size) end = size - 1;
+    if (end < start) return { invalid: true };
+  }
+  return { start, end, invalid: false };
+}
+
+export function resolveSafeAssetPath(rootDir, relPath) {
+  const norm = String(relPath || "").trim().replace(/\\/g, "/");
+  if (!norm || norm.includes("\0") || /[\x00-\x1f\x7f]/.test(norm)) {
+    throw Object.assign(new Error("Invalid asset path"), { statusCode: 400 });
+  }
+  const segs = [];
+  for (const s of norm.split("/")) {
+    if (!s || s === ".") continue;
+    if (s === "..") {
+      throw Object.assign(new Error("Forbidden path traversal"), { statusCode: 403 });
+    }
+    segs.push(s);
+  }
+  if (segs.length === 0) {
+    throw Object.assign(new Error("Empty asset path"), { statusCode: 400 });
+  }
+  const ext = path.extname(segs[segs.length - 1]).toLowerCase();
+  const mime = ASSET_MIME[ext];
+  if (!mime) {
+    throw Object.assign(new Error("Asset extension not allowed"), { statusCode: 403 });
+  }
+
+  const baseResolved = path.resolve(rootDir);
+  let cur = baseResolved;
+  for (let i = 0; i < segs.length; ++i) {
+    const wantLow = segs[i].toLowerCase();
+    let entries;
+    try {
+      entries = fs.readdirSync(cur);
+    } catch {
+      throw Object.assign(new Error("Asset not found"), { statusCode: 404 });
+    }
+    const matched = entries.find((name) => name.toLowerCase() === wantLow);
+    if (!matched) {
+      throw Object.assign(new Error("Asset not found"), { statusCode: 404 });
+    }
+    cur = path.join(cur, matched);
+    let lst;
+    try {
+      lst = fs.lstatSync(cur);
+    } catch {
+      throw Object.assign(new Error("Asset not found"), { statusCode: 404 });
+    }
+    if (lst.isSymbolicLink()) {
+      throw Object.assign(new Error("Symlinks are not allowed"), { statusCode: 403 });
+    }
+    const isLast = i === segs.length - 1;
+    if (isLast && !lst.isFile()) {
+      throw Object.assign(new Error("Asset not found"), { statusCode: 404 });
+    }
+    if (!isLast && !lst.isDirectory()) {
+      throw Object.assign(new Error("Asset not found"), { statusCode: 404 });
+    }
+  }
+  const finalResolved = path.resolve(cur);
+  if (!finalResolved.startsWith(baseResolved + path.sep)) {
+    throw Object.assign(new Error("Forbidden"), { statusCode: 403 });
+  }
+  const st = fs.statSync(finalResolved);
+  return {
+    filePath: finalResolved,
+    mime,
+    size: st.size,
+    mtimeMs: st.mtimeMs,
+    etag: `W/"${st.size}-${Math.floor(st.mtimeMs)}"`,
+  };
+}
 
 function safeEqualHex(a, b) {
   const ab = Buffer.from(String(a || ""), "utf8");
@@ -63,6 +177,7 @@ function parseScreenJson(raw) {
 }
 
 export function createMiniAppApi({
+  gamesDir = "",
   getBotConfig,
   getUserConfig,
   loadCatalog,
@@ -444,10 +559,30 @@ export function createMiniAppApi({
     return { ok: Boolean(res?.ok), runId: Number(res?.runId) || 0, accepted: Number(res?.accepted) || 0 };
   }
 
+  function getMiniAppAsset(chatId, questId, relPath) {
+    const id = String(questId || "").trim();
+    if (!id) throw Object.assign(new Error("Missing quest id"), { statusCode: 400 });
+    if (id.startsWith("u:")) {
+      throw Object.assign(new Error("Asset not found"), { statusCode: 404 });
+    }
+    const game = resolveGame(chatId || 0, id);
+    if (!game || !game.file || !gamesDir) {
+      throw Object.assign(new Error("Asset not found"), { statusCode: 404 });
+    }
+    const gamesRoot = path.resolve(gamesDir);
+    const fullQuest = path.resolve(gamesRoot, game.file);
+    const gameDir = path.dirname(fullQuest);
+    if (!gameDir.startsWith(gamesRoot + path.sep)) {
+      throw Object.assign(new Error("Asset not found"), { statusCode: 404 });
+    }
+    return resolveSafeAssetPath(gameDir, relPath);
+  }
+
   return {
     syncMiniAppMenuButton,
     getMiniAppCatalog,
     getMiniAppQuestBytes,
+    getMiniAppAsset,
     getMiniAppSave,
     putMiniAppSave,
     putMiniAppMark,

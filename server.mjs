@@ -10,7 +10,10 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { verifyTelegramInitData as verifyInitDataWithToken } from "./bot_miniapp.mjs";
+import {
+  parseByteRange,
+  verifyTelegramInitData as verifyInitDataWithToken,
+} from "./bot_miniapp.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HOST = process.env.BIND_HOST || "127.0.0.1";
@@ -267,6 +270,73 @@ function serveStaticFile(req, res, rootDir, relPath, cacheControl = "no-cache", 
   res.end(data || undefined);
 }
 
+function serveAssetFile(req, res, asset, headOnly = false) {
+  const cacheControl = "public, max-age=3600";
+  const inm = String(req?.headers?.["if-none-match"] || "");
+  if (inm && inm.includes(asset.etag)) {
+    res.writeHead(304, {
+      "etag": asset.etag,
+      "cache-control": cacheControl,
+      "accept-ranges": "bytes",
+    });
+    res.end();
+    return;
+  }
+
+  const rangeHdr = req?.headers?.range;
+  if (rangeHdr) {
+    const parsed = parseByteRange(rangeHdr, asset.size);
+    if (!parsed || parsed.invalid) {
+      res.writeHead(416, {
+        "content-range": `bytes */${asset.size}`,
+        "accept-ranges": "bytes",
+      });
+      res.end();
+      return;
+    }
+    const len = parsed.end - parsed.start + 1;
+    res.writeHead(206, {
+      "content-type": asset.mime,
+      "content-length": len,
+      "content-range": `bytes ${parsed.start}-${parsed.end}/${asset.size}`,
+      "accept-ranges": "bytes",
+      "etag": asset.etag,
+      "cache-control": cacheControl,
+      "x-content-type-options": "nosniff",
+    });
+    if (headOnly) {
+      res.end();
+      return;
+    }
+    const stream = fs.createReadStream(asset.filePath, { start: parsed.start, end: parsed.end });
+    stream.on("error", () => {
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+    });
+    stream.pipe(res);
+    return;
+  }
+
+  res.writeHead(200, {
+    "content-type": asset.mime,
+    "content-length": asset.size,
+    "accept-ranges": "bytes",
+    "etag": asset.etag,
+    "cache-control": cacheControl,
+    "x-content-type-options": "nosniff",
+  });
+  if (headOnly) {
+    res.end();
+    return;
+  }
+  const stream = fs.createReadStream(asset.filePath);
+  stream.on("error", () => {
+    if (!res.headersSent) res.writeHead(500);
+    res.end();
+  });
+  stream.pipe(res);
+}
+
 function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -386,6 +456,22 @@ const server = http.createServer(async (req, res) => {
           });
           res.end(Buffer.from(pkg.bytes));
           return;
+        }
+
+        if (isReadMethod && subPath.startsWith("api/asset/")) {
+          const rest = subPath.slice("api/asset/".length);
+          const slash = rest.indexOf("/");
+          if (slash <= 0 || slash >= rest.length - 1) {
+            return sendJson(res, 400, { ok: false, error: "bad_asset_path" });
+          }
+          const questId = decodeUriSegment(rest.slice(0, slash));
+          const relPath = rest
+            .slice(slash + 1)
+            .split("/")
+            .map((seg) => decodeUriSegment(seg))
+            .join("/");
+          const asset = handlers.getMiniAppAsset(auth?.chatId || 0, questId, relPath);
+          return serveAssetFile(req, res, asset, headOnly);
         }
 
         if (subPath.startsWith("api/save/")) {
