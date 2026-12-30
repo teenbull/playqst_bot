@@ -492,11 +492,11 @@ describe("webapp/storage.mjs (prefs, marks, local/remote saves)", () => {
 
   it("loads/clamps prefs and toggles marks with user override over auto-completed", () => {
     const st = makeMockStorage();
-    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: false }));
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: false });
+    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true }));
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true });
 
     st.setItem(webappStorage.PREFS_KEY, "{broken");
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: true });
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false });
 
     const marks = webappStorage.createMarksStore(st);
     const game = { id: "hamster1", completed: true };

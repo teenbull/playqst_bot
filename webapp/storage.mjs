@@ -20,10 +20,10 @@ export function loadPrefs(storage = globalThis.localStorage) {
     return {
       theme: THEMES.some((t) => t.id === raw.theme) ? raw.theme : "urq_dos",
       fontScale: typeof raw.fontScale === "number" ? clamp(raw.fontScale, 0.75, 1.6) : 1,
-      clipLong: typeof raw.clipLong === "boolean" ? raw.clipLong : true,
+      clipLong: typeof raw.clipLong === "boolean" ? raw.clipLong : false,
     };
   } catch {
-    return { theme: "urq_dos", fontScale: 1, clipLong: true };
+    return { theme: "urq_dos", fontScale: 1, clipLong: false };
   }
 }
 

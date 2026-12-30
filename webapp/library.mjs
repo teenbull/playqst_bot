@@ -215,7 +215,6 @@ export function createLibraryController({
 
     const launch = () => {
       if (!playable) return;
-      onHideLibrary();
       onStartGame(g);
     };
 

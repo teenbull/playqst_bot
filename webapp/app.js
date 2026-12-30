@@ -290,10 +290,10 @@ function applyPrefs(themeOverride = "") {
   const th = themeOverride && THEMES.some((t) => t.id === themeOverride) ? themeOverride : prefs.theme;
   document.documentElement.dataset.theme = th;
   document.documentElement.style.setProperty("--font-scale", String(prefs.fontScale));
-  document.documentElement.classList.toggle("clip-long", prefs.clipLong !== false);
+  document.documentElement.classList.toggle("clip-long", Boolean(prefs.clipLong));
   const info = THEMES.find((t) => t.id === th) || THEMES[0];
   elMiTheme.textContent = info.label;
-  if (elMiClip) elMiClip.textContent = prefs.clipLong !== false ? "Вкл" : "Выкл";
+  if (elMiClip) elMiClip.textContent = prefs.clipLong ? "Вкл" : "Выкл";
   if (tg && tgInitData && info.bg) {
     try {
       tg.setHeaderColor?.(info.bg);
@@ -461,11 +461,7 @@ function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
       }
 
       const lineEl = ensureLine(sg.align);
-      const isOverflowBox = container.classList.contains("u-overflow-inner");
-      const safeChunk = (!isLink && !isOverflowBox && chunk.length > 500)
-        ? chunk.replace(/\S{501,}/g, (m) => m.slice(0, 500))
-        : chunk;
-      const styled = buildStyledSpan(safeChunk, Number(sg.fmt) || 0, isLink ? "" : sg.url);
+      const styled = buildStyledSpan(chunk, Number(sg.fmt) || 0, isLink ? "" : sg.url);
       if (isLink) {
         lineEl.classList.add("u-has-links");
         if (!curLinkEl || curLinkIdx !== lidx || curLinkEl.parentNode !== lineEl) {
@@ -595,6 +591,7 @@ function openEndingMenu(ending, { quote = "" } = {}) {
     bNext.textContent = `Далее: ${nextGame.title} →`;
     bNext.addEventListener("click", () => {
       closeSheet();
+      prepareGameSwitch();
       startGame(nextGame);
     });
     frag.appendChild(bNext);
@@ -806,7 +803,8 @@ function openEndingMenu(ending, { quote = "" } = {}) {
   });
 
   if (cleanQuote) {
-    ta.value = `«${cleanQuote}»\n`;
+    const quoted = cleanQuote.split("\n").map((line) => `> ${line}`).join("\n");
+    ta.value = `${quoted}\n\n`;
     sendBtn.disabled = false;
     fbBox.classList.add("is-open");
     fbToggle.setAttribute("aria-expanded", "true");
@@ -1267,12 +1265,48 @@ const libraryCtrl = createLibraryController({
   toggleGameDone,
   toggleGameFav,
   onHideLibrary: () => hideLibrary(),
-  onStartGame: (g) => startGame(g),
+  onStartGame: (g) => launchGameFromLibrary(g),
 });
 const listRecentGames = () => libraryCtrl.listRecentGames();
 const renderLibrary = () => libraryCtrl.render();
 
 let startGameSeq = 0;
+
+function prepareGameSwitch() {
+  clearTimers();
+  revokeBlobs();
+  closeFabMenu();
+  closeSheet();
+  libraryOpen = false;
+  elLibrary.classList.add("hidden");
+  elLog.classList.remove("hidden");
+  elLog.innerHTML = '<div class="u-loading">Загрузка…</div>';
+  curTurnEl = null;
+  curLineEl = null;
+  curEnding = null;
+  endingAwake = false;
+  endingNudgeDismissed = false;
+  stopEndingNudge();
+  elInvBtn?.classList.add("hidden");
+  elFitBtn?.classList.add("hidden");
+  if (elEndBtn) {
+    elEndBtn.classList.remove("is-shown", "is-ending-awake", "is-nudging");
+    elEndBtn.setAttribute("aria-hidden", "true");
+    elEndBtn.tabIndex = -1;
+  }
+  elStage.scrollTop = 0;
+  syncBackButton();
+}
+
+function launchGameFromLibrary(g) {
+  if (!g) return;
+  if (curGame && curGame.id === g.id && sess) {
+    hideLibrary();
+    return;
+  }
+  prepareGameSwitch();
+  startGame(g);
+}
 
 function showLibrary() {
   startGameSeq++;
@@ -1506,7 +1540,7 @@ function syncClipMenuItem() {
   if (!elMiClipBtn) return;
   const show = hasOverflowingUnbrokenLines();
   elMiClipBtn.classList.toggle("hidden", !show);
-  if (elMiClip) elMiClip.textContent = prefs.clipLong !== false ? "Вкл" : "Выкл";
+  if (elMiClip) elMiClip.textContent = prefs.clipLong ? "Вкл" : "Выкл";
 }
 
 elFab.addEventListener("click", (ev) => {
@@ -1547,7 +1581,7 @@ elFabMenu.addEventListener("click", (ev) => {
     savePrefs();
     applyPrefs(document.documentElement.dataset.theme);
   } else if (act === "clip") {
-    prefs.clipLong = prefs.clipLong === false;
+    prefs.clipLong = !prefs.clipLong;
     savePrefs();
     applyPrefs(document.documentElement.dataset.theme);
   } else if (act === "restart") {
