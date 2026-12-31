@@ -407,14 +407,37 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
+  if (reqUrl.pathname === WEBHOOK_PATH) {
+    if (req.method !== "POST") {
+      return sendJson(res, 405, { ok: false, error: "method_not_allowed" });
+    }
+    const secretHeader = req.headers["x-telegram-bot-api-secret-token"];
+    if (!safeEqualStr(secretHeader, WEBHOOK_SECRET)) {
+      return sendJson(res, 401, { ok: false, error: "unauthorized" });
+    }
+    let update;
+    try {
+      update = await readJsonBody(req);
+    } catch (err) {
+      return sendJson(res, err.statusCode || 400, { ok: false, error: err.message });
+    }
+    sendJson(res, 200, { ok: true });
+    processUpdate(update).catch((err) => {
+      console.error("[playqst-bot] update error:", redact(err?.stack || err));
+    });
+    return;
+  }
+
   if (reqUrl.pathname === WEBAPP_PREFIX) {
     res.writeHead(302, { location: `${WEBAPP_PREFIX}/${reqUrl.search}` });
     res.end();
     return;
   }
 
-  if (reqUrl.pathname.startsWith(`${WEBAPP_PREFIX}/`)) {
-    const subPath = reqUrl.pathname.slice(WEBAPP_PREFIX.length + 1);
+  {
+    const subPath = reqUrl.pathname.startsWith(`${WEBAPP_PREFIX}/`)
+      ? reqUrl.pathname.slice(WEBAPP_PREFIX.length + 1)
+      : reqUrl.pathname.replace(/^\/+/, "");
     const isReadMethod = req.method === "GET" || req.method === "HEAD";
     const headOnly = req.method === "HEAD";
     try {
@@ -538,27 +561,6 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, code, { ok: false, error: err?.message || "internal_error" });
     }
   }
-
-  if (req.method !== "POST" || reqUrl.pathname !== WEBHOOK_PATH) {
-    return sendJson(res, 404, { ok: false, error: "not_found" });
-  }
-
-  const secretHeader = req.headers["x-telegram-bot-api-secret-token"];
-  if (!safeEqualStr(secretHeader, WEBHOOK_SECRET)) {
-    return sendJson(res, 401, { ok: false, error: "unauthorized" });
-  }
-
-  let update;
-  try {
-    update = await readJsonBody(req);
-  } catch (err) {
-    return sendJson(res, err.statusCode || 400, { ok: false, error: err.message });
-  }
-
-  sendJson(res, 200, { ok: true });
-  processUpdate(update).catch((err) => {
-    console.error("[playqst-bot] update error:", redact(err?.stack || err));
-  });
 });
 
 server.listen(PORT, HOST, () => {
