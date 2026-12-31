@@ -550,14 +550,16 @@ function triggerScreenFx(effects) {
 function syncTopBarTitle() {
   const inGame = !libraryOpen && Boolean(curGame) && Boolean(sess);
   document.documentElement.classList.toggle("in-game", inGame);
+  document.documentElement.classList.toggle("in-library", libraryOpen);
   if (elTopBar) {
     elTopBar.title = inGame ? "Меню игры: статус, отзыв, действия" : "";
   }
   if (!elTopTitle) return;
   const text = inGame
     ? (curGame.title || "")
-    : (catalog?.title || "Текстовые квесты");
+    : (catalog?.title || "Каталог URQ");
   elTopTitle.textContent = text;
+  if (libraryOpen) document.title = "Каталог URQ";
 }
 const prefs = loadPrefs();
 const savePrefs = () => savePrefsStore(prefs);
@@ -596,7 +598,9 @@ function applyPrefs(themeOverride = "") {
   if (elMiAutofit) elMiAutofit.textContent = prefs.autofit ? "Вкл" : "Выкл";
   if (elMiIndent) elMiIndent.textContent = prefs.indent ? "Вкл" : "Выкл";
   if (elMiClip) elMiClip.textContent = prefs.clipLong ? "Вкл" : "Выкл";
-  if (!libraryOpen && curScreen?.style) {
+  if (libraryOpen) {
+    syncTelegramChromeColor("#111315");
+  } else if (curScreen?.style) {
     applyUrqlStyleDelta(curScreen.style);
   } else if (info?.bg) {
     syncTelegramChromeColor(info.bg);
@@ -1494,6 +1498,7 @@ const libraryCtrl = createLibraryController({
   elStage,
   getCatalog: () => catalog,
   isApiMode: () => apiMode,
+  isTelegram: () => Boolean(tgInitData),
   getCurGame: () => curGame,
   hasSession: () => Boolean(sess),
   getGameDoneState,
@@ -1534,6 +1539,7 @@ function prepareGameSwitch() {
   overlays.setToolsOpen(false);
   overlays.resetPill();
   libraryOpen = false;
+  document.documentElement.classList.remove("in-library");
   elLibrary.classList.add("hidden");
   elLog.classList.remove("hidden");
   elLog.innerHTML = '<div class="u-loading">Загрузка…</div>';
@@ -1690,7 +1696,7 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
   lastSentSafeSig = "";
   decorCtrl?.clear?.();
   overlays.setToolsOpen(false);
-  document.title = game.title || "FireURQ";
+  document.title = game.title || "Каталог URQ";
   syncTopBarTitle();
 
   // Обновляем ?game= в адресной строке для быстрого F5 (кроме локальных/разовых файлов)

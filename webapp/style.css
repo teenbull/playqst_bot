@@ -1703,16 +1703,45 @@ body.kb-open .bottombar {
   gap: 0.35rem;
 }
 
+html.in-library {
+  --bg: #111315;
+  --fg: #f3f4f6;
+  --muted: #8e949e;
+  --panel-bg: #181b1f;
+  --panel-border: #23272e;
+  --btn-bg: #181b1f;
+  --btn-border: #262b33;
+  --btn-fg: #f3f4f6;
+  --btn-h-bg: #1d2128;
+  --btn-h-border: #323842;
+  --btn-h-fg: #ffffff;
+  --accent: #ffffff;
+  --ok: #22c55e;
+  --fav: #f3f4f6;
+  --danger: #f87171;
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --radius: 8px;
+  color-scheme: dark;
+}
+
+html.in-library .safe-top-mask,
+html.in-library .bottombar {
+  display: none !important;
+}
+
+html.in-library .stage {
+  padding-top: max(1.1rem, var(--safe-top));
+  padding-bottom: max(1.5rem, var(--safe-bottom));
+}
+
 .game-row {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.5rem;
   width: 100%;
-  border: 1px solid var(--panel-border);
-  border-radius: var(--radius);
-  background: var(--btn-bg);
-  color: var(--btn-fg);
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  border-bottom: 1px solid var(--panel-border);
+  color: var(--fg);
+  transition: background-color 0.12s ease;
 }
 
 .game-row.is-disabled {
@@ -1721,15 +1750,7 @@ body.kb-open .bottombar {
 
 .game-row:not(.is-disabled):hover,
 .game-row:not(.is-disabled):focus-within {
-  background: var(--btn-h-bg);
-  border-color: var(--btn-h-border);
-  color: var(--btn-h-fg);
-}
-
-.game-row:not(.is-disabled):hover .game-row-sub,
-.game-row:not(.is-disabled):focus-within .game-row-sub {
-  color: inherit;
-  opacity: 0.78;
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .game-row-main {
@@ -1738,8 +1759,8 @@ body.kb-open .bottombar {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.16rem;
-  padding: 0.56rem 0.25rem 0.56rem 0.75rem;
+  gap: 0.2rem;
+  padding: 0.85rem 0.25rem 0.85rem 0;
   color: inherit;
   text-align: left;
   cursor: pointer;
@@ -1815,15 +1836,10 @@ body.kb-open .bottombar {
 }
 
 .game-tag {
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   line-height: 1.25;
   color: var(--muted);
-  opacity: 0.88;
-}
-
-.game-tag.is-cycle {
-  color: var(--cycle);
-  opacity: 0.95;
+  opacity: 0.82;
 }
 
 .game-tag.is-active {
@@ -1892,39 +1908,117 @@ body.kb-open .bottombar {
   color: var(--fav);
 }
 
-/* Стартовый экран библиотеки (Недавние / Каталог / Избранное / Пройденное / Мои) */
+/* Стартовый экран библиотеки (единая тёмно-графитовая тема) */
 .library {
   width: 100%;
-  max-width: var(--col-max);
+  max-width: 44rem;
   margin: 0 auto;
-  padding-top: 0.85rem;
-  padding-bottom: 1.25rem;
+  padding: 0.4rem 0 1.5rem;
   display: flex;
   flex-direction: column;
-  gap: 1.35rem;
+  gap: 1.15rem;
 }
 
 .lib-hero {
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
-  padding: 0.35rem 0 0.25rem;
+  gap: 0.35rem;
+}
+
+.lib-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .lib-title {
   margin: 0;
-  font-size: 1.28rem;
+  font-size: 1.35rem;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--fg);
+}
+
+.lib-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex-shrink: 0;
+}
+
+.lib-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.15rem;
+  height: 2.15rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+.lib-icon-btn:hover,
+.lib-icon-btn:focus-visible,
+.lib-icon-btn.is-active {
+  color: var(--fg);
+  background: rgba(255, 255, 255, 0.06);
+  outline: none;
 }
 
 .lib-desc {
   margin: 0;
-  font-size: 0.86rem;
-  line-height: 1.5;
+  font-size: 0.84rem;
+  line-height: 1.45;
   color: var(--muted);
-  max-width: 38rem;
+}
+
+.lib-drawer-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.lib-drawer-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.45rem 0.1rem;
+  border: 0;
+  border-bottom: 1px solid var(--panel-border);
+  background: transparent;
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+  outline: none;
+}
+
+.lib-drawer-input:focus {
+  border-bottom-color: var(--fg);
+}
+
+.lib-drawer-go {
+  flex-shrink: 0;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--btn-border);
+  border-radius: 6px;
+  background: var(--btn-bg);
+  color: var(--fg);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.lib-drawer-go:hover:not(:disabled) {
+  background: var(--btn-h-bg);
+}
+
+.lib-drawer-go:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .lib-resume {
@@ -2037,79 +2131,60 @@ body.kb-open .bottombar {
 .tag-cloud {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   align-items: center;
-  column-gap: 0.48rem;
-  row-gap: 0.48rem;
-  padding: 0.35rem 0.1rem 0.55rem;
+  gap: 0.45rem;
+  padding: 0.25rem 0;
 }
 
 .cloud-tag {
   display: inline-flex;
   align-items: center;
-  gap: 0.38em;
-  padding: 0.28em 0.72em;
-  border: 1px solid color-mix(in srgb, var(--fg) 11%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  gap: 0.4em;
+  padding: 0.34rem 0.72rem;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  background: var(--panel-bg);
   color: var(--fg);
   font-family: var(--font-ui);
-  line-height: 1.22;
+  font-size: 0.82rem;
+  line-height: 1.2;
   cursor: pointer;
-  transition: color 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
-}
-
-.cloud-tag.is-cycle {
-  color: var(--cycle);
-  border-color: color-mix(in srgb, var(--cycle) 32%, transparent);
-  background: color-mix(in srgb, var(--cycle) 9%, transparent);
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
 .cloud-cnt {
-  font-size: 0.78em;
-  font-weight: 400;
-  opacity: 0.62;
-  line-height: 1;
+  font-size: 0.88em;
+  color: var(--muted);
 }
 
 .cloud-tag:hover, .cloud-tag:focus-visible {
-  background: color-mix(in srgb, var(--fg) 12%, transparent);
-  opacity: 1 !important;
+  background: var(--btn-h-bg);
+  border-color: var(--btn-h-border);
   outline: none;
 }
 
 .cloud-tag.active {
-  background: var(--btn-h-bg);
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  color: var(--btn-h-fg);
-  font-weight: 700 !important;
-  opacity: 1 !important;
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--bg);
+  font-weight: 600;
 }
 
 .cloud-tag.active .cloud-cnt {
-  opacity: 0.85;
-}
-
-.cloud-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2em;
+  color: var(--bg);
+  opacity: 0.7;
 }
 
 .cloud-done {
   color: var(--ok);
-  font-family: var(--font-mono);
-  font-size: 0.78em;
+  font-size: 0.9em;
   font-weight: 700;
   line-height: 1;
-  user-select: none;
-  pointer-events: none;
 }
 
 .lib-list {
   display: flex;
   flex-direction: column;
-  gap: 0.82rem;
 }
 
 .lib-empty {
@@ -2670,122 +2745,16 @@ html.show-topbar .stage.is-decor-canvas {
   flex-shrink: 0;
 }
 
-/* ===================== Открытие файла / URL и глобальный Drag-and-Drop ===================== */
-
-.lib-open-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.lib-open-bar {
-  display: flex;
-  align-items: stretch;
-  gap: 0.45rem;
-}
-
-.lib-open-file-btn {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.46rem 0.78rem;
-  border: 1px solid color-mix(in srgb, var(--panel-border) 85%, transparent);
-  border-radius: var(--radius);
-  background: var(--btn-bg);
-  color: var(--btn-fg);
-  font-family: var(--font-ui);
-  font-size: 0.86rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-}
-
-.lib-open-file-btn:hover,
-.lib-open-file-btn:focus-visible {
-  background: var(--btn-h-bg);
-  border-color: var(--btn-h-border);
-  color: var(--btn-h-fg);
-  outline: none;
-}
-
-.lib-open-url-form {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: stretch;
-  gap: 0.35rem;
-}
-
-.lib-open-url-input {
-  flex: 1;
-  min-width: 0;
-  padding: 0.46rem 0.7rem;
-  border: 1px solid color-mix(in srgb, var(--panel-border) 80%, transparent);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--fg);
-  font-family: var(--font-ui);
-  font-size: 0.86rem;
-  outline: none;
-}
-
-.lib-open-url-input:focus {
-  border-color: var(--accent);
-}
-
-.lib-open-url-btn {
-  flex-shrink: 0;
-  min-width: 2.3rem;
-  padding: 0 0.65rem;
-  border: 1px solid color-mix(in srgb, var(--panel-border) 85%, transparent);
-  border-radius: var(--radius);
-  background: var(--btn-bg);
-  color: var(--btn-fg);
-  font-family: var(--font-ui);
-  font-size: 0.92rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-}
-
-.lib-open-url-btn:hover:not(:disabled),
-.lib-open-url-btn:focus-visible:not(:disabled) {
-  background: var(--btn-h-bg);
-  border-color: var(--btn-h-border);
-  color: var(--btn-h-fg);
-  outline: none;
-}
-
-.lib-open-url-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
+/* ===================== Статус импорта и глобальный Drag-and-Drop ===================== */
 
 .lib-open-status {
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   line-height: 1.35;
   color: var(--muted);
 }
 
 .lib-open-status.is-err {
   color: var(--danger);
-}
-
-html[data-theme="urq_dos"] .lib-open-file-btn,
-html[data-theme="urq_dos"] .lib-open-url-btn {
-  border-radius: 0;
-  border: 1px solid color-mix(in srgb, var(--panel-border) 75%, transparent);
-  background: color-mix(in srgb, var(--fg) 6%, transparent);
-  font-size: inherit;
-}
-
-html[data-theme="urq_dos"] .lib-open-url-input {
-  border: 0;
-  border-bottom: 1px solid var(--muted);
-  border-radius: 0;
-  padding: 0.28rem 0.15rem;
-  font-size: inherit;
 }
 
 .drop-overlay {
