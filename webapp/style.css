@@ -497,11 +497,6 @@ html[data-theme="jurq"] .done-toggle.is-done .done-toggle-hint {
   color: #1c9a4c;
 }
 
-html[data-theme="jurq"] .lib-tab.active {
-  border-bottom-color: #374151;
-}
-
-html[data-theme="jurq"] .cloud-tag.active,
 html[data-theme="jurq"] .fb-kind.is-active {
   background: #f3f4f6;
   border-color: #d1d5db;
@@ -1720,6 +1715,8 @@ html.in-library {
   --fav: #f3f4f6;
   --danger: #f87171;
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --stage-pad-x: clamp(0.9rem, 3.5vw, 1.8rem);
+  --line-h: 1.5;
   --radius: 8px;
   color-scheme: dark;
 }
@@ -1759,8 +1756,9 @@ html.in-library .stage {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.2rem;
+  gap: 0.22rem;
   padding: 0.85rem 0.25rem 0.85rem 0;
+  margin-left: 0;
   color: inherit;
   text-align: left;
   cursor: pointer;
@@ -1771,6 +1769,8 @@ html.in-library .stage {
 }
 
 .game-title-btn {
+  display: inline-block;
+  width: 100%;
   padding: 0;
   margin: 0;
   border: 0;
@@ -1779,6 +1779,7 @@ html.in-library .stage {
   font-family: inherit;
   font-weight: 600;
   font-size: 0.95rem;
+  line-height: 1.32;
   text-align: left;
   cursor: pointer;
 }
@@ -1798,7 +1799,10 @@ html.in-library .stage {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.28rem;
+  padding-left: 0;
+  margin-left: 0;
   font-size: 0.8rem;
+  line-height: 1.35;
   color: var(--muted);
 }
 
@@ -2075,58 +2079,7 @@ html.in-library .stage {
   border-bottom-color: var(--accent);
 }
 
-.lib-search {
-  width: 100%;
-  padding: 0.52rem 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--panel-border) 80%, transparent);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--fg);
-  font-family: var(--font-ui);
-  font-size: 0.9rem;
-  outline: none;
-}
 
-.lib-search:focus {
-  border-color: var(--accent);
-}
-
-/* Облако тегов: круглые пилюли с мягким фоном */
-.cloud-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  padding: 0.15rem 0 0.3rem;
-}
-
-.cloud-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.cloud-all {
-  padding: 0.18rem 0.45rem;
-  border: 0;
-  border-radius: calc(var(--radius) * 0.5);
-  background: transparent;
-  color: var(--muted);
-  font-family: var(--font-ui);
-  font-size: 0.8rem;
-  cursor: pointer;
-  transition: color 0.12s ease, background-color 0.12s ease;
-}
-
-.cloud-all:hover, .cloud-all:focus-visible {
-  color: var(--fg);
-  outline: none;
-}
-
-.cloud-all.active {
-  color: var(--fg);
-  font-weight: 600;
-}
 
 .tag-cloud {
   display: flex;
@@ -2193,148 +2146,7 @@ html.in-library .stage {
   padding: 0.8rem 0;
 }
 
-/* Плоский DOS-стиль для библиотеки, инвентаря и системных меню (без рамок и карточек) */
-html[data-theme="urq_dos"] .library {
-  font-family: var(--font-mono);
-  font-size: calc(0.9rem * var(--font-scale));
-  line-height: 1.38;
-  gap: 1.15rem;
-  padding-top: 0.65rem;
-}
-
-@media (max-width: 480px) {
-  html[data-theme="urq_dos"] .library {
-    font-size: calc(0.84rem * var(--font-scale));
-  }
-}
-
-html[data-theme="urq_dos"] .lib-title {
-  font-size: 1.15em;
-  font-weight: 700;
-}
-
-html[data-theme="urq_dos"] .lib-desc {
-  font-size: 0.9em;
-  line-height: 1.42;
-}
-
-html[data-theme="urq_dos"] .lib-resume {
-  border: 0;
-  padding: 0.2em 0.45em;
-  margin-left: -0.45em;
-  color: var(--muted);
-  font-size: inherit;
-}
-
-html[data-theme="urq_dos"] .lib-tabs {
-  border-bottom: 0;
-  padding-bottom: 0;
-  gap: 0.35rem 0.6rem;
-}
-
-html[data-theme="urq_dos"] .lib-tab {
-  border: 0;
-  padding: 0.22em 0.48em;
-  font-size: inherit;
-  font-weight: 400;
-}
-
-html[data-theme="urq_dos"] .lib-tab.active {
-  border: 0;
-  background: var(--btn-h-bg);
-  color: var(--btn-h-fg);
-  font-weight: 700;
-}
-
-html[data-theme="urq_dos"] .lib-search {
-  border: 0;
-  border-bottom: 1px solid var(--muted);
-  border-radius: 0;
-  padding: 0.28rem 0.15rem;
-  font-size: inherit;
-}
-
-html[data-theme="urq_dos"] .tag-cloud {
-  column-gap: 0.48rem;
-  row-gap: 0.46rem;
-  padding: 0.35rem 0 0.5rem;
-}
-
-html[data-theme="urq_dos"] .cloud-tag {
-  padding: 0.24em 0.68em;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--fg) 16%, transparent);
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
-}
-
-html[data-theme="urq_dos"] .cloud-tag.is-cycle {
-  border-color: color-mix(in srgb, var(--cycle) 36%, transparent);
-  background: color-mix(in srgb, var(--cycle) 11%, transparent);
-}
-
-html[data-theme="urq_dos"] .cloud-tag.active {
-  background: var(--btn-h-bg);
-  border-color: var(--btn-h-bg);
-  color: var(--btn-h-fg);
-}
-
-html[data-theme="urq_dos"] .lib-list {
-  gap: 0.52rem;
-}
-
-html[data-theme="urq_dos"] .game-row {
-  border: 0;
-  margin-left: -0.45em;
-  width: calc(100% + 0.9em);
-  background: transparent;
-}
-
-html[data-theme="urq_dos"] .game-row-main {
-  padding: 0.3em 0.2em 0.3em 0.45em;
-  gap: 0.04em;
-}
-
-html[data-theme="urq_dos"] .game-title-btn {
-  font-size: inherit;
-  font-weight: 400;
-}
-
-html[data-theme="urq_dos"] .game-row:not(.is-disabled):hover .game-title-btn,
-html[data-theme="urq_dos"] .game-row:not(.is-disabled):focus-within .game-title-btn {
-  font-weight: 700;
-}
-
-html[data-theme="urq_dos"] .game-row:not(.is-disabled):hover .game-tag,
-html[data-theme="urq_dos"] .game-row:not(.is-disabled):focus-within .game-tag {
-  color: var(--btn-h-fg);
-  opacity: 0.72;
-}
-
-html[data-theme="urq_dos"] .game-row:not(.is-disabled):hover .row-act.is-done,
-html[data-theme="urq_dos"] .game-row:not(.is-disabled):focus-within .row-act.is-done {
-  color: #134d22;
-}
-
-html[data-theme="urq_dos"] .game-row:not(.is-disabled):hover .row-act.is-fav,
-html[data-theme="urq_dos"] .game-row:not(.is-disabled):focus-within .row-act.is-fav {
-  color: #5c3a00;
-}
-
-html[data-theme="urq_dos"] .game-row:not(.is-disabled):hover .row-act.is-auto,
-html[data-theme="urq_dos"] .game-row:not(.is-disabled):focus-within .row-act.is-auto,
-html[data-theme="urq_dos"] .game-row:not(.is-disabled):hover .row-act:not(.is-done):not(.is-fav),
-html[data-theme="urq_dos"] .game-row:not(.is-disabled):focus-within .row-act:not(.is-done):not(.is-fav) {
-  color: var(--btn-h-fg);
-}
-
-html[data-theme="urq_dos"] .game-row-sub {
-  font-size: 0.86em;
-}
-
-html[data-theme="urq_dos"] .game-tag {
-  font-size: 0.78em;
-}
-
+/* Плоский DOS-стиль для инвентаря и системных меню в игре (без рамок и карточек) */
 html[data-theme="urq_dos"] .inv-item {
   border: 0;
   padding: 0.25em 0;

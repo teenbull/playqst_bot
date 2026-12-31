@@ -1647,4 +1647,29 @@ describe("Stage C (GAME_SETTING_RULES, URQL style delta CSS mapping & FontFace r
     assert.equal(/import\s+[\s\S]*?from\s+["']\.\/decor\.mjs["']/.test(appSrc), false, "app.mjs must lazy-load decor.mjs");
     assert.ok(appSrc.includes('import("./decor.mjs")'), "app.mjs must dynamically import ./decor.mjs");
   });
+
+  it("keeps shared backend/frontend constants and helpers in parity (ASSET_MIME, primaryScreenLoc, FMT)", async () => {
+    const assetsMod = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "assets.mjs")).href);
+    assert.deepEqual(botMiniApp.ASSET_MIME, assetsMod.ASSET_MIME_MAP);
+
+    for (const scr of [
+      null,
+      {},
+      { current_loc: "start" },
+      { current_loc: "start", visited_locs: ["intro", "hall"] },
+      { current_loc: "start", visited_locs: ["intro", ""] },
+    ]) {
+      assert.equal(botRender.primaryScreenLoc(scr), webappLogic.primaryScreenLoc(scr));
+    }
+
+    assert.deepEqual(webappLogic.FMT, {
+      BOLD: 1,
+      ITALIC: 2,
+      UNDERLINE: 4,
+      STRIKE: 8,
+      CODE: 16,
+      SUP: 32,
+      SUB: 64,
+    });
+});
 });
