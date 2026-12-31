@@ -400,44 +400,6 @@ export function createOverlaysController({
       frag.appendChild(p);
     }
 
-    const nextGame = ending ? resolveNextGame(curGame, ending) : null;
-    if (nextGame && (isApiMode() || nextGame.file)) {
-      const bNext = document.createElement("button");
-      bNext.className = "sys-btn sys-btn-primary";
-      bNext.type = "button";
-      bNext.textContent = `Далее: ${nextGame.title} →`;
-      bNext.addEventListener("click", () => {
-        closeSheet();
-        onPrepareGameSwitch?.();
-        onStartGame(nextGame);
-      });
-      frag.appendChild(bNext);
-    }
-
-    const navRow = document.createElement("div");
-    navRow.className = "sheet-row-2";
-
-    const bRest = document.createElement("button");
-    bRest.className = "sys-btn";
-    bRest.type = "button";
-    bRest.textContent = "Заново";
-    bRest.addEventListener("click", () => {
-      closeSheet();
-      onRestart?.();
-    });
-
-    const bLib = document.createElement("button");
-    bLib.className = "sys-btn";
-    bLib.type = "button";
-    bLib.textContent = "Игры";
-    bLib.addEventListener("click", () => {
-      closeSheet();
-      onShowLibrary?.();
-    });
-
-    navRow.append(bRest, bLib);
-    frag.appendChild(navRow);
-
     if (!curGame.isUserUpload) {
       const doneBtn = document.createElement("button");
       doneBtn.type = "button";
@@ -470,6 +432,44 @@ export function createOverlaysController({
         syncDoneRow();
       });
       frag.appendChild(doneBtn);
+    }
+
+    const navRow = document.createElement("div");
+    navRow.className = "sheet-row-2";
+
+    const bRest = document.createElement("button");
+    bRest.className = "sys-btn";
+    bRest.type = "button";
+    bRest.textContent = "Заново";
+    bRest.addEventListener("click", () => {
+      closeSheet();
+      onRestart?.();
+    });
+
+    const bLib = document.createElement("button");
+    bLib.className = "sys-btn";
+    bLib.type = "button";
+    bLib.textContent = "Игры";
+    bLib.addEventListener("click", () => {
+      closeSheet();
+      onShowLibrary?.();
+    });
+
+    navRow.append(bRest, bLib);
+    frag.appendChild(navRow);
+
+    const nextGame = ending ? resolveNextGame(curGame, ending) : null;
+    if (nextGame && (isApiMode() || nextGame.file)) {
+      const bNext = document.createElement("button");
+      bNext.className = "sys-btn sys-btn-primary";
+      bNext.type = "button";
+      bNext.textContent = `Далее: «${nextGame.title}» →`;
+      bNext.addEventListener("click", () => {
+        closeSheet();
+        onPrepareGameSwitch?.();
+        onStartGame(nextGame);
+      });
+      frag.appendChild(bNext);
     }
 
     const fbBox = document.createElement("div");
@@ -634,9 +634,7 @@ export function createOverlaysController({
     fbBox.append(fbToggle, fbDrawer);
     frag.appendChild(fbBox);
 
-    const sheetTitle = ending
-      ? `Конец игры · ${curGame.title}`
-      : (curGame.title || "Игра");
+    const sheetTitle = curGame.title || "Игра";
     openSheet(sheetTitle, frag, null, "endmenu");
 
     if (cleanQuote) {

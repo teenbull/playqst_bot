@@ -299,15 +299,6 @@ export function createLibraryController({
     if (libTab === "recent" && !recent.length) libTab = "catalog";
     if (libTab === "uploads" && !userList.length) libTab = "catalog";
 
-    if (curGame && hasSession()) {
-      const back = document.createElement("button");
-      back.className = "lib-resume";
-      back.type = "button";
-      back.textContent = `← ${curGame.title || "Вернуться в игру"}`;
-      back.addEventListener("click", () => onHideLibrary());
-      frag.appendChild(back);
-    }
-
     const hero = document.createElement("header");
     hero.className = "lib-hero";
 
@@ -510,6 +501,28 @@ export function createLibraryController({
         }
         frag.appendChild(cloud);
       }
+    }
+
+    if (curGame && hasSession()) {
+      const back = document.createElement("button");
+      back.className = "lib-resume";
+      back.type = "button";
+      const lbl = document.createElement("span");
+      lbl.className = "lib-resume-lbl";
+      lbl.textContent = "Продолжить";
+      const ttl = document.createElement("span");
+      ttl.className = "lib-resume-title";
+      ttl.textContent = curGame.title || "Текущая игра";
+      const meta = [curGame.author, curGame.year ? String(curGame.year) : ""].filter(Boolean).join(" · ");
+      back.append(lbl, ttl);
+      if (meta) {
+        const sub = document.createElement("span");
+        sub.className = "lib-resume-sub";
+        sub.textContent = meta;
+        back.appendChild(sub);
+      }
+      back.addEventListener("click", () => onHideLibrary());
+      frag.appendChild(back);
     }
 
     const tabs = document.createElement("div");
