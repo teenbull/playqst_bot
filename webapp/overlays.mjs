@@ -45,6 +45,7 @@ export function createOverlaysController({
   onToggleTopBar,
   onToggleAutofit,
   onToggleIndent,
+  onCycleDecorMode,
   onToggleClip,
   onRestart,
   onShowLibrary,
@@ -796,6 +797,8 @@ export function createOverlaysController({
       onToggleAutofit?.();
     } else if (act === "indent") {
       onToggleIndent?.();
+    } else if (act === "decor") {
+      onCycleDecorMode?.();
     } else if (act === "clip") {
       onToggleClip?.();
     } else if (act === "restart") {

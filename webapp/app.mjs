@@ -16,6 +16,7 @@ import {
   isValidCssHexColor,
   mapUrqlStyleToCss,
   primaryScreenLoc,
+  resolveDecorRenderMode,
   resolveEffectiveGameSettings,
   resolveFontFamilyCss,
   resolveNextGame as resolveNextGameFromCatalog,
@@ -64,6 +65,8 @@ const elMiTheme = document.getElementById("mi-theme");
 const elMiTopBar = document.getElementById("mi-topbar");
 const elMiAutofit = document.getElementById("mi-autofit");
 const elMiIndent = document.getElementById("mi-indent");
+const elMiDecorBtn = document.getElementById("mi-decor-btn");
+const elMiDecor = document.getElementById("mi-decor");
 const elMiClipBtn = document.getElementById("mi-clip-btn");
 const elMiClip = document.getElementById("mi-clip");
 const elBackdrop = document.getElementById("backdrop");
@@ -125,6 +128,17 @@ function applyWrapFit(wrap) {
 
 function syncFitButtonUI(overflows = false) {
   if (!elFitBtn) return;
+  if (!libraryOpen && sess && canvasFitState.active) {
+    if (!canvasFitState.needsFitBtn) {
+      elFitBtn.classList.add("hidden");
+      return;
+    }
+    elFitBtn.classList.remove("hidden");
+    elFitBtn.classList.toggle("is-active", canvasFitState.fitted);
+    elFitBtn.setAttribute("aria-pressed", canvasFitState.fitted ? "true" : "false");
+    elFitBtn.title = canvasFitState.fitted ? "Масштаб 1:1" : "Вписать в экран";
+    return;
+  }
   const curWrap = (!libraryOpen && sess) ? getCurOverflowWrap() : null;
   if (!curWrap || !overflows) {
     elFitBtn.classList.add("hidden");
@@ -169,16 +183,27 @@ let curGame = null;
 let curBytes = null;
 let curEnding = null;
 let manualOverflow = false;
+let manualDecorMode = ""; // "" | "auto" | "canvas" | "adaptive" | "off"
+let gameHasDecorOrScene = false;
+let canvasFitState = { active: false, fitted: false, needsFitBtn: false };
 const undoStack = createUndoStack(40);
 
 elFitBtn?.addEventListener("click", () => {
+  if (decorCtrl?.isCanvasActive?.()) {
+    decorCtrl.toggleFit();
+    return;
+  }
   const curWrap = getCurOverflowWrap();
   if (!curWrap || !curWrap.classList.contains("is-overflow")) return;
   curWrap.dataset.fitted = curWrap.classList.contains("is-fitted") ? "0" : "1";
   syncFitButtonUI(applyWrapFit(curWrap));
 });
 
-window.addEventListener("resize", () => scheduleOverflowFitCheck());
+window.addEventListener("resize", () => {
+  scheduleOverflowFitCheck();
+  decorCtrl?.onResize?.();
+  syncAdaptiveViewport(true);
+});
 let sess = null;
 let curScreen = null;
 let curInv = { items: [], global_actions: [] };
@@ -193,6 +218,11 @@ let lastFxSig = "";
 let audioCtrl = null;
 let audioLoadPromise = null;
 let hasGameAudio = false;
+let decorCtrl = null;
+let decorLoadPromise = null;
+let lastStableViewW = 0;
+let lastStableViewH = 0;
+let lastSentSafeSig = "";
 
 const assetResolver = createAssetResolver({
   getGame: () => curGame,
@@ -351,6 +381,132 @@ function syncScreenAudio(screen, { isInitial = false } = {}) {
     if (ctrl && !libraryOpen && runSeq === startGameSeq) {
       ctrl.applyScreenAudio(screen, { isInitial });
       syncToolsUI();
+    }
+  });
+}
+
+function readCurrentSafeInsets() {
+  const sa = tg?.safeAreaInset;
+  const csa = tg?.contentSafeAreaInset;
+  return {
+    top: Math.max(0, Math.round((Number(sa?.top) || 0) + (Number(csa?.top) || 0))),
+    bottom: Math.max(0, Math.round((Number(sa?.bottom) || 0) + (Number(csa?.bottom) || 0))),
+    left: Math.max(0, Math.round(Number(sa?.left) || 0)),
+    right: Math.max(0, Math.round(Number(sa?.right) || 0)),
+  };
+}
+
+function getEffectiveDecorMode(screen = curScreen) {
+  return resolveDecorRenderMode({
+    gameDecorMode: curGame?.decorMode || "auto",
+    manualDecorMode,
+    screen,
+  });
+}
+
+function syncDecorMenuUI(screen = curScreen) {
+  if (!elMiDecorBtn || !elMiDecor) return;
+  const show = !libraryOpen && Boolean(sess) && gameHasDecorOrScene;
+  elMiDecorBtn.classList.toggle("hidden", !show);
+  if (!show) return;
+  const eff = getEffectiveDecorMode(screen);
+  const effLbl = eff === "canvas" ? "Холст" : (eff === "adaptive" ? "Экран" : "Выкл");
+  if (!manualDecorMode || manualDecorMode === "auto") {
+    elMiDecor.textContent = `Авто (${effLbl})`;
+  } else {
+    elMiDecor.textContent = effLbl;
+  }
+}
+
+function syncSessionSafeArea() {
+  if (!sess || typeof sess.setSafeArea !== "function") return;
+  const ins = readCurrentSafeInsets();
+  const sig = `${ins.top},${ins.bottom},${ins.left},${ins.right}`;
+  if (sig === lastSentSafeSig) return;
+  lastSentSafeSig = sig;
+  sess.setSafeArea(ins.top, ins.bottom, ins.left, ins.right);
+}
+
+function syncAdaptiveViewport(triggerOnResize = false) {
+  if (!sess || libraryOpen) return;
+  syncSessionSafeArea();
+  const mode = getEffectiveDecorMode(curScreen);
+  if (mode === "canvas") return;
+  const w = Math.max(160, Math.round(elStage?.clientWidth || window.innerWidth || 800));
+  const h = Math.max(160, Math.round(elStage?.clientHeight || window.innerHeight || 600));
+  if (document.body.classList.contains("kb-open") && w === lastStableViewW) {
+    return;
+  }
+  if (w === lastStableViewW && h === lastStableViewH) return;
+  lastStableViewW = w;
+  lastStableViewH = h;
+  if (typeof sess.setViewport === "function") {
+    const res = sess.setViewport(w, h, triggerOnResize);
+    if (triggerOnResize && res?.ok && res.screen && !libraryOpen) {
+      curScreen = res.screen;
+      syncScreenDecors(res.screen);
+    }
+  }
+}
+
+function ensureDecorController() {
+  if (decorCtrl) return Promise.resolve(decorCtrl);
+  if (!decorLoadPromise) {
+    decorLoadPromise = import("./decor.mjs")
+      .then((mod) => {
+        decorCtrl = mod.createDecorController({
+          elStage,
+          elLog,
+          elLibrary,
+          assetResolver,
+          renderTextSegments: (targetEl, segs) => {
+            renderSegmentsInto(targetEl, { segments: segs }, { allowFallback: false });
+          },
+          onEnsureCustomFont: ensureCustomFont,
+          onAction: (actionId, caption, isMenu) => {
+            doStep(() => sess.action(actionId, caption), {
+              echoText: isMenu ? "" : caption,
+              isUserMove: !isMenu,
+              isMenuOp: isMenu,
+              auditType: "decor",
+              actionText: caption || "",
+              actionArg: actionId || "",
+            });
+          },
+          onFitStateChange: (st) => {
+            canvasFitState = st || { active: false, fitted: false, needsFitBtn: false };
+            syncFitButtonUI(false);
+          },
+        });
+        return decorCtrl;
+      })
+      .catch((err) => {
+        decorLoadPromise = null;
+        console.warn("[playqst-web] decor.mjs load failed:", err);
+        return null;
+      });
+  }
+  return decorLoadPromise;
+}
+
+function syncScreenDecors(screen) {
+  const hasNow = Boolean((Array.isArray(screen?.decors) && screen.decors.length > 0) || screen?.scene);
+  if (hasNow) gameHasDecorOrScene = true;
+  syncDecorMenuUI(screen);
+  const mode = libraryOpen ? "off" : getEffectiveDecorMode(screen);
+  if (mode === "off") {
+    decorCtrl?.clear?.();
+    return;
+  }
+  if (decorCtrl) {
+    decorCtrl.render(screen, mode);
+    return;
+  }
+  const runSeq = startGameSeq;
+  ensureDecorController().then((ctrl) => {
+    if (ctrl && !libraryOpen && runSeq === startGameSeq && curScreen) {
+      const m = getEffectiveDecorMode(curScreen);
+      if (m !== "off") ctrl.render(curScreen, m);
     }
   });
 }
@@ -1061,11 +1217,15 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
       lastFxSig = "";
     }
   }
+  if (!libraryOpen) {
+    syncScreenDecors(screen);
+  }
   syncInventoryUI({ skipFitCheck: true });
 
   if (!libraryOpen) {
+    const scrollTarget = decorCtrl?.isCanvasActive?.() ? elLog : elStage;
     if (cleared || isInitial) {
-      if (!isPauseTick || !overlays.getSheetKind()) elStage.scrollTop = 0;
+      if (!isPauseTick || !overlays.getSheetKind()) scrollTarget.scrollTop = 0;
     } else if (!sameFlow) {
       turnEl.scrollIntoView({ behavior: "smooth", block: "start" });
     }
@@ -1263,6 +1423,18 @@ const overlays = createOverlaysController({
     savePrefs();
     applyPrefs(document.documentElement.dataset.theme);
   },
+  onCycleDecorMode: () => {
+    const order = ["auto", "canvas", "adaptive", "off"];
+    const cur = manualDecorMode || "auto";
+    const idx = order.indexOf(cur);
+    manualDecorMode = order[(idx + 1) % order.length];
+    if (curScreen && !libraryOpen) {
+      syncAdaptiveViewport(false);
+      syncScreenDecors(curScreen);
+    } else {
+      syncDecorMenuUI();
+    }
+  },
   onToggleClip: () => {
     prefs.clipLong = !prefs.clipLong;
     savePrefs();
@@ -1334,6 +1506,7 @@ let startGameSeq = 0;
 function prepareGameSwitch() {
   clearTimers();
   stopGameAudio();
+  decorCtrl?.clear?.();
   clearUrqlStyleDelta();
   clearCustomFonts();
   assetResolver.revokeAll();
@@ -1343,6 +1516,11 @@ function prepareGameSwitch() {
   closeSheet();
   undoStack.clear();
   manualOverflow = false;
+  manualDecorMode = "";
+  gameHasDecorOrScene = false;
+  lastStableViewW = 0;
+  lastStableViewH = 0;
+  lastSentSafeSig = "";
   overlays.setToolsOpen(false);
   overlays.resetPill();
   libraryOpen = false;
@@ -1394,6 +1572,7 @@ function showLibrary() {
   startGameSeq++;
   clearTimers();
   clearScreenFx();
+  decorCtrl?.clear?.();
   clearUrqlStyleDelta();
   audioCtrl?.pauseAll?.();
   closeFabMenu();
@@ -1408,6 +1587,7 @@ function showLibrary() {
   renderLibrary();
   syncTopBarTitle();
   elStage.scrollTop = 0;
+  syncDecorMenuUI();
   syncInventoryUI();
   syncBackButton();
 }
@@ -1417,6 +1597,7 @@ function hideLibrary() {
   applyPrefs();
   elLibrary.classList.add("hidden");
   elLog.classList.remove("hidden");
+  if (curScreen) syncScreenDecors(curScreen);
   playlog.resumeRun();
   audioCtrl?.resumeAll?.();
   resumePendingTimers();
@@ -1490,6 +1671,12 @@ async function startGame(game, { fresh = false } = {}) {
   curTurn = 0;
   undoStack.clear();
   manualOverflow = false;
+  manualDecorMode = "";
+  gameHasDecorOrScene = false;
+  lastStableViewW = 0;
+  lastStableViewH = 0;
+  lastSentSafeSig = "";
+  decorCtrl?.clear?.();
   overlays.setToolsOpen(false);
   document.title = game.title || "FireURQ";
   syncTopBarTitle();
@@ -1536,6 +1723,7 @@ async function startGame(game, { fresh = false } = {}) {
   });
   const ld = sess.loadQuest(vname, curBytes);
   if (!ld.ok) throw new Error(`Ошибка загрузки квеста: ${ld.error}`);
+  syncSessionSafeArea();
   perf.loadMs = performance.now() - tl0;
 
   let screen = null;
@@ -1748,6 +1936,7 @@ function syncTelegramSafeArea() {
   root.setProperty("--safe-bottom", `${Math.max(0, Math.round(bottom))}px`);
   root.setProperty("--safe-left", `${Math.max(0, Math.round(left))}px`);
   root.setProperty("--safe-right", `${Math.max(0, Math.round(right))}px`);
+  syncSessionSafeArea();
   updateBench();
 }
 

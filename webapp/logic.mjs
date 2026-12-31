@@ -422,3 +422,19 @@ export function resolveFontFamilyCss(rawFont) {
   if (!safeName) return { cssFamily: "", loadFile: "", familyId: "" };
   return { cssFamily: `"${safeName}", var(--font-text)`, loadFile: "", familyId: "" };
 }
+
+export function resolveDecorRenderMode({
+  gameDecorMode = "auto",
+  manualDecorMode = "",
+  screen = null,
+} = {}) {
+  const hasDecors = Array.isArray(screen?.decors) && screen.decors.length > 0;
+  const hasSkinCanvas = Boolean(screen?.scene && Number(screen.scene.w) > 0 && Number(screen.scene.h) > 0);
+  const hasScene = Boolean(screen?.scene);
+  const hasAny = hasDecors || hasScene;
+  const chosen = String(manualDecorMode || gameDecorMode || "auto").trim().toLowerCase();
+  if (!hasAny || chosen === "off") return "off";
+  if (chosen === "canvas") return "canvas";
+  if (chosen === "adaptive") return "adaptive";
+  return hasSkinCanvas ? "canvas" : "adaptive";
+}

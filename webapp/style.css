@@ -2515,3 +2515,157 @@ html[data-theme="urq_dos"] .fb-send {
     bottom: calc(0.55rem + var(--safe-bottom));
   }
 }
+
+/* ===================== Этап E1: Фиксированный холст и слои декораторов ===================== */
+
+.stage.is-decor-canvas {
+  padding: max(0.25rem, var(--safe-top)) var(--safe-right) 0 var(--safe-left);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+html.show-topbar .stage.is-decor-canvas {
+  padding-top: 0.25rem;
+}
+
+.u-canvas-scroll {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: auto;
+  display: flex;
+  justify-content: safe center;
+  align-items: safe center;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.u-canvas-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.u-canvas-sizer {
+  position: relative;
+  flex-shrink: 0;
+  margin: auto;
+}
+
+.u-canvas-world {
+  position: relative;
+  transform-origin: top left;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.log.u-canvas-textpane {
+  position: absolute;
+  max-width: none;
+  margin: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  z-index: 2;
+  font-size: calc(1.0625rem * var(--font-scale));
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.log.u-canvas-textpane::-webkit-scrollbar {
+  display: none;
+}
+
+.log.u-canvas-textpane.u-textpane-hidden {
+  display: none;
+}
+
+.u-decor-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.u-decor-bg {
+  z-index: 1;
+}
+
+.u-decor-fg {
+  z-index: 3;
+}
+
+.stage.is-decor-adaptive {
+  position: relative;
+}
+
+.u-decor-adaptive-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.u-decor-adaptive-fg {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+
+.stage.is-decor-adaptive > .log {
+  position: relative;
+  z-index: 1;
+}
+
+.u-decor-item {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+  user-select: none;
+}
+
+.u-decor-item.is-interactive {
+  pointer-events: auto;
+  cursor: pointer;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.u-decor-item.u-decor-textbutton.is-interactive {
+  padding: 0.45rem 0.85rem;
+  border: 1px solid var(--btn-border);
+  background: var(--btn-bg);
+}
+
+.u-decor-text-box {
+  white-space: pre-wrap;
+  line-height: 1.3;
+  pointer-events: none;
+}
+
+.u-decor-text-box .u-link {
+  pointer-events: auto;
+}
+
+.u-decor-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.u-decor-sprite-img {
+  position: absolute;
+  display: block;
+  max-width: none;
+  pointer-events: none;
+}
+
+.u-decor-btn-icon {
+  width: 1em;
+  height: 1em;
+  object-fit: contain;
+  flex-shrink: 0;
+}

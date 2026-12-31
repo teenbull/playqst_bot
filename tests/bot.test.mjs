@@ -1607,4 +1607,44 @@ describe("Stage C (GAME_SETTING_RULES, URQL style delta CSS mapping & FontFace r
     const flat = kb.inline_keyboard.flat().map((b) => b.text);
     assert.ok(flat.some((x) => x.includes("Карманы")));
   });
+
+  it("resolves decor render modes (auto/canvas/adaptive/off) and lazy-loads webapp/decor.mjs", async () => {
+    assert.equal(webappLogic.resolveDecorRenderMode({ screen: {} }), "off");
+    assert.equal(
+      webappLogic.resolveDecorRenderMode({
+        gameDecorMode: "auto",
+        screen: { scene: { w: 1000, h: 700 }, decors: [{ name: "w", type: "IMAGE" }] },
+      }),
+      "canvas"
+    );
+    assert.equal(
+      webappLogic.resolveDecorRenderMode({
+        gameDecorMode: "auto",
+        screen: { decors: [{ name: "hud", type: "TEXT" }] },
+      }),
+      "adaptive"
+    );
+    assert.equal(
+      webappLogic.resolveDecorRenderMode({
+        gameDecorMode: "auto",
+        manualDecorMode: "off",
+        screen: { scene: { w: 1000, h: 700 } },
+      }),
+      "off"
+    );
+    assert.equal(
+      webappLogic.resolveDecorRenderMode({
+        gameDecorMode: "off",
+        manualDecorMode: "canvas",
+        screen: { scene: { w: 1000, h: 700 } },
+      }),
+      "canvas"
+    );
+
+    const decorMod = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "decor.mjs")).href);
+    assert.equal(typeof decorMod.createDecorController, "function");
+    const appSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "app.mjs"), "utf8");
+    assert.equal(/import\s+[\s\S]*?from\s+["']\.\/decor\.mjs["']/.test(appSrc), false, "app.mjs must lazy-load decor.mjs");
+    assert.ok(appSrc.includes('import("./decor.mjs")'), "app.mjs must dynamically import ./decor.mjs");
+  });
 });
