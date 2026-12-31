@@ -76,6 +76,8 @@ const elSheetSub = document.getElementById("sheet-sub");
 const elSheetBody = document.getElementById("sheet-body");
 const elSheetClose = document.getElementById("sheet-close");
 const elBench = document.getElementById("bench");
+const elFileInput = document.getElementById("file-input");
+const elDropOverlay = document.getElementById("drop-overlay");
 
 const perf = { wasmMs: 0, fetchMs: 0, loadMs: 0, stepMs: 0, renderMs: 0, turns: 0 };
 window.__playqstPerf = perf;
@@ -1335,10 +1337,12 @@ function doStep(fn, optsOrEcho = "") {
     curTurn = nextTurn;
     if (ending && curGame) curGame.completed = true;
     persistLocalSave(curGame?.id, sess);
-    scheduleRemoteSave(curGame, sess, res.screen, ending, {
-      immediate: Boolean(ending || hasDirtySlots),
-      deltaPlayMs: thinkMs,
-    });
+    if (!curGame?.isLocal) {
+      scheduleRemoteSave(curGame, sess, res.screen, ending, {
+        immediate: Boolean(ending || hasDirtySlots),
+        deltaPlayMs: thinkMs,
+      });
+    }
   }
   const allowEcho = Boolean(opts.echoText) && shouldShowEcho(curGame, curScreen, opts.auditType || "btn");
   renderScreen(res.screen, {
@@ -1498,6 +1502,12 @@ const libraryCtrl = createLibraryController({
   toggleGameFav,
   onHideLibrary: () => hideLibrary(),
   onStartGame: (g) => launchGameFromLibrary(g),
+  onPickFile: () => {
+    if (!elFileInput) return;
+    elFileInput.value = "";
+    elFileInput.click();
+  },
+  onOpenUrl: (u) => openQuestUrl(u, true),
 });
 const renderLibrary = () => libraryCtrl.render();
 
@@ -1646,8 +1656,10 @@ async function fetchInitialSave(gameId) {
   return readLocalSave(gameId);
 }
 
-async function startGame(game, { fresh = false } = {}) {
-  if (!game || (!apiMode && !game.file)) return;
+async function startGame(game, { fresh = false, preloadedBytes = null, virtualFile = "", questSha256 = "" } = {}) {
+  const reuseLocalBytes = !preloadedBytes && Boolean(game?.isLocal) && curGame && curGame.id === game.id && curBytes;
+  const directBytes = preloadedBytes || (reuseLocalBytes ? curBytes : null);
+  if (!game || (!directBytes && !apiMode && !game.file)) return;
   const mySeq = ++startGameSeq;
   flushRemoteSave();
   clearTimers();
@@ -1681,10 +1693,11 @@ async function startGame(game, { fresh = false } = {}) {
   document.title = game.title || "FireURQ";
   syncTopBarTitle();
 
-  // Обновляем ?game= в адресной строке для быстрого F5
+  // Обновляем ?game= в адресной строке для быстрого F5 (кроме локальных/разовых файлов)
   try {
     const nextUrl = new URL(location.href);
-    nextUrl.searchParams.set("game", game.id);
+    if (game.isLocal) nextUrl.searchParams.delete("game");
+    else nextUrl.searchParams.set("game", game.id);
     history.replaceState(null, "", nextUrl);
   } catch {
     /* ignore */
@@ -1697,21 +1710,31 @@ async function startGame(game, { fresh = false } = {}) {
   if (mySeq !== startGameSeq) return;
 
   const tf0 = performance.now();
-  const questUrl = apiMode ? `./api/quest/${encodeURIComponent(game.id)}` : `../games/${game.file}`;
-  const [res, saved] = await Promise.all([
-    fetch(questUrl, { headers: apiMode ? apiHeaders() : undefined }),
-    fresh ? Promise.resolve(null) : fetchInitialSave(game.id),
-  ]);
-  if (mySeq !== startGameSeq) return;
-  if (!res.ok) throw new Error(`HTTP ${res.status} при загрузке ${game.title || game.id}`);
-  const fetchedBytes = new Uint8Array(await res.arrayBuffer());
-  if (mySeq !== startGameSeq) return;
-  curBytes = fetchedBytes;
-  curQuestSha = res.headers.get("x-quest-sha256") || "";
-  const hdrName = res.headers.get("x-quest-filename");
-  const vname = hdrName
-    ? decodeURIComponent(hdrName)
-    : ((game.file || `${game.id}.qst`).split("/").pop() || "quest.qst");
+  let saved = null;
+  let vname = virtualFile || game.virtualFile || "";
+  if (directBytes) {
+    curBytes = directBytes;
+    curQuestSha = questSha256 || game.sha256 || "";
+    if (!vname) vname = game.origName || "quest.qst";
+    saved = fresh ? null : readLocalSave(game.id);
+  } else {
+    const questUrl = apiMode ? `./api/quest/${encodeURIComponent(game.id)}` : `../games/${game.file}`;
+    const [res, initSave] = await Promise.all([
+      fetch(questUrl, { headers: apiMode ? apiHeaders() : undefined }),
+      fresh ? Promise.resolve(null) : fetchInitialSave(game.id),
+    ]);
+    if (mySeq !== startGameSeq) return;
+    if (!res.ok) throw new Error(`HTTP ${res.status} при загрузке ${game.title || game.id}`);
+    const fetchedBytes = new Uint8Array(await res.arrayBuffer());
+    if (mySeq !== startGameSeq) return;
+    curBytes = fetchedBytes;
+    curQuestSha = res.headers.get("x-quest-sha256") || "";
+    const hdrName = res.headers.get("x-quest-filename");
+    vname = hdrName
+      ? decodeURIComponent(hdrName)
+      : ((game.file || `${game.id}.qst`).split("/").pop() || "quest.qst");
+    saved = initSave;
+  }
   perf.fetchMs = performance.now() - tf0;
 
   const tl0 = performance.now();
@@ -1761,40 +1784,48 @@ async function startGame(game, { fresh = false } = {}) {
 
   const ending = detectEnding(curGame, screen);
   if (ending) curGame.completed = true;
+  if (game.isLocal && screen?.title) {
+    game.title = String(screen.title).trim() || game.title;
+    document.title = game.title;
+  }
   const initLoc = primaryScreenLoc(screen);
-  playlog.startRun({
-    gameId: game.id,
-    questSha256: curQuestSha,
-    virtualFile: vname,
-    engineVer: typeof core.version === "function" ? core.version() : "",
-    seed: runSeed,
-    fresh: isFreshRun,
-  });
-  if (isFreshRun) {
-    const initErr = Array.isArray(screen?.errors) && screen.errors.length > 0
-      ? screen.errors.join(" | ")
-      : "";
-    playlog.recordEvent({
-      eventType: fresh ? "restart" : "start",
-      turn: curTurn,
-      locFrom: "",
-      locTo: initLoc,
-      visitedLocs: Array.isArray(screen?.visited_locs) ? screen.visited_locs : [],
-      vmState: screen?.state || "",
-      vmError: initErr,
-      endingKind: ending?.source || "",
-      endingLoc: ending?.label || (ending ? initLoc : ""),
-      latencyMs: perf.stepMs,
-      immediate: true,
+  if (!game.isLocal) {
+    playlog.startRun({
+      gameId: game.id,
+      questSha256: curQuestSha,
+      virtualFile: vname,
+      engineVer: typeof core.version === "function" ? core.version() : "",
+      seed: runSeed,
+      fresh: isFreshRun,
     });
-  } else {
-    playlog.setContext(initLoc, curTurn);
+    if (isFreshRun) {
+      const initErr = Array.isArray(screen?.errors) && screen.errors.length > 0
+        ? screen.errors.join(" | ")
+        : "";
+      playlog.recordEvent({
+        eventType: fresh ? "restart" : "start",
+        turn: curTurn,
+        locFrom: "",
+        locTo: initLoc,
+        visitedLocs: Array.isArray(screen?.visited_locs) ? screen.visited_locs : [],
+        vmState: screen?.state || "",
+        vmError: initErr,
+        endingKind: ending?.source || "",
+        endingLoc: ending?.label || (ending ? initLoc : ""),
+        latencyMs: perf.stepMs,
+        immediate: true,
+      });
+    } else {
+      playlog.setContext(initLoc, curTurn);
+    }
   }
   persistLocalSave(game.id, sess);
-  if (fresh) {
-    scheduleRemoteSave(curGame, sess, screen, ending, { resetSlots: true, immediate: true });
-  } else if (!saved?.state) {
-    scheduleRemoteSave(curGame, sess, screen, ending, { immediate: Boolean(ending) });
+  if (!game.isLocal) {
+    if (fresh) {
+      scheduleRemoteSave(curGame, sess, screen, ending, { resetSlots: true, immediate: true });
+    } else if (!saved?.state) {
+      scheduleRemoteSave(curGame, sess, screen, ending, { immediate: Boolean(ending) });
+    }
   }
   syncTopBarTitle();
   renderScreen(screen, { isInitial: true });
@@ -1803,6 +1834,292 @@ async function startGame(game, { fresh = false } = {}) {
     `start=${perf.stepMs.toFixed(2)}ms dom=${perf.renderMs.toFixed(2)}ms`
   );
 }
+
+/* ===================== Открытие локальных файлов, Drag-and-Drop и загрузка по URL ===================== */
+
+const LOCAL_QUEST_EXTS = new Set([".qst", ".qs1", ".qs2", ".qsz", ".zip", ".rar", ".7z"]);
+
+function getFileExtLower(name) {
+  const s = String(name || "").trim();
+  const dot = s.lastIndexOf(".");
+  return dot >= 0 ? s.slice(dot).toLowerCase() : "";
+}
+
+function stripExtName(name) {
+  const base = String(name || "Квест").replace(/^.*[\\/]/, "");
+  const dot = base.lastIndexOf(".");
+  return (dot > 0 ? base.slice(0, dot) : base) || "Квест";
+}
+
+function makeLocalGameId(name, size, sha = "") {
+  if (sha) return `local:${sha.slice(0, 12)}`;
+  const slug = stripExtName(name).toLowerCase().replace(/[^a-z0-9а-яё_-]+/gi, "_").slice(0, 32) || "file";
+  return `local:${slug}_${Number(size) || 0}`;
+}
+
+function showImportStatus(msg, { isErr = false, busy = false } = {}) {
+  libraryCtrl.setOpenStatus(msg, { isErr, busy });
+  if (!libraryOpen && isErr && elLog) {
+    const box = document.createElement("div");
+    box.className = "u-error";
+    box.textContent = msg;
+    elLog.appendChild(box);
+    box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+}
+
+async function convertArchiveViaServer(bytes, origName) {
+  const res = await fetch("./api/import-file", {
+    method: "POST",
+    headers: apiHeaders({
+      "content-type": "application/octet-stream",
+      "x-filename": encodeURIComponent(origName),
+    }),
+    body: bytes,
+  });
+  if (!res.ok) {
+    const errJson = await res.json().catch(() => null);
+    throw new Error(errJson?.error || `Ошибка распаковки (HTTP ${res.status})`);
+  }
+  const outBytes = new Uint8Array(await res.arrayBuffer());
+  const vname = decodeURIComponent(res.headers.get("x-quest-filename") || "") || "quest.qsz";
+  const title = decodeURIComponent(res.headers.get("x-quest-title") || "") || stripExtName(origName);
+  const sha = res.headers.get("x-quest-sha256") || "";
+  return { bytes: outBytes, virtualFile: vname, title, sha };
+}
+
+async function openLocalFile(file) {
+  if (!file) return;
+  const origName = String(file.name || "quest.qst");
+  const ext = getFileExtLower(origName);
+  if (!LOCAL_QUEST_EXTS.has(ext)) {
+    showImportStatus(`Формат «${ext || "без расширения"}» не поддерживается (.qst, .qs1, .qs2, .qsz, .zip, .rar, .7z).`, { isErr: true });
+    return;
+  }
+  if (file.size > 20 * 1024 * 1024) {
+    showImportStatus("Файл больше 20 МБ.", { isErr: true });
+    return;
+  }
+
+  try {
+    showImportStatus(`Открываю ${origName}…`, { busy: true });
+    const rawBytes = new Uint8Array(await file.arrayBuffer());
+    if (!rawBytes.length) {
+      showImportStatus("Файл пуст.", { isErr: true });
+      return;
+    }
+
+    let questBytes = rawBytes;
+    let virtualFile = ext === ".zip" ? `${stripExtName(origName)}.qsz` : origName;
+    let title = stripExtName(origName);
+    let sha = "";
+
+    if (ext === ".rar" || ext === ".7z") {
+      if (!apiMode) {
+        showImportStatus("Форматы .rar и .7z требуют подключения к серверу.", { isErr: true });
+        return;
+      }
+      showImportStatus(`Распаковываю ${origName}…`, { busy: true });
+      const conv = await convertArchiveViaServer(rawBytes, origName);
+      questBytes = conv.bytes;
+      virtualFile = conv.virtualFile;
+      title = conv.title || title;
+      sha = conv.sha;
+    } else if (ext === ".zip" && apiMode) {
+      await ensureCore();
+      const probe = core.createSession({ maxSteps: 1000, autoSkipPause: true, seed: 1 });
+      let directOk = false;
+      try {
+        directOk = Boolean(probe.loadQuest(virtualFile, rawBytes).ok);
+      } finally {
+        probe.destroy();
+      }
+      if (!directOk) {
+        showImportStatus(`Распаковываю архив ${origName}…`, { busy: true });
+        const conv = await convertArchiveViaServer(rawBytes, origName);
+        questBytes = conv.bytes;
+        virtualFile = conv.virtualFile;
+        title = conv.title || title;
+        sha = conv.sha;
+      }
+    }
+
+    const localGame = {
+      id: makeLocalGameId(origName, questBytes.length, sha),
+      title,
+      origName,
+      virtualFile,
+      sha256: sha,
+      isLocal: true,
+      isUserUpload: true,
+    };
+    showImportStatus("");
+    prepareGameSwitch();
+    await startGame(localGame, { preloadedBytes: questBytes, virtualFile, questSha256: sha });
+  } catch (err) {
+    console.error("[playqst-web] openLocalFile error:", err);
+    showImportStatus(String(err?.message || err), { isErr: true });
+    if (!libraryOpen && !sess) showLibrary();
+  }
+}
+
+function openUrlChoicesSheet(host, links) {
+  const frag = document.createDocumentFragment();
+  for (const item of links) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "u-btn";
+    btn.textContent = item.label || item.filename || item.url;
+    btn.addEventListener("click", () => {
+      closeSheet();
+      openQuestUrl(item.url, false);
+    });
+    frag.appendChild(btn);
+  }
+  overlays.openSheet(`Найдено на ${host}`, frag, null, "urlpick", `Выберите файл (${links.length})`);
+}
+
+async function openQuestUrl(rawUrl, allowPageScan = true) {
+  const clean = String(rawUrl || "").trim();
+  if (!clean) return;
+  if (!/^https?:\/\//i.test(clean)) {
+    showImportStatus("Ссылка должна начинаться с http:// или https://", { isErr: true });
+    return;
+  }
+  if (!apiMode) {
+    showImportStatus("Загрузка по ссылке работает только с сервером (textgames.top).", { isErr: true });
+    return;
+  }
+
+  try {
+    showImportStatus("Загружаю по ссылке…", { busy: true });
+    const res = await fetch("./api/import-url", {
+      method: "POST",
+      headers: apiHeaders({ "content-type": "application/json" }),
+      body: JSON.stringify({ url: clean, allowPageScan }),
+    });
+    const ct = (res.headers.get("content-type") || "").toLowerCase();
+    if (!res.ok) {
+      const errJson = ct.includes("application/json") ? await res.json().catch(() => null) : null;
+      throw new Error(errJson?.error || `Ошибка загрузки (HTTP ${res.status})`);
+    }
+    if (ct.includes("application/json")) {
+      const data = await res.json();
+      showImportStatus("");
+      if (data?.kind === "choices" && Array.isArray(data.links) && data.links.length) {
+        openUrlChoicesSheet(data.host || "сайте", data.links);
+        return;
+      }
+      throw new Error(data?.error || "Не удалось получить файл по ссылке.");
+    }
+
+    const questBytes = new Uint8Array(await res.arrayBuffer());
+    const vname = decodeURIComponent(res.headers.get("x-quest-filename") || "") || "quest.qst";
+    const title = decodeURIComponent(res.headers.get("x-quest-title") || "") || stripExtName(vname);
+    const sha = res.headers.get("x-quest-sha256") || "";
+    const srcUrl = decodeURIComponent(res.headers.get("x-quest-source-url") || "") || clean;
+
+    const localGame = {
+      id: makeLocalGameId(vname, questBytes.length, sha),
+      title,
+      origName: vname,
+      virtualFile: vname,
+      sha256: sha,
+      sourceUrl: srcUrl,
+      isLocal: true,
+      isUserUpload: true,
+    };
+    showImportStatus("");
+    prepareGameSwitch();
+    await startGame(localGame, { preloadedBytes: questBytes, virtualFile: vname, questSha256: sha });
+  } catch (err) {
+    console.error("[playqst-web] openQuestUrl error:", err);
+    showImportStatus(String(err?.message || err), { isErr: true });
+    if (!libraryOpen && !sess) showLibrary();
+  }
+}
+
+elFileInput?.addEventListener("change", () => {
+  const f = elFileInput.files?.[0];
+  if (f) void openLocalFile(f);
+  elFileInput.value = "";
+});
+
+let dragDepth = 0;
+
+function setDropOverlayVisible(show) {
+  if (!elDropOverlay) return;
+  elDropOverlay.classList.toggle("hidden", !show);
+  elDropOverlay.setAttribute("aria-hidden", show ? "false" : "true");
+}
+
+function hasDroppablePayload(dt) {
+  if (!dt || !dt.types) return false;
+  const types = Array.from(dt.types);
+  return types.includes("Files") || types.includes("text/uri-list") || types.includes("text/plain");
+}
+
+window.addEventListener("dragenter", (ev) => {
+  if (!hasDroppablePayload(ev.dataTransfer)) return;
+  ev.preventDefault();
+  dragDepth++;
+  setDropOverlayVisible(true);
+});
+
+window.addEventListener("dragover", (ev) => {
+  if (!hasDroppablePayload(ev.dataTransfer)) return;
+  ev.preventDefault();
+  if (ev.dataTransfer) ev.dataTransfer.dropEffect = "copy";
+});
+
+window.addEventListener("dragleave", (ev) => {
+  if (!dragDepth) return;
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) setDropOverlayVisible(false);
+});
+
+window.addEventListener("blur", () => {
+  dragDepth = 0;
+  setDropOverlayVisible(false);
+});
+
+window.addEventListener("drop", (ev) => {
+  if (!hasDroppablePayload(ev.dataTransfer)) return;
+  ev.preventDefault();
+  dragDepth = 0;
+  setDropOverlayVisible(false);
+  const dt = ev.dataTransfer;
+  const file = dt?.files?.[0];
+  if (file) {
+    void openLocalFile(file);
+    return;
+  }
+  const rawUri = (dt?.getData("text/uri-list") || dt?.getData("text/plain") || "").trim();
+  const firstLine = rawUri.split(/\r?\n/).find((ln) => ln && !ln.startsWith("#")) || "";
+  if (/^https?:\/\//i.test(firstLine)) {
+    void openQuestUrl(firstLine, true);
+  }
+});
+
+window.addEventListener("paste", (ev) => {
+  const ae = document.activeElement;
+  if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable)) {
+    return;
+  }
+  const cd = ev.clipboardData;
+  if (!cd) return;
+  const file = cd.files?.[0];
+  if (file) {
+    ev.preventDefault();
+    void openLocalFile(file);
+    return;
+  }
+  const txt = String(cd.getData("text/plain") || "").trim();
+  if (/^https?:\/\/\S+$/i.test(txt)) {
+    ev.preventDefault();
+    void openQuestUrl(txt, true);
+  }
+});
 
 /* ===================== События жизненного цикла и горячие клавиши ===================== */
 

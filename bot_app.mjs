@@ -1957,6 +1957,8 @@ export const putMiniAppSave = miniAppApi.putMiniAppSave;
 export const putMiniAppMark = miniAppApi.putMiniAppMark;
 export const postMiniAppAudit = miniAppApi.postMiniAppAudit;
 export const postMiniAppFeedback = miniAppApi.postMiniAppFeedback;
+export const postMiniAppImportUrl = miniAppApi.postMiniAppImportUrl;
+export const postMiniAppImportFile = miniAppApi.postMiniAppImportFile;
 
 /* ===================== Реакции, заметки игроков и /admin /bug ===================== */
 

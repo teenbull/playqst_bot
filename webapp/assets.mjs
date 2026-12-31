@@ -102,6 +102,7 @@ export function createAssetResolver({
       if (game.isUserUpload || !game.id) return "";
       return `./api/asset/${encodeURIComponent(game.id)}/${encoded}`;
     }
+    if (game.isLocal || !game.file) return "";
     const fileStr = String(game.file || "").replace(/\\/g, "/");
     const slash = fileStr.lastIndexOf("/");
     const dir = slash >= 0 ? fileStr.slice(0, slash) : "";
@@ -141,6 +142,7 @@ export function createAssetResolver({
       const encoded = norm.split("/").map(encodeURIComponent).join("/");
       return `./api/asset/${encodeURIComponent(game.id)}/${encoded}`;
     }
+    if (game.isLocal || !game.file) return "";
     const mp3Rel = `${stem}.mp3`;
     const encoded = mp3Rel.split("/").map(encodeURIComponent).join("/");
     const fileStr = String(game.file || "").replace(/\\/g, "/");

@@ -122,6 +122,20 @@
     <div id="sheet-body" class="sheet-body"></div>
   </section>
 
+  <input id="file-input" type="file" accept=".qst,.qs1,.qs2,.qsz,.zip,.rar,.7z" class="hidden" aria-hidden="true">
+
+  <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+    <div class="drop-card">
+      <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/>
+        <line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+      <div class="drop-title">Отпустите файл квеста или ссылку</div>
+      <div class="drop-sub">.qst · .qs1 · .qs2 · .qsz · .zip · .rar · .7z</div>
+    </div>
+  </div>
+
   <div id="bench" class="bench hidden"></div>
 
   <script type="module" src="app.mjs"></script>

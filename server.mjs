@@ -24,6 +24,10 @@ const WEBAPP_DIR = process.env.WEBAPP_DIR || path.join(__dirname, "webapp");
 const WASM_DIR = process.env.DEPLOY_WASM_DIR || path.join(__dirname, "deploy", "wasm");
 const MAX_BODY_BYTES = 1024 * 1024;
 const MAX_SAVE_BODY_BYTES = 6 * 1024 * 1024;
+const MAX_IMPORT_BODY_BYTES = 20 * 1024 * 1024;
+const IMPORT_RATE_WINDOW_MS = 60 * 1000;
+const IMPORT_RATE_MAX = 15;
+const importRateMap = new Map();
 const BOT_TOKEN = (process.env.TG_BOT_TOKEN || "").trim();
 const WEBHOOK_SECRET = (process.env.TG_WEBHOOK_SECRET || "").trim();
 const APP_MODULE_PATH = process.env.BOT_APP_MODULE || path.join(__dirname, "bot_app.mjs");
@@ -337,6 +341,53 @@ function serveAssetFile(req, res, asset, headOnly = false) {
   stream.pipe(res);
 }
 
+function getClientIp(req) {
+  const xff = String(req?.headers?.["x-forwarded-for"] || "").split(",")[0].trim();
+  return xff || req?.socket?.remoteAddress || "unknown";
+}
+
+function checkImportRateLimit(req) {
+  const now = Date.now();
+  if (importRateMap.size > 500) {
+    for (const [k, rec] of importRateMap.entries()) {
+      if (now >= rec.resetAt) importRateMap.delete(k);
+    }
+  }
+  const ip = getClientIp(req);
+  let rec = importRateMap.get(ip);
+  if (!rec || now >= rec.resetAt) {
+    rec = { count: 0, resetAt: now + IMPORT_RATE_WINDOW_MS };
+    importRateMap.set(ip, rec);
+  }
+  rec.count++;
+  if (rec.count > IMPORT_RATE_MAX) {
+    throw Object.assign(
+      new Error("Слишком много запросов на загрузку. Подождите минуту и попробуйте снова."),
+      { statusCode: 429, userError: true }
+    );
+  }
+}
+
+function readRawBody(req, maxBytes = MAX_IMPORT_BODY_BYTES) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on("data", (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(Object.assign(new Error("Файл превышает допустимый размер."), { statusCode: 413, userError: true }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      resolve(new Uint8Array(Buffer.concat(chunks)));
+    });
+    req.on("error", reject);
+  });
+}
+
 function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -546,6 +597,44 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 200, result, noStore);
         }
 
+        if (req.method === "POST" && subPath === "api/import-url") {
+          checkImportRateLimit(req);
+          const body = await readJsonBody(req, MAX_BODY_BYTES);
+          const allowScan = body?.allowPageScan !== false;
+          const result = await handlers.postMiniAppImportUrl(body?.url || "", allowScan);
+          if (result.kind === "choices") {
+            return sendJson(res, 200, { ok: true, ...result }, noStore);
+          }
+          res.writeHead(200, {
+            "content-type": "application/octet-stream",
+            "content-length": result.bytes.length,
+            "x-quest-filename": encodeURIComponent(result.virtualFile || "quest.qst"),
+            "x-quest-title": encodeURIComponent(result.title || ""),
+            "x-quest-sha256": result.sha256 || "",
+            "x-quest-source-url": encodeURIComponent(result.sourceUrl || ""),
+            "cache-control": "no-store",
+          });
+          res.end(Buffer.from(result.bytes));
+          return;
+        }
+
+        if (req.method === "POST" && subPath === "api/import-file") {
+          checkImportRateLimit(req);
+          const rawName = decodeUriSegment(String(req.headers["x-filename"] || "archive.zip"));
+          const rawBytes = await readRawBody(req, MAX_IMPORT_BODY_BYTES);
+          const result = await handlers.postMiniAppImportFile(rawBytes, rawName);
+          res.writeHead(200, {
+            "content-type": "application/octet-stream",
+            "content-length": result.bytes.length,
+            "x-quest-filename": encodeURIComponent(result.virtualFile || "quest.qst"),
+            "x-quest-title": encodeURIComponent(result.title || ""),
+            "x-quest-sha256": result.sha256 || "",
+            "cache-control": "no-store",
+          });
+          res.end(Buffer.from(result.bytes));
+          return;
+        }
+
         return sendJson(res, 404, { ok: false, error: "api_not_found" });
       }
 
@@ -556,7 +645,7 @@ const server = http.createServer(async (req, res) => {
       }
       return sendJson(res, 405, { ok: false, error: "method_not_allowed" });
     } catch (err) {
-      const code = Number(err?.statusCode) || 500;
+      const code = Number(err?.statusCode) || (err?.userError ? 400 : 500);
       if (code >= 500) console.error("[playqst-bot] webapp error:", redact(err?.stack || err));
       return sendJson(res, code, { ok: false, error: err?.message || "internal_error" });
     }

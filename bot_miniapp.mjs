@@ -6,7 +6,13 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { sha256Hex } from "./bot_uploads.mjs";
+import { sha256Hex, toVirtualQuestName } from "./bot_uploads.mjs";
+import {
+  convertArchiveToQuestBytes,
+  extractQuestLinksFromHtml,
+  fetchSafeUrl,
+  needsArchiveConversion,
+} from "./bot_import.mjs";
 import { isScreenFinished } from "./bot_catalog.mjs";
 import { getGameDisplayName, primaryScreenLoc } from "./bot_render.mjs";
 
@@ -607,6 +613,123 @@ export function createMiniAppApi({
     return resolveSafeAssetPath(gameDir, relPath);
   }
 
+  async function postMiniAppImportUrl(rawUrl, allowPageScan = true) {
+    const cfg = getBotConfig();
+    if (!cfg?.urlImport?.enabled) {
+      throw Object.assign(new Error("Загрузка по ссылке временно отключена."), { statusCode: 403, userError: true });
+    }
+    const cleanUrl = String(rawUrl || "").trim();
+    if (!cleanUrl) {
+      throw Object.assign(new Error("Укажите ссылку http:// или https://."), { statusCode: 400, userError: true });
+    }
+
+    const fetched = await fetchSafeUrl(cleanUrl, cfg.urlImport);
+    if (!fetched.bytes || fetched.bytes.length === 0) {
+      throw Object.assign(new Error("По ссылке получен пустой ответ."), { statusCode: 400, userError: true });
+    }
+
+    if (fetched.isHtml) {
+      if (!allowPageScan) {
+        throw Object.assign(new Error("По ссылке открылась HTML-страница, а не файл квеста."), { statusCode: 400, userError: true });
+      }
+      const links = extractQuestLinksFromHtml(
+        fetched.bytes,
+        fetched.finalUrl,
+        cfg.uploads.allowedExtensions,
+        cfg.urlImport.maxPageChoices
+      );
+      if (links.length === 0) {
+        throw Object.assign(new Error("На этой странице не найдено ссылок на файлы квестов."), { statusCode: 404, userError: true });
+      }
+      if (links.length === 1) {
+        return postMiniAppImportUrl(links[0].url, false);
+      }
+      return {
+        kind: "choices",
+        host: fetched.host,
+        pageUrl: fetched.finalUrl,
+        links,
+      };
+    }
+
+    const ext = (fetched.detectedExt || path.extname(fetched.filename || "").toLowerCase() || ".qst").toLowerCase();
+    if (!cfg.uploads.allowedExtensions.includes(ext)) {
+      const allowedStr = cfg.uploads.allowedExtensions.join(", ");
+      throw Object.assign(
+        new Error(`Формат ${ext || "без расширения"} не поддерживается (разрешены: ${allowedStr}).`),
+        { statusCode: 400, userError: true }
+      );
+    }
+
+    const origName = path.basename(
+      path.extname(fetched.filename || "") ? fetched.filename : `${fetched.filename || "quest"}${ext}`
+    );
+    let questBytes = fetched.bytes;
+    let virtualFile = toVirtualQuestName(origName, ext);
+
+    if (needsArchiveConversion(ext) || ext === ".zip") {
+      try {
+        const conv = await convertArchiveToQuestBytes(fetched.bytes, origName, ext, cfg);
+        questBytes = conv.bytes;
+        virtualFile = conv.virtualName;
+      } catch (err) {
+        if (needsArchiveConversion(ext)) throw err;
+        /* Для обычного .zip оставляем как .qsz, если распаковщик не понадобился */
+      }
+    }
+
+    const stem = path.basename(origName, path.extname(origName)) || "Квест";
+    return {
+      kind: "quest",
+      bytes: questBytes,
+      virtualFile,
+      origName,
+      title: stem,
+      sha256: sha256Hex(questBytes),
+      sourceUrl: fetched.finalUrl,
+    };
+  }
+
+  async function postMiniAppImportFile(rawBytes, origName) {
+    const cfg = getBotConfig();
+    if (!cfg?.uploads?.enabled) {
+      throw Object.assign(new Error("Загрузка файлов отключена."), { statusCode: 403, userError: true });
+    }
+    const cleanName = path.basename(String(origName || "archive.zip").trim() || "archive.zip");
+    const ext = path.extname(cleanName).toLowerCase();
+    if (!cfg.uploads.allowedExtensions.includes(ext)) {
+      const allowedStr = cfg.uploads.allowedExtensions.join(", ");
+      throw Object.assign(
+        new Error(`Формат ${ext || "без расширения"} не поддерживается (разрешены: ${allowedStr}).`),
+        { statusCode: 400, userError: true }
+      );
+    }
+    if (!rawBytes || rawBytes.length === 0) {
+      throw Object.assign(new Error("Файл пуст."), { statusCode: 400, userError: true });
+    }
+    if (rawBytes.length > cfg.uploads.maxFileBytes) {
+      throw Object.assign(new Error("Файл превышает допустимый размер."), { statusCode: 413, userError: true });
+    }
+
+    let questBytes = rawBytes;
+    let virtualFile = toVirtualQuestName(cleanName, ext);
+    if (needsArchiveConversion(ext) || ext === ".zip") {
+      const conv = await convertArchiveToQuestBytes(rawBytes, cleanName, ext, cfg);
+      questBytes = conv.bytes;
+      virtualFile = conv.virtualName;
+    }
+
+    const stem = path.basename(cleanName, path.extname(cleanName)) || "Квест";
+    return {
+      kind: "quest",
+      bytes: questBytes,
+      virtualFile,
+      origName: cleanName,
+      title: stem,
+      sha256: sha256Hex(questBytes),
+    };
+  }
+
   return {
     syncMiniAppMenuButton,
     getMiniAppCatalog,
@@ -617,5 +740,7 @@ export function createMiniAppApi({
     putMiniAppMark,
     postMiniAppAudit,
     postMiniAppFeedback,
+    postMiniAppImportUrl,
+    postMiniAppImportFile,
   };
 }

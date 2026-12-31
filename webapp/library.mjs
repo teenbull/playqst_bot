@@ -25,6 +25,24 @@ function makeBookmarkSvg(filled) {
   return svg;
 }
 
+function makeFolderSvg() {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "16");
+  svg.setAttribute("height", "16");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.9");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS(ns, "path");
+  p.setAttribute("d", "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z");
+  svg.appendChild(p);
+  return svg;
+}
+
 export function createLibraryController({
   elLibrary,
   elStage,
@@ -38,10 +56,32 @@ export function createLibraryController({
   toggleGameFav,
   onHideLibrary,
   onStartGame,
+  onPickFile = null,
+  onOpenUrl = null,
 }) {
   let libTab = "recent";
   let libCat = "all";
   let libQuery = "";
+  let openUrlValue = "";
+  let openStatusText = "";
+  let openStatusIsErr = false;
+  let openBusy = false;
+  let statusElRef = null;
+  let urlSubmitBtnRef = null;
+  let urlInputRef = null;
+
+  function setOpenStatus(text = "", { isErr = false, busy = false } = {}) {
+    openStatusText = String(text || "");
+    openStatusIsErr = Boolean(isErr);
+    openBusy = Boolean(busy);
+    if (statusElRef) {
+      statusElRef.textContent = openStatusText;
+      statusElRef.classList.toggle("is-err", openStatusIsErr);
+      statusElRef.classList.toggle("hidden", !openStatusText);
+    }
+    if (urlSubmitBtnRef) urlSubmitBtnRef.disabled = openBusy;
+    if (urlInputRef) urlInputRef.disabled = openBusy;
+  }
 
   function listRecentGames() {
     const catalog = getCatalog();
@@ -283,9 +323,90 @@ export function createLibraryController({
       const rawGreet = String(catalog?.webGreeting || catalog?.greeting || "").trim();
       hDesc.textContent = rawGreet && !/прямо в чате/i.test(rawGreet)
         ? rawGreet
-        : "Интерактивные текстовые квесты URQ. Прогресс сохраняется автоматически и синхронизируется с чат-ботом. Свой файл (.qst, .qsz, .zip, .rar) можно прислать боту в чат.";
+        : "Интерактивные текстовые квесты URQ. Откройте игру из каталога, перетащите свой файл в окно или вставьте ссылку.";
       hero.append(hTitle, hDesc);
       frag.appendChild(hero);
+    }
+
+    if (onPickFile || (onOpenUrl && isApiMode())) {
+      const openWrap = document.createElement("div");
+      openWrap.className = "lib-open-wrap";
+
+      const openBar = document.createElement("div");
+      openBar.className = "lib-open-bar";
+
+      if (onPickFile) {
+        const fileBtn = document.createElement("button");
+        fileBtn.type = "button";
+        fileBtn.className = "lib-open-file-btn";
+        fileBtn.title = "Открыть файл с устройства или перетащить в окно (.qst, .qsz, .zip, .rar, .7z)";
+        fileBtn.setAttribute("aria-label", "Открыть файл квеста");
+        fileBtn.appendChild(makeFolderSvg());
+        const lbl = document.createElement("span");
+        lbl.textContent = "Файл";
+        fileBtn.appendChild(lbl);
+        fileBtn.addEventListener("click", () => onPickFile());
+        openBar.appendChild(fileBtn);
+      }
+
+      if (onOpenUrl && isApiMode()) {
+        const form = document.createElement("form");
+        form.className = "lib-open-url-form";
+
+        const inp = document.createElement("input");
+        inp.type = "url";
+        inp.className = "lib-open-url-input";
+        inp.placeholder = "Ссылка на квест (https://…)";
+        inp.autocomplete = "off";
+        inp.spellcheck = false;
+        inp.value = openUrlValue;
+        inp.disabled = openBusy;
+        inp.addEventListener("input", () => {
+          openUrlValue = inp.value;
+          if (openStatusIsErr) setOpenStatus("");
+        });
+        urlInputRef = inp;
+
+        const goBtn = document.createElement("button");
+        goBtn.type = "submit";
+        goBtn.className = "lib-open-url-btn";
+        goBtn.textContent = "→";
+        goBtn.title = "Открыть квест по ссылке";
+        goBtn.setAttribute("aria-label", "Открыть квест по ссылке");
+        goBtn.disabled = openBusy;
+        urlSubmitBtnRef = goBtn;
+
+        form.addEventListener("submit", (ev) => {
+          ev.preventDefault();
+          const u = inp.value.trim();
+          if (!u) {
+            inp.focus();
+            return;
+          }
+          openUrlValue = u;
+          onOpenUrl(u);
+        });
+
+        form.append(inp, goBtn);
+        openBar.appendChild(form);
+      } else {
+        urlInputRef = null;
+        urlSubmitBtnRef = null;
+      }
+
+      openWrap.appendChild(openBar);
+
+      const stEl = document.createElement("div");
+      stEl.className = "lib-open-status" + (openStatusIsErr ? " is-err" : "") + (openStatusText ? "" : " hidden");
+      stEl.textContent = openStatusText;
+      statusElRef = stEl;
+      openWrap.appendChild(stEl);
+
+      frag.appendChild(openWrap);
+    } else {
+      statusElRef = null;
+      urlInputRef = null;
+      urlSubmitBtnRef = null;
     }
 
     const tabs = document.createElement("div");
@@ -482,5 +603,5 @@ export function createLibraryController({
     }
   }
 
-  return { render, listRecentGames, filterByQuery, filterByCat };
+  return { render, listRecentGames, filterByQuery, filterByCat, setOpenStatus };
 }
