@@ -447,9 +447,22 @@ const server = http.createServer(async (req, res) => {
         if (req.method === "GET" && subPath.startsWith("api/quest/")) {
           const questId = decodeUriSegment(subPath.slice("api/quest/".length));
           const pkg = await handlers.getMiniAppQuestBytes(api, auth?.chatId || 0, questId);
+          const etag = pkg.sha256 ? `"${pkg.sha256}"` : "";
+          const inm = String(req?.headers?.["if-none-match"] || "");
+          if (etag && inm && inm.includes(etag)) {
+            res.writeHead(304, {
+              "etag": etag,
+              "x-quest-filename": encodeURIComponent(pkg.virtualFile),
+              "x-quest-sha256": pkg.sha256,
+              "cache-control": "private, max-age=300",
+            });
+            res.end();
+            return;
+          }
           res.writeHead(200, {
             "content-type": "application/octet-stream",
             "content-length": pkg.bytes.length,
+            ...(etag ? { "etag": etag } : {}),
             "x-quest-filename": encodeURIComponent(pkg.virtualFile),
             "x-quest-sha256": pkg.sha256,
             "cache-control": "private, max-age=300",

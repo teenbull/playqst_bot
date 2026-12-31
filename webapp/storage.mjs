@@ -207,6 +207,7 @@ export function createRemoteSaver({
   getTurn,
   getQuestSha,
   getAuditRunId = null,
+  getClientRunKey = null,
   apiHeaders,
   fetchFn = globalThis.fetch,
   debounceMs = SAVE_DEBOUNCE_MS,
@@ -271,6 +272,7 @@ export function createRemoteSaver({
     const addDelta = Math.max(0, Math.round(Number(deltaPlayMs) || 0));
     const keepReset = Boolean(resetSlots || (sameGame && pending.payload.resetSlots));
     const runId = typeof getAuditRunId === "function" ? (Number(getAuditRunId()) || 0) : 0;
+    const runKey = typeof getClientRunKey === "function" ? String(getClientRunKey() || "") : "";
 
     pending = {
       gameId: game.id,
@@ -284,6 +286,7 @@ export function createRemoteSaver({
         quest_sha256: getQuestSha(),
         delta_play_ms: prevDelta + addDelta,
         audit_run_id: runId,
+        client_run_key: runKey,
         resetSlots: keepReset,
         slots: mergedSlots,
       },

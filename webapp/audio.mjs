@@ -33,6 +33,8 @@ export function createAudioController({
 
   let voiceEl = null;
   let voiceVol = 255;
+  let voicePausedByBg = false;
+  let pendingUnlockVoice = false;
 
   const sfxList = [];
   const fadingOut = new Set();
@@ -204,7 +206,7 @@ export function createAudioController({
     el.preload = "auto";
     const vol = clampVol255(volume, 255);
     applyElVolume(el, vol);
-    const entry = { fileKey: cleanFile.toLowerCase(), el, vol };
+    const entry = { fileKey: cleanFile.toLowerCase(), el, vol, pausedByBg: false, pendingUnlock: false };
     const onDone = () => {
       if (!el.loop) {
         removeSfxEntry(entry);
@@ -217,7 +219,9 @@ export function createAudioController({
       disposeEl(el);
     });
     sfxList.push(entry);
-    safePlay(el);
+    safePlay(el, () => {
+      if (sfxList.includes(entry)) entry.pendingUnlock = true;
+    });
     return true;
   }
 
@@ -232,6 +236,8 @@ export function createAudioController({
   }
 
   function stopVoice() {
+    voicePausedByBg = false;
+    pendingUnlockVoice = false;
     if (!voiceEl) return;
     disposeEl(voiceEl);
     voiceEl = null;
@@ -249,16 +255,22 @@ export function createAudioController({
     el.preload = "auto";
     voiceEl = el;
     voiceVol = clampVol255(volume, 255);
+    voicePausedByBg = false;
+    pendingUnlockVoice = false;
     applyElVolume(el, voiceVol);
     const clearIfCur = () => {
       if (voiceEl === el) {
         voiceEl = null;
+        voicePausedByBg = false;
+        pendingUnlockVoice = false;
         disposeEl(el);
       }
     };
     el.addEventListener?.("ended", clearIfCur);
     el.addEventListener?.("error", clearIfCur);
-    safePlay(el);
+    safePlay(el, () => {
+      if (voiceEl === el) pendingUnlockVoice = true;
+    });
     return true;
   }
 
@@ -334,11 +346,21 @@ export function createAudioController({
       }
     }
     if (voiceEl && !voiceEl.paused) {
-      try { voiceEl.pause(); } catch { /* ignore */ }
+      try {
+        voiceEl.pause();
+        voicePausedByBg = true;
+      } catch {
+        /* ignore */
+      }
     }
     for (const s of sfxList) {
       if (s.el && !s.el.paused) {
-        try { s.el.pause(); } catch { /* ignore */ }
+        try {
+          s.el.pause();
+          s.pausedByBg = true;
+        } catch {
+          /* ignore */
+        }
       }
     }
   }
@@ -350,6 +372,20 @@ export function createAudioController({
         pendingUnlockMusic = true;
       });
     }
+    if (voiceEl && voicePausedByBg) {
+      voicePausedByBg = false;
+      safePlay(voiceEl, () => {
+        pendingUnlockVoice = true;
+      });
+    }
+    for (const s of sfxList) {
+      if (s.el && s.pausedByBg) {
+        s.pausedByBg = false;
+        safePlay(s.el, () => {
+          s.pendingUnlock = true;
+        });
+      }
+    }
   }
 
   function unlock() {
@@ -358,6 +394,20 @@ export function createAudioController({
       safePlay(musicEl, () => {
         pendingUnlockMusic = true;
       });
+    }
+    if (pendingUnlockVoice && voiceEl && !voicePausedByBg) {
+      pendingUnlockVoice = false;
+      safePlay(voiceEl, () => {
+        pendingUnlockVoice = true;
+      });
+    }
+    for (const s of sfxList) {
+      if (s.pendingUnlock && s.el && !s.pausedByBg) {
+        s.pendingUnlock = false;
+        safePlay(s.el, () => {
+          s.pendingUnlock = true;
+        });
+      }
     }
   }
 

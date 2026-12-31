@@ -265,6 +265,14 @@ export function shouldShowEcho(game, screen, actionKind = "btn") {
   return true;
 }
 
+export function shouldSkipParagraphIndent(lineText) {
+  const s = String(lineText || "");
+  if (!s || !s.trim()) return true;
+  if (/^[ \t\u00A0]/.test(s)) return true;
+  if (/^[-=*_~─═·•.\s]{3,}$/.test(s.trim())) return true;
+  return false;
+}
+
 /* ===================== Этап C2: Маппинг дельты style_* и шрифтов ===================== */
 
 export function isValidCssHexColor(val) {
@@ -315,6 +323,7 @@ export function mapUrqlStyleToCss(styleObj, activeTheme = "urq_dos") {
     if (spec.themeOnly && spec.themeOnly !== activeTheme) continue;
 
     if (spec.kind === "color") {
+      if (activeTheme === "high_contrast") continue;
       if (!isValidCssHexColor(rawVal)) continue;
       const hex = rawVal.trim();
       for (const vname of spec.vars) vars[vname] = hex;

@@ -4,7 +4,7 @@
  * центральная пилюля (тап = модалка, длинное нажатие = скрытые иконки) и меню ≡.
  */
 
-import { primaryScreenLoc } from "./logic.mjs";
+import { primaryScreenLoc, resolveFontFamilyCss } from "./logic.mjs";
 
 const LONG_PRESS_MS = 440;
 const LONG_PRESS_MOVE_PX = 10;
@@ -35,6 +35,8 @@ export function createOverlaysController({
   getCurEnding,
   getCurTurn,
   getCurQuestSha,
+  getClientRunKey = null,
+  onEnsureCustomFont = null,
   hasSession,
   isLibraryOpen,
   getPrefs,
@@ -280,6 +282,10 @@ export function createOverlaysController({
     const frag = document.createDocumentFragment();
     const items = (screen.menu_items || []).filter((m) => !m.is_phantom);
     const mAlign = screen?.ui?.bmenu_align || screen?.ui?.lmenu_align || "";
+    const mFont = screen?.ui?.menu_font ? resolveFontFamilyCss(screen.ui.menu_font) : null;
+    if (mFont?.loadFile && mFont?.familyId) {
+      onEnsureCustomFont?.(mFont.familyId, mFont.loadFile);
+    }
     for (const it of items) {
       const btn = document.createElement("button");
       btn.className = "u-btn";
@@ -288,6 +294,9 @@ export function createOverlaysController({
       if (mAlign === "center" || mAlign === "right" || mAlign === "left") {
         btn.style.justifyContent = mAlign === "center" ? "center" : (mAlign === "right" ? "flex-end" : "flex-start");
         btn.style.textAlign = mAlign;
+      }
+      if (mFont?.cssFamily) {
+        btn.style.fontFamily = mFont.cssFamily;
       }
       const isSub = Boolean(it.is_menu);
       btn.addEventListener("click", () =>
@@ -581,6 +590,7 @@ export function createOverlaysController({
             turn: getCurTurn(),
             visitedLocs: Array.isArray(snapScreen?.visited_locs) ? snapScreen.visited_locs : [],
             quest_sha256: getCurQuestSha(),
+            client_run_key: typeof getClientRunKey === "function" ? String(getClientRunKey() || "") : "",
             screen_json: JSON.stringify(snapScreen || null),
           }),
         });

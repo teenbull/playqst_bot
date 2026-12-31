@@ -71,14 +71,16 @@ export function resolveSafeAssetPath(rootDir, relPath) {
     throw Object.assign(new Error("Empty asset path"), { statusCode: 400 });
   }
   const ext = path.extname(segs[segs.length - 1]).toLowerCase();
-  const mime = ASSET_MIME[ext];
-  if (!mime) {
+  const isMidiReq = ext === ".mid" || ext === ".midi";
+  let mime = ASSET_MIME[ext];
+  if (!mime && !isMidiReq) {
     throw Object.assign(new Error("Asset extension not allowed"), { statusCode: 403 });
   }
 
   const baseResolved = path.resolve(rootDir);
   let cur = baseResolved;
   for (let i = 0; i < segs.length; ++i) {
+    const isLastSeg = i === segs.length - 1;
     const wantLow = segs[i].toLowerCase();
     let entries;
     try {
@@ -86,7 +88,21 @@ export function resolveSafeAssetPath(rootDir, relPath) {
     } catch {
       throw Object.assign(new Error("Asset not found"), { statusCode: 404 });
     }
-    const matched = entries.find((name) => name.toLowerCase() === wantLow);
+    let matched = null;
+    if (isLastSeg && isMidiReq) {
+      const stemLow = wantLow.slice(0, -ext.length);
+      for (const altExt of [".mp3", ".ogg", ".wav"]) {
+        const wantAlt = stemLow + altExt;
+        const hit = entries.find((name) => name.toLowerCase() === wantAlt);
+        if (hit) {
+          matched = hit;
+          mime = ASSET_MIME[altExt];
+          break;
+        }
+      }
+    } else {
+      matched = entries.find((name) => name.toLowerCase() === wantLow) || null;
+    }
     if (!matched) {
       throw Object.assign(new Error("Asset not found"), { statusCode: 404 });
     }
@@ -374,9 +390,13 @@ export function createMiniAppApi({
     const finished = Boolean(body?.finished);
     const questSha = typeof body?.quest_sha256 === "string" ? body.quest_sha256.slice(0, 64) : (prev?.quest_sha256 || "");
     const deltaPlayMs = Math.max(0, Math.min(3600000, Math.round(Number(body?.delta_play_ms) || 0)));
-    const nextRunId = Number(body?.audit_run_id) > 0
-      ? Number(body.audit_run_id)
-      : (Number(prev?.audit_run_id) || 0);
+    let nextRunId = Number(body?.audit_run_id) > 0 ? Number(body.audit_run_id) : 0;
+    if (!nextRunId && typeof body?.client_run_key === "string" && body.client_run_key.trim()) {
+      nextRunId = audit.findClientRunId?.(chatId, game, body.client_run_key) || 0;
+    }
+    if (!nextRunId) {
+      nextRunId = Number(prev?.audit_run_id) || 0;
+    }
     const now = Date.now();
 
     audit.ensurePlayer(chatId, user);
@@ -444,11 +464,15 @@ export function createMiniAppApi({
       ? `[Баг] ${text}`
       : (kind === "typo" ? `[Опечатка] ${text}` : text);
 
+    let fbRunId = Number(saveRow?.audit_run_id) || 0;
+    if (!fbRunId && typeof body?.client_run_key === "string" && body.client_run_key.trim()) {
+      fbRunId = audit.findClientRunId?.(chatId, game, body.client_run_key) || 0;
+    }
     const commentRes = audit.recordComment({
       chatId,
       user,
       game,
-      runId: Number(saveRow?.audit_run_id) || 0,
+      runId: fbRunId,
       questSha256: String(body?.quest_sha256 || saveRow?.quest_sha256 || ""),
       turn,
       loc,

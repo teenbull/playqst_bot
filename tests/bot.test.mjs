@@ -1482,4 +1482,108 @@ describe("Stage C (GAME_SETTING_RULES, URQL style delta CSS mapping & FontFace r
     assert.ok(custom.familyId.startsWith("urq-font-"));
     assert.ok(custom.cssFamily.includes(custom.familyId));
   });
+
+  it("skips paragraph indent on lines with leading spaces, tabs, blank lines or dividers, and protects high_contrast colors", () => {
+    assert.equal(webappLogic.shouldSkipParagraphIndent("Обычный абзац."), false);
+    assert.equal(webappLogic.shouldSkipParagraphIndent("   Уже с пробелами"), true);
+    assert.equal(webappLogic.shouldSkipParagraphIndent("\tС табом"), true);
+    assert.equal(webappLogic.shouldSkipParagraphIndent("\u00A0Неразрывный"), true);
+    assert.equal(webappLogic.shouldSkipParagraphIndent("   "), true);
+    assert.equal(webappLogic.shouldSkipParagraphIndent("----------"), true);
+    assert.equal(webappLogic.shouldSkipParagraphIndent("=========="), true);
+
+    const hc = webappLogic.mapUrqlStyleToCss(
+      {
+        style_colors_bgcolor: "#112233",
+        style_colors_textcolor: "#445566",
+        style_linespacing: 5,
+        style_btnlayout: "jurq",
+      },
+      "high_contrast"
+    );
+    assert.equal(hc.bg, "");
+    assert.equal(hc.vars["--bg"], undefined);
+    assert.equal(hc.vars["--fg"], undefined);
+    assert.equal(hc.vars["--urq-line-gap"], "5px");
+    assert.equal(hc.attrs["data-urq-btnlayout"], "jurq");
+  });
+
+  it("resolves .mid/.midi audio to sibling .mp3/.ogg/.wav on server and client and streams dvl audio outside .qsz", async () => {
+    const dvlAsset = botApp.getMiniAppAsset(0, "dvl", "SH_True.mid");
+    assert.equal(dvlAsset.mime, "audio/mpeg");
+    assert.ok(dvlAsset.size > 1_000_000);
+
+    const dvlPkg = await botApp.getMiniAppQuestBytes(null, 0, "dvl");
+    assert.equal(dvlPkg.virtualFile, "dvl.qst");
+    assert.ok(dvlPkg.bytes.length < 300_000, `dvl quest package should exclude MP3 audio, got ${dvlPkg.bytes.length}`);
+
+    const assetsMod = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "assets.mjs")).href);
+    let apiFlag = true;
+    const resolver = assetsMod.createAssetResolver({
+      getGame: () => ({ id: "dvl", file: "dvl/dvl.qst" }),
+      getSession: () => null,
+      getQuestBytes: () => null,
+      isApiMode: () => apiFlag,
+    });
+    assert.equal(resolver.resolveAudioUrl("SH_True.mid"), "./api/asset/dvl/SH_True.mid");
+    apiFlag = false;
+    assert.equal(resolver.resolveAudioUrl("SH_True.mid"), "../games/dvl/SH_True.mp3");
+  });
+
+  it("unlocks blocked SFX playback, resumes looped SFX/voice after pauseAll and uses ui.inv_name in chat keyboard", async () => {
+    const audioMod = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "audio.mjs")).href);
+    let blockNext = true;
+    const created = [];
+    class MockAudio2 {
+      constructor(src) {
+        this.src = src;
+        this.loop = false;
+        this.muted = false;
+        this.volume = 1;
+        this.paused = true;
+        this.playCalls = 0;
+        created.push(this);
+      }
+      addEventListener() {}
+      play() {
+        this.playCalls++;
+        if (blockNext) {
+          blockNext = false;
+          return Promise.reject(new Error("NotAllowedError"));
+        }
+        this.paused = false;
+        return Promise.resolve();
+      }
+      pause() {
+        this.paused = true;
+      }
+    }
+    const ctrl = audioMod.createAudioController({
+      resolveUrl: (f) => `./api/asset/dvl/${f}`,
+      isMuted: () => false,
+      AudioCtor: MockAudio2,
+    });
+    ctrl.applyScreenAudio({ audio: [{ op: "play", file: "SH_True.mid", volume: 255, looped: true }] });
+    await Promise.resolve();
+    assert.equal(created[0].paused, true);
+    ctrl.unlock();
+    await Promise.resolve();
+    assert.equal(created[0].paused, false);
+    ctrl.pauseAll();
+    assert.equal(created[0].paused, true);
+    ctrl.resumeAll();
+    await Promise.resolve();
+    assert.equal(created[0].paused, false);
+    ctrl.stopAll();
+
+    const kb = botApp.buildGameKeyboard(
+      { state: "end", buttons: [], links: [], ui: { inv_name: "Карманы" } },
+      true,
+      1,
+      undefined,
+      botUploads.DEFAULT_CONFIG
+    );
+    const flat = kb.inline_keyboard.flat().map((b) => b.text);
+    assert.ok(flat.some((x) => x.includes("Карманы")));
+  });
 });

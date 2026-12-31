@@ -45,9 +45,10 @@
 
 > Единый SSOT-план без дублирования логики между десктопом (`fireurq-sdl.exe`), чат-ботом и Mini App (полная таблица всех 322 символов URQL, ролей C11-модулей, мобильных режимов и инвариантов — в `ROADMAP_ARCHITECTURE.md`).
 
-- [ ] **Этап A (`fireurq-sdl` `v0.2.116–v0.2.117` — SSOT-хост и полный поток стилей):**
-  - Единый `f2_host_common.h/.c` (`k_dos_colors`, `ARGB`, парсеры `IMAGE`/`FADEMUSIC`/`VOICE`, `F2HostViewState`, 43 `host_vars`) без дублей в `f2_vm_bridge.c` и `f2_headless.c` + `urq_img_probe_mem()` в Слое 0.
-  - Подключение готовых `f2_config.c` (все 93 `style_*` + `f2_style_resolve_masked`), `f2_font_spec.c`, `urq_xml.c` и `f2_skin_load_xml_mem()` в `F2HeadlessSession` (`F2HL v6`); перенос всех 19 токенов `F2MarkupStyle`, потоковых `textcolor`/`textalign`/`textfont`/`outline`/`shadow` и блока `ui`/`scene` (строго дельтой в JSON).
+- [x] **Этап A (`fireurq-sdl` `v0.2.116–v0.2.118` — SSOT-хост, полный поток стилей и GPU-независимый `skin.xml`):**
+  - Единый `f2_host_common.h/.c` (`k_dos_colors`, `ARGB`, парсеры `IMAGE`/`FADEMUSIC`/`VOICE`, 43 `host_vars`) + `urq_img_probe_mem()` в Слое 0 (`v0.2.116`).
+  - Подключены `urq_xml.c`, `f2_config.c` (93 `style_*` + `f2_style_resolve_masked`), `f2_font_spec.c` в `F2HeadlessSession` (`F2HL v6`), полный `F2MarkupStyle`, потоковые стили, дельта `style` и блок `ui` (`v0.2.117`).
+  - Выделен GPU-независимый `f2_skin_parse_xml_mem()` и экспорт блока `scene` (`v0.2.118`).
 - [x] **Этап B (`AssetResolver` + HTTP `Range` + звук в Mini App):**
   - `GET/HEAD /playqst/api/asset/:id/<rel>` (allowlist `ASSET_MIME`, `ETag`, `Range 206`), клиентский `webapp/assets.mjs` (XSS-safe `svg:` → `.qsz` → API/XAMPP + обрезка `img_rect`) и ленивый `webapp/audio.mjs` поверх очереди `audio[]` (`v0.2.115`) с автопоказом `🔊/🔇`, паузой в фоне и синхронизацией `cur_music` на `F5`/Undo; закрыто unit-тестами (`42/42`).
 - [x] **Этап C (Применение стилей URQL + единый реестр настроек `GAME_SETTING_RULES`):**

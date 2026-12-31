@@ -348,19 +348,25 @@ function crc32Bytes(buf) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
+const INCOMPRESSIBLE_ZIP_EXTS = new Set([
+  ".mp3", ".ogg", ".jpg", ".jpeg", ".png", ".webp", ".gif", ".woff2", ".zip", ".qsz", ".rar", ".7z",
+]);
+
 export function buildQszZip(entries) {
   const parts = [];
   const central = [];
   let offset = 0;
 
   for (const { name, data } of entries) {
-    const nameBuf = Buffer.from(String(name).replace(/\\/g, "/"), "utf8");
+    const normName = String(name).replace(/\\/g, "/");
+    const nameBuf = Buffer.from(normName, "utf8");
     const rawBuf = Buffer.isBuffer(data) ? data : Buffer.from(data);
     const crc = crc32Bytes(rawBuf);
 
     let method = 0;
     let payload = rawBuf;
-    if (rawBuf.length >= 64) {
+    const entryExt = path.extname(normName).toLowerCase();
+    if (rawBuf.length >= 64 && !INCOMPRESSIBLE_ZIP_EXTS.has(entryExt)) {
       const def = zlib.deflateRawSync(rawBuf, { level: 6 });
       if (def.length < rawBuf.length) {
         method = 8;
@@ -527,7 +533,11 @@ function stripSingleRootDir(files) {
   return files;
 }
 
-const MEDIA_ASSET_EXTS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]);
+const MEDIA_ASSET_EXTS = new Set([
+  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg",
+  ".mp3", ".ogg", ".wav", ".mid", ".midi",
+  ".ttf", ".otf", ".woff2",
+]);
 
 function normArcRel(p) {
   return String(p || "").replace(/\\/g, "/").replace(/^\/+/, "");

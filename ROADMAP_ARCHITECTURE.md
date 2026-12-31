@@ -1,8 +1,8 @@
 # Архитектурный роадмап: FireURQ-SDL (WASM) ↔ playqst_bot (Чат-бот + Mini App)
 
 > **Статус на 2026-12-31:**
-> - **Ядро `Z:\fireurq-sdl\`:** `v0.2.115` (`d9030f8`, 27/27 автотестов, 16/16 `f2_qst_runner`, 322/322 `check-docs`, 6/6 CLI E2E, чистые 4 DLL Win7 SP1). В `F2HeadlessSession` / `F2HL v5` уже внедрены последовательный инлайн-вывод `image` в `segments[]` и упорядоченная очередь `audio[]` (`play`, `music`, `fademusic`, `voice`, `is_music`).
-> - **Бот и Mini App `Z:\vps\playqst_bot\`:** `58792a1` (38/38 unit-тестов, 37/37 игр в `smokeTestAllGames()`, годы проставлены для 36/37 игр; `webapp/app.mjs` уже поддерживает инлайн-сегменты `sg.image` и ленивый Canvas/WAAPI `webapp/fx.mjs`).
+> - **Ядро `Z:\fireurq-sdl\`:** `v0.2.118` (Этапы A1–A3 завершены: `f2_host_common`, `urq_img_probe_mem()`, 93 `style_*` из `f2_config`, `f2_font_spec`, `F2HL v6`, полный `F2MarkupStyle`, блок `ui` и GPU-независимый парсер `skin.xml` → `scene`).
+> - **Бот и Mini App `Z:\vps\playqst_bot\`:** Этапы B и C завершены (49/49 unit-тестов, 37/37 игр с годами в `smokeTestAllGames()`, потоковый `/api/asset/` с `Range 206` и `.mid -> .mp3` fallback, `AssetResolver`, ленивые `audio.mjs` и `fx.mjs`, `GAME_SETTING_RULES`, `FontFace` и дельта `screen.style`).
 > - **Главный принцип:** **0% дублирования логики (SSOT)** между десктопом (`fireurq-sdl.exe`), консолью (`fireurq_cli.exe`), чат-ботом (`fireurq_core_tgcloud.js`) и Mini App (`fireurq_core_wasm.wasm`). Все правила языка URQL, стилей `style_*`, `skin.xml` и декораторов живут ровно в одном месте — на чистом C11 в `Z:\fireurq-sdl\`, а браузерный JS отвечает только за DOM/CSS/Audio/Canvas-отображение.
 
 ---
@@ -76,16 +76,13 @@
 
 ## 5. Пошаговый план внедрения (Этапы A–E)
 
-### Этап A — Ликвидация дублей и полный поток стилей в `Z:\fireurq-sdl\` (`v0.2.116–v0.2.117`)
-- [ ] **A1 — Единый `f2_host_common.h/.c` + Слой 0 `urq_img_probe_mem()`:**
-  - Перенести `k_dos_colors[16]`, `f2_host_parse_argb()`, парсеры `IMAGE`/`FADEMUSIC`/`VOICE`, `F2HostViewState` (`textpane_*`, `textoutline*`, `textshadow*`, `b/lmenualign`, `cur_music`, `active_style_mask`) и общую таблицу 43 `host_vars` в `f2_host_common.h/.c`; удалить дубли из `f2_vm_bridge.c` и `f2_headless.c`.
-  - Добавить `urq_img_probe_mem()` в Слой 0 + юнит-тест (PNG/JPEG/GIF/WebP/BMP заголовки).
-- [ ] **A2 — Единая система стилей `f2_config.c` + полный `F2MarkupStyle` + `f2_font_spec.c` в `F2HeadlessSession` (`F2HL v6`):**
-  - Подключить `urq_xml.c`, `f2_config.c`, `f2_font_spec.c` в `F2HeadlessSession`, `Makefile`, `CMakeLists.txt` и `tools/build_wasm.py`.
-  - Резолвить все 93 `style_*` через `f2_style_resolve_masked()` с `active_style_mask[2]` и `var_del_gen`; отдавать в JSON только дельту `style` и не-дефолтный блок `ui` (`btnalign`, `btntxtalign`, `numbuttons`, `hide_*_echo`, `invname`, `b/lmenualign`, `menu_textfont`).
-  - Дописать в `F2HeadlessSegment` и `F2HL v6` все поля `F2MarkupStyle` (цвет/токен, `bg`, размер, `font`) + потоковые `textcolor`/`textalign`/`textfont`/`outline`/`shadow` и `align`/`alpha` для `image`.
-- [ ] **A3 — Единый парсер `skin.xml` (`f2_skin_load_xml_mem`):**
-  - Отделить XML-разбор `skin.xml` (работает при `core == NULL`, сохраняя имена файлов и `W×H`) от GPU-биндинга в `f2_skin.c`; подключить загрузку `skin.xml` из `.qsz` в `F2HeadlessSession` → блок `scene` в JSON.
+### Этап A — Ликвидация дублей и полный поток стилей в `Z:\fireurq-sdl\` (`v0.2.116–v0.2.118`)
+- [x] **A1 — Единый `f2_host_common.h/.c` + Слой 0 `urq_img_probe_mem()` (`v0.2.116`):**
+  - Вынесены `f2_host_dos_color()`, `f2_host_parse_argb()`, общие парсеры `IMAGE`/`FADEMUSIC`/`VOICE` и чтение контекстных флагов; добавлен `urq_img_probe_mem()` (PNG/JPEG/GIF/WebP/BMP) в Слой 0.
+- [x] **A2 — Единая система стилей `f2_config.c` + полный `F2MarkupStyle` + `f2_font_spec.c` в `F2HeadlessSession` (`v0.2.117`, `F2HL v6`):**
+  - Подключены `urq_xml.c`, `f2_config.c` (93 `style_*` + `active_style_mask[2]`) и `f2_font_spec.c`; перенесены все 19 токенов `F2MarkupStyle`, потоковые стили, дельта `style` и блок `ui`.
+- [x] **A3 — Единый парсер `skin.xml` (`v0.2.118`, `f2_skin_parse_xml_mem`):**
+  - Выделен GPU-независимый разбор `skin.xml` с `urq_img_probe_mem()`; `F2HeadlessSession` экспортирует блок `scene`.
 - *Критерий готовности Этапа A:* `27+/27+` тестов, `check-docs` 100%, `check-deps` 4 DLL, `test-cli-e2e` 6/6, зелёный Linux ASan/UBSan + WASM smoke-тест, 0 дублей между `f2_vm_bridge.c` и `f2_headless.c`.
 
 ### Этап B — `AssetResolver`, HTTP `Range` и звук в `Z:\vps\playqst_bot\`

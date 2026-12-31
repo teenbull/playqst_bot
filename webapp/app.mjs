@@ -20,6 +20,7 @@ import {
   resolveFontFamilyCss,
   resolveNextGame as resolveNextGameFromCatalog,
   shouldShowEcho,
+  shouldSkipParagraphIndent,
 } from "./logic.mjs";
 import {
   clearLocalSave,
@@ -270,18 +271,19 @@ function ensureCustomFont(familyId, fileRel) {
   if (typeof FontFace !== "function" || !document.fonts) return;
   const url = assetResolver.resolveUrl(fileRel);
   if (!url) return;
+  const runSeq = startGameSeq;
   loadedFontFaces.set(familyId, null);
   try {
     const ff = new FontFace(familyId, `url("${url}")`);
     ff.load()
       .then((loaded) => {
-        if (!loadedFontFaces.has(familyId)) return;
+        if (runSeq !== startGameSeq || !loadedFontFaces.has(familyId)) return;
         document.fonts.add(loaded);
         loadedFontFaces.set(familyId, loaded);
         if (!libraryOpen && sess) scheduleOverflowFitCheck();
       })
       .catch(() => {
-        loadedFontFaces.delete(familyId);
+        if (runSeq === startGameSeq) loadedFontFaces.delete(familyId);
       });
   } catch {
     loadedFontFaces.delete(familyId);
@@ -308,6 +310,26 @@ function stopGameAudio() {
   hasGameAudio = false;
 }
 
+function ensureAudioController() {
+  if (audioCtrl) return Promise.resolve(audioCtrl);
+  if (!audioLoadPromise) {
+    audioLoadPromise = import("./audio.mjs")
+      .then((mod) => {
+        audioCtrl = mod.createAudioController({
+          resolveUrl: (rel) => assetResolver.resolveAudioUrl(rel),
+          isMuted: () => Boolean(prefs.muted),
+        });
+        return audioCtrl;
+      })
+      .catch((err) => {
+        audioLoadPromise = null;
+        console.warn("[playqst-web] audio.mjs load failed:", err);
+        return null;
+      });
+  }
+  return audioLoadPromise;
+}
+
 function syncScreenAudio(screen, { isInitial = false } = {}) {
   const hasEvents = Array.isArray(screen?.audio) && screen.audio.length > 0;
   const hasCurMusic = Boolean(screen?.cur_music);
@@ -320,27 +342,15 @@ function syncScreenAudio(screen, { isInitial = false } = {}) {
   hasGameAudio = true;
   if (audioCtrl) {
     audioCtrl.applyScreenAudio(screen, { isInitial });
+    syncToolsUI();
     return;
   }
-  if (!audioLoadPromise) {
-    audioLoadPromise = import("./audio.mjs")
-      .then((mod) => {
-        audioCtrl = mod.createAudioController({
-          resolveUrl: (rel) => assetResolver.resolveUrl(rel),
-          isMuted: () => Boolean(prefs.muted),
-        });
-        return audioCtrl;
-      })
-      .catch((err) => {
-        audioLoadPromise = null;
-        console.warn("[playqst-web] audio.mjs load failed:", err);
-        return null;
-      });
-  }
+  syncToolsUI();
   const runSeq = startGameSeq;
-  audioLoadPromise.then((ctrl) => {
+  ensureAudioController().then((ctrl) => {
     if (ctrl && !libraryOpen && runSeq === startGameSeq) {
       ctrl.applyScreenAudio(screen, { isInitial });
+      syncToolsUI();
     }
   });
 }
@@ -454,6 +464,7 @@ const remoteSaver = createRemoteSaver({
   getTurn: () => curTurn,
   getQuestSha: () => curQuestSha,
   getAuditRunId: () => playlog.getRunId(),
+  getClientRunKey: () => playlog.getRunKey(),
   apiHeaders,
 });
 const flushRemoteSave = (opts) => remoteSaver.flush(opts);
@@ -630,6 +641,11 @@ function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
     return curLineEl;
   };
 
+  const syncLineIndentClass = (ln) => {
+    if (!ln || ln.classList.contains("u-line-blank")) return;
+    ln.classList.toggle("u-line-no-indent", shouldSkipParagraphIndent(ln.textContent || ""));
+  };
+
   const emitNewline = () => {
     curLinkEl = null;
     curLinkIdx = -1;
@@ -639,6 +655,7 @@ function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
       blank.appendChild(document.createElement("br"));
       container.appendChild(blank);
     } else {
+      syncLineIndentClass(curLineEl);
       curLineEl = null;
     }
   };
@@ -647,6 +664,7 @@ function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
     if (sg.image) {
       curLinkEl = null;
       curLinkIdx = -1;
+      syncLineIndentClass(curLineEl);
       curLineEl = null;
       const img = createImageEl(sg.image, sg.img_rect || null, {
         align: sg.align || "",
@@ -707,12 +725,17 @@ function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
       }
     }
   }
+  syncLineIndentClass(curLineEl);
   return inlineImages;
 }
 
 function removeActiveControls() {
   for (const old of elLog.querySelectorAll(".u-choices, .u-input-row, .u-pause, .u-anykey")) {
     old.remove();
+  }
+  const ae = document.activeElement;
+  if (!ae || (ae.tagName !== "INPUT" && ae.tagName !== "TEXTAREA")) {
+    document.body.classList.remove("kb-open");
   }
 }
 
@@ -1200,6 +1223,8 @@ const overlays = createOverlaysController({
   getCurEnding: () => curEnding,
   getCurTurn: () => curTurn,
   getCurQuestSha: () => curQuestSha,
+  getClientRunKey: () => playlog.getRunKey(),
+  onEnsureCustomFont: ensureCustomFont,
   hasSession: () => Boolean(sess),
   isLibraryOpen: () => libraryOpen,
   getPrefs: () => prefs,
@@ -1351,8 +1376,23 @@ function launchGameFromLibrary(g) {
   });
 }
 
+function resumePendingTimers() {
+  clearTimers();
+  if (libraryOpen || !sess || !curScreen) return;
+  if (curScreen.state === "pause") {
+    const ms = Math.max(0, Math.min(Number(curScreen.pause_ms) || 0, 15000));
+    activeTimer = setTimeout(() => doStep(() => sess.continuePause(), { isPauseTick: true }), ms);
+  } else if (curScreen.state === "anykey" && curScreen.anykey_timeout_ms > 0) {
+    activeTimer = setTimeout(
+      () => doStep(() => sess.anykey(0), { isPauseTick: true, isUserMove: false }),
+      curScreen.anykey_timeout_ms
+    );
+  }
+}
+
 function showLibrary() {
   startGameSeq++;
+  clearTimers();
   clearScreenFx();
   clearUrqlStyleDelta();
   audioCtrl?.pauseAll?.();
@@ -1379,6 +1419,7 @@ function hideLibrary() {
   elLog.classList.remove("hidden");
   playlog.resumeRun();
   audioCtrl?.resumeAll?.();
+  resumePendingTimers();
   syncTopBarTitle();
   syncInventoryUI();
   syncBackButton();
@@ -1433,10 +1474,15 @@ async function startGame(game, { fresh = false } = {}) {
   clearUrqlStyleDelta();
   clearCustomFonts();
   assetResolver.revokeAll();
-  hideLibrary();
+  libraryOpen = false;
+  elLibrary.classList.add("hidden");
+  elLog.classList.remove("hidden");
   if (sess) {
     sess.destroy();
     sess = null;
+  }
+  if (Array.isArray(game.features) && (game.features.includes("music") || game.features.includes("audio"))) {
+    void ensureAudioController();
   }
   curGame = game;
   curScreen = null;
@@ -1765,7 +1811,11 @@ async function boot() {
     }
   } catch (err) {
     console.error("[playqst-web] boot error:", err);
-    elLog.innerHTML = `<div class="u-error">${String(err?.message || err)}</div>`;
+    elLog.innerHTML = "";
+    const box = document.createElement("div");
+    box.className = "u-error";
+    box.textContent = String(err?.message || err);
+    elLog.appendChild(box);
   }
 }
 

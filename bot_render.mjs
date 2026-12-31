@@ -238,7 +238,8 @@ export function buildGameKeyboard(screen, hasInventory, turn = 0, clockFrame = C
 
   const navRow = [];
   if (hasInventory && state !== "quit" && state !== "menu") {
-    navRow.push({ text: sysBtnText("\u{1F392}", t.btnInventory || "Инвентарь", cfg), callback_data: "g:inv" });
+    const invLabel = String(screen?.ui?.inv_name || "").trim() || t.btnInventory || "Инвентарь";
+    navRow.push({ text: sysBtnText("\u{1F392}", invLabel, cfg), callback_data: "g:inv" });
   }
   navRow.push({ text: sysBtnText("\u{1F504}", t.btnRestart || "Заново", cfg), callback_data: restartCallbackFor(opts?.restartGameId) });
   navRow.push({ text: sysBtnText("\u{1F4DA}", t.btnGames || "Игры", cfg), callback_data: "g:menu" });

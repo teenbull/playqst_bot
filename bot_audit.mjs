@@ -538,6 +538,25 @@ export function createAuditManager(auditDir, getConfigFn) {
     }
   }
 
+  function findClientRunId(chatId, game, clientRunKey = "") {
+    if (!isEnabled() || !chatId || !clientRunKey) return 0;
+    try {
+      const key = gameKeyFor(game);
+      if (!key) return 0;
+      const cleanKey = String(clientRunKey || "").trim().slice(0, 64);
+      if (!cleanKey) return 0;
+      if (!gamePool.has(key) && !fs.existsSync(gameDbPathFor(key))) return 0;
+      const playerId = ensurePlayer(chatId, null);
+      if (!playerId) return 0;
+      const h = getGameHandle(key);
+      if (!h) return 0;
+      const found = h.stFindClientRun.get(playerId, cleanKey);
+      return found?.run_id ? Number(found.run_id) : 0;
+    } catch {
+      return 0;
+    }
+  }
+
   function ensureVersion(game, questSha256, virtualFile, bytes) {
     if (!isEnabled() || !questSha256) return;
     try {
@@ -918,6 +937,7 @@ export function createAuditManager(auditDir, getConfigFn) {
   return {
     ensurePlayer,
     ensureVersion,
+    findClientRunId,
     startRun,
     recordStep,
     recordBatch,

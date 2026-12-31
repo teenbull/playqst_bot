@@ -1,5 +1,18 @@
 # История изменений playqst_bot
 
+## 2026-12-31 — Пред-D фикс-пакет: аудио `dvl` (.mid -> .mp3 + стриминг), «Красная строка», симметрия и атомарный деплой
+- **Аудио и потоковые медиа (`bot_catalog.mjs`, `bot_import.mjs`, `bot_miniapp.mjs`, `server.mjs`, `webapp/assets.mjs`, `webapp/audio.mjs`, `webapp/app.mjs`):**
+  - В `loadQuestPackage()` аудиофайлы (`.mp3`/`.ogg`/`.wav`/`.mid`) исключены из виртуальной упаковки `.qsz` (`dvl` сжался с 3.91 МБ до 133 КБ и стримит музыку через `/playqst/api/asset/dvl/...` с `Range 206`), в `buildQszZip()` отключено повторное сжатие несжимаемых медиа, а `MEDIA_ASSET_EXTS` расширен аудио и шрифтами.
+  - Реализован прозрачный fallback `.mid`/`.midi` → `.mp3`/`.ogg`/`.wav` на сервере (`resolveSafeAssetPath`) и клиенте (`resolveAudioUrl`); в `audio.mjs` добавлен `unlock()` после блокировки автоплея для `play`/`voice` и симметричный `pauseAll()`/`resumeAll()` для зацикленных SFX и голоса; для игр с `features: ["music"|"audio"]` выполняется фоновая предзагрузка `audio.mjs`; исправлено залипание `body.kb-open` после удаления активного `<input>`, из-за которого скрывалась нижняя панель и иконка звука.
+  - Добавлен `ETag` / `304 Not Modified` на `GET /playqst/api/quest/:id`.
+- **«Красная строка», CSS-специфичность и A11Y (`webapp/logic.mjs`, `webapp/app.mjs`, `webapp/overlays.mjs`, `webapp/style.css`, `bot_render.mjs`):**
+  - Добавлен `shouldSkipParagraphIndent()`: «Красная строка» больше не добавляет двойной отступ к строкам, уже начинающимся с пробелов/табов, и к декоративным разделителям (`---`/`===`).
+  - Правила `[data-urq-underline]` и `[data-urq-btnlayout]` перенесены ниже всех тем, кнопки `jurq` переведены на CSS-переменные, цвета `high_contrast` защищены от перезаписи `style_*` (`URQL < A11Y`), подключён `screen.ui.menu_font` в `%-меню` и `screen.ui.inv_name` в чат-боте.
+- **Симметрия жизненного цикла и деплой (`webapp/app.mjs`, `webapp/storage.mjs`, `bot_audit.mjs`, `bot_miniapp.mjs`, `sync_vps.py`, `.github/workflows/deploy.yml`, `tests/bot.test.mjs`):**
+  - В `showLibrary()`/`hideLibrary()` симметрично останавливаются и возобновляются таймеры `pause`/`anykey`, `ensureCustomFont()` защищён по `startGameSeq`, в `startGame()` убран ложный вызов `hideLibrary()`, а в `PUT /api/save/:id` и `POST /api/feedback` передаётся `client_run_key` против гонки `audit_run_id`.
+  - В `sync_vps.py` и `deploy.yml` прогон `smokeTestAllGames()` перенесён на стейджинг `$TMP` строго **до** перезаписи боевых файлов.
+  - Добавлено 3 новых набора unit-тестов (итого **49/49**), синхронизированы `TODO.md`, `ROADMAP_ARCHITECTURE.md`, `README.md`, `PROJECT.md` и `Z:\vps\STATE.md`.
+
 ## 2026-12-31 — Этап C: Применение стилей URQL (v0.2.117), FontFace, GAME_SETTING_RULES и «Красная строка»
 - **Единый реестр настроек (`bot_catalog.mjs`, `bot_miniapp.mjs`, `webapp/logic.mjs`, `webapp/storage.mjs`):**
   - Добавлена декларативная таблица `GAME_SETTING_RULES` и `resolveEffectiveGameSettings()` (`theme`, `monospace`, `cols`, `fontScale`, `overflow`, `autofit`, `clipLong`, `noecho`, `indent`, `decorMode`) с изоляцией библиотеки от игровых переопределений.

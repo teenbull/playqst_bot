@@ -14,6 +14,7 @@ import {
 } from "./bot_import.mjs";
 
 const SKIP_GAME_FILES = new Set([".ds_store", "thumbs.db", "catalog.json"]);
+const STREAM_ONLY_ASSET_EXTS = new Set([".mp3", ".ogg", ".wav", ".mid", ".midi"]);
 
 export function normalizeGameHooks(rawHooks) {
   const hooks = {};
@@ -412,14 +413,17 @@ export function createCatalogManager({
     const ext = path.extname(fullPath).toLowerCase();
 
     if (!isArchiveExt(ext) && isDedicatedGameDir(game, gameDir)) {
-      const files = collectDirFiles(gameDir);
+      const entryRel = path.relative(gameDir, fullPath).replace(/\\/g, "/");
+      const files = collectDirFiles(gameDir).filter((f) => {
+        if (f.rel.toLowerCase() === entryRel.toLowerCase()) return true;
+        return !STREAM_ONLY_ASSET_EXTS.has(path.extname(f.rel).toLowerCase());
+      });
       if (files.length > 1) {
         const sig = files.map((f) => `${f.rel}:${f.size}:${f.mtimeMs}`).join("|");
         const cached = qCacheGet(game.id);
         if (cached && cached.sig === sig && cached.file === game.file) {
           return { bytes: cached.bytes, virtualFile: cached.virtualFile, sha256: cached.sha256 };
         }
-        const entryRel = path.relative(gameDir, fullPath).replace(/\\/g, "/");
         const ordered = [
           ...files.filter((f) => f.rel.toLowerCase() === entryRel.toLowerCase()),
           ...files.filter((f) => f.rel.toLowerCase() !== entryRel.toLowerCase()),

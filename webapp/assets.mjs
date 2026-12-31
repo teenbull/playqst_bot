@@ -108,6 +108,47 @@ export function createAssetResolver({
     return dir ? `../games/${dir}/${encoded}` : `../games/${encoded}`;
   }
 
+  function resolveAudioUrl(rawRel) {
+    const norm = normalizeAssetPath(rawRel);
+    if (!norm) return "";
+    if (!/\.midi?$/i.test(norm)) {
+      return resolveUrl(norm);
+    }
+
+    const stem = norm.replace(/\.midi?$/i, "");
+    const sess = getSession?.();
+    const bytes = getQuestBytes?.();
+    if (sess && typeof sess.extractQszAsset === "function" && bytes && bytes.length > 0) {
+      for (const altExt of [".mp3", ".ogg", ".wav"]) {
+        const cand = stem + altExt;
+        const key = `file:${cand.toLowerCase()}`;
+        if (blobCache.has(key)) return blobCache.get(key);
+        try {
+          const data = sess.extractQszAsset(bytes, cand);
+          if (data && data.length > 0) {
+            return cacheBlob(key, new Blob([data], { type: mimeForAsset(cand) }));
+          }
+        } catch {
+          /* try next ext */
+        }
+      }
+    }
+
+    const game = getGame?.();
+    if (!game) return "";
+    if (isApiMode?.()) {
+      if (game.isUserUpload || !game.id) return "";
+      const encoded = norm.split("/").map(encodeURIComponent).join("/");
+      return `./api/asset/${encodeURIComponent(game.id)}/${encoded}`;
+    }
+    const mp3Rel = `${stem}.mp3`;
+    const encoded = mp3Rel.split("/").map(encodeURIComponent).join("/");
+    const fileStr = String(game.file || "").replace(/\\/g, "/");
+    const slash = fileStr.lastIndexOf("/");
+    const dir = slash >= 0 ? fileStr.slice(0, slash) : "";
+    return dir ? `../games/${dir}/${encoded}` : `../games/${encoded}`;
+  }
+
   function revokeAll() {
     for (const url of blobCache.values()) {
       try {
@@ -125,6 +166,7 @@ export function createAssetResolver({
 
   return {
     resolveUrl,
+    resolveAudioUrl,
     revokeAll,
     size,
   };
