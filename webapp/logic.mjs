@@ -238,7 +238,7 @@ export function resolveEffectiveGameSettings({
   const indent = !inLibrary && Boolean(prefs?.indent || game?.indent);
 
   const rawDm = String((!inLibrary && game?.decorMode) || "auto").trim().toLowerCase();
-  const decorMode = (rawDm === "banner" || rawDm === "canvas" || rawDm === "off") ? rawDm : "auto";
+  const decorMode = (rawDm === "adaptive" || rawDm === "canvas" || rawDm === "off") ? rawDm : "auto";
 
   return {
     theme,
@@ -310,6 +310,48 @@ export const STYLE_VAR_CSS_MAP = Object.freeze({
   style_btnlayout: { kind: "enum", attr: "data-urq-btnlayout", allowed: ["jurq", "fireurq", "urq_dos", "ripurq"] },
 });
 
+const THEME_SURFACES = Object.freeze({
+  jurq: { bg: "#ffffff", btnBg: "#ffffff", btnFocusBg: "#f9fafb" },
+  paper: { bg: "#f6f1e7", btnBg: "#eae2d2", btnFocusBg: "#e3c8a0" },
+  fireurq: { bg: "#000000", btnBg: "#161c28", btnFocusBg: "#243c66" },
+  urq_dos: { bg: "#22252a", btnBg: "#22252a", btnFocusBg: "#a6aaa9" },
+  high_contrast: { bg: "#000000", btnBg: "#000000", btnFocusBg: "#ffee00" },
+});
+
+function parseHexRgb(hex) {
+  const s = String(hex || "").trim().replace(/^#/, "");
+  if (s.length === 3 || s.length === 4) {
+    return [parseInt(s[0] + s[0], 16), parseInt(s[1] + s[1], 16), parseInt(s[2] + s[2], 16)];
+  }
+  if (s.length === 6 || s.length === 8) {
+    return [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16)];
+  }
+  return null;
+}
+
+function relativeLuminance(rgb) {
+  const lin = rgb.map((c) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+}
+
+function contrastRatioHex(fgHex, bgHex) {
+  const fg = parseHexRgb(fgHex);
+  const bg = parseHexRgb(bgHex);
+  if (!fg || !bg) return 21;
+  const l1 = relativeLuminance(fg);
+  const l2 = relativeLuminance(bg);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+const UNPAIRED_TEXT_BG_CHECK = Object.freeze({
+  style_colors_textcolor: { pairKey: "style_colors_bgcolor", surface: "bg" },
+  style_buttons_text_normal: { pairKey: "style_buttons_bg_normal", surface: "btnBg" },
+  style_buttons_text_focused: { pairKey: "style_buttons_bg_focused", surface: "btnFocusBg" },
+});
+
 export function mapUrqlStyleToCss(styleObj, activeTheme = "urq_dos") {
   const vars = {};
   const attrs = {};
@@ -317,6 +359,7 @@ export function mapUrqlStyleToCss(styleObj, activeTheme = "urq_dos") {
   if (!styleObj || typeof styleObj !== "object" || Array.isArray(styleObj)) {
     return { vars, attrs, bg };
   }
+  const surfaces = THEME_SURFACES[activeTheme] || THEME_SURFACES.urq_dos;
   for (const [key, rawVal] of Object.entries(styleObj)) {
     const spec = STYLE_VAR_CSS_MAP[key];
     if (!spec) continue;
@@ -326,6 +369,13 @@ export function mapUrqlStyleToCss(styleObj, activeTheme = "urq_dos") {
       if (activeTheme === "high_contrast") continue;
       if (!isValidCssHexColor(rawVal)) continue;
       const hex = rawVal.trim();
+      const check = UNPAIRED_TEXT_BG_CHECK[key];
+      if (check && !isValidCssHexColor(styleObj[check.pairKey])) {
+        const effBg = (check.surface === "bg" && isValidCssHexColor(styleObj.style_colors_bgcolor))
+          ? styleObj.style_colors_bgcolor.trim()
+          : surfaces[check.surface];
+        if (contrastRatioHex(hex, effBg) < 3.0) continue;
+      }
       for (const vname of spec.vars) vars[vname] = hex;
       if (key === "style_colors_bgcolor") bg = hex;
     } else if (spec.kind === "radius") {

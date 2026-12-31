@@ -48,12 +48,14 @@
 
 ---
 
-## 3. Мобильная адаптация декораторов (3 режима)
+## 3. Отображение декораторов и сцен на мобильном (2 честных режима + `off`)
 
-| Режим | Когда включается автоматически (`decorMode: "auto"`) | Как отображается на телефоне |
+Без выдуманных эвристик перекомпоновки авторской сцены — та же двухрежимная модель, что в десктопном `fireurq-sdl`:
+
+| Режим | Когда применяется | Как отображается на телефоне |
 | :--- | :--- | :--- |
-| **`banner` (Иллюстративный + HUD)** | В сцене только пассивные `IMAGE`/`GIF`/`SVG`/`TEXT`-декораторы, нет `CLICKAREA`/`IMGBUTTON`/`TEXTBUTTON`/`RECT`/`parent`/`decorscr` и `textpane_hide == 0` (пример: **`witch.qst`**) | Активные картинки собираются в адаптивную сцену-баннер над текстом (плавная смена, зум по тапу); пассивные `TEXT`-декораторы — в компактную HUD-полоску. Текст читается обычным крупным шрифтом |
-| **`split` / `canvas` (Интерактивная сцена / `skin.xml`)** | Есть интерактивные декораторы (`CLICKAREA`, `IMGBUTTON`, `TEXTBUTTON`), `RECT`/`parent`/`decorscr`, `skin.xml` с раскладкой или `textpane_hide == 1` | Логический холст (`800×600` или `<screen w/h>` из `skin.xml`) масштабируется `transform: scale(S)` с пересчётом координат тапа (`clientXY / S`). При `textpane_hide == 1` — полный холст; при активном тексте — сплит «холст сверху + читаемый текст снизу» с кнопкой переключения в полный холст |
+| **`adaptive` (Адаптивный экран)** | Новые/кроссплатформенные квесты без фиксированного `skin.xml` (используют `screen_width`/`screen_height`, `safe_*`, `decor_*_anchor`, `:on_resize`) | Плеер передаёт реальные CSS-размеры рабочей области и `safe_*` отступы через `sess.setViewport(w, h, true)` (игнорируя схлопывание высоты от экранной клавиатуры `kb-open`). Автор сам расставляет декораторы под портрет и альбом |
+| **`canvas` (Фиксированный холст)** | Классические квесты со `skin.xml` (например `witch.qst` `1000×700`) или жёсткой раскладкой `800×600` | Честный рендер сцены 1-в-1 по координатам (`decors[]` + `textpane` на месте) с переключением «вписать в экран ↔ 1:1 с прокруткой» и pinch-zoom, с обратным пересчётом координат тапа (`clientXY / S`) |
 | **`off` (Чистый текст)** | Принудительно в `catalog.json` или в меню `≡` (пункт виден лениво, только если в квесте есть декораторы) | Декораторы скрыты, рендерится только текст и кнопки |
 
 **Ограничения мобильного ввода и безопасности (обязательны к соблюдению):**
@@ -101,16 +103,13 @@
   - Поддержаны все поля `segments[]` (`color`/`color_token`, `bg`, `size`/`size_rel`, `font` через `FontFace` с очисткой при смене игры, `outline`, `shadow`, `align`/`alpha` картинок), блок `ui` (`hide_*_echo`, `btn_align`, `btn_txt_align`, `num_buttons`, `inv_name`, `b/lmenu_align`) и дельта `style` (`mapUrqlStyleToCss` → CSS-переменные со сбросом на `perkill style_*`, в библиотеке и при смене игры).
   - Добавлен тоггл **«Красная строка»** (`indent`), опциональные `cols` и центрирование колонки `urq_dos`.
 
-### Этап D — Декораторы C11 в WASM (`Z:\fireurq-sdl\`, `v0.2.118`)
-- [ ] **D1 — Выделение `src/f2_decor_render.c` и флаг `#ifndef F2_HL_NO_WIDGETS`:**
-  - Отделить SDL3/D2D-рендер декораторов от логики, операторов, `F2Decor v9` и Drag-and-Drop; при `core == NULL` получать `W×H` через `urq_img_probe_mem()`.
-- [ ] **D2 — Два профиля в `tools/build_wasm.py` и интеграция в `F2HeadlessSession`:**
-  - `tgcloud` / `wasm2js`: `-DF2_HL_NO_DECORS` (0 оверхеда).
-  - `wasm`: полный `F2DecorManager` + `host.on_find_action` (клики через `sess.action()`), `F2Decor v9` внутри `F2HL` (сохранения/`F5`/Undo), `sess.tick(dtMs)` (активен только при `decor_anim === true`) и `sess.setViewport(w, h)` (`anchor`, `:on_resize`).
-  - Автотесты в `test_f2_headless.c` + `tools/test_wasm_smoke.mjs` + Linux ASan/UBSan.
+### Этап D — Декораторы C11 в WASM (`Z:\fireurq-sdl\`, `v0.2.119`, ГОТОВО)
+- [x] **D1–D2 (`71f558d`, `22864cc`):** выделен `src/f2_decor_render.c`, виджетные поля изолированы под `#ifndef F2_HL_NO_WIDGETS` (100% сохранность `F2Decor v9`), промер размеров через `urq_img_probe_mem()`, добавлен `test_f2_decor_hl` (28/28).
+- [x] **D3 (`bbc3d35`, `v0.2.119`):** два профиля в `tools/build_wasm.py` (`tgcloud`/`wasm2js` с `-DF2_HL_NO_DECORS`, `wasm` с полным `F2DecorManager`), `host.on_find_action`, `F2Decor v9` внутри `F2HL v7`, `sess.tick(dtMs)`, `sess.setViewport(w, h, triggerOnResize)` и сквозные тесты `test_f2_headless.c` + `tools/test_wasm_smoke.mjs`.
 
-### Этап E — Ленивый `webapp/decor.mjs` и мобильные режимы (`Z:\vps\playqst_bot\`)
-- [ ] **E1 — Фаза 1: Режим `banner` + HUD:**
-  - Адаптивный баннер пассивных `IMAGE`/`GIF`/`SVG`-декораторов над текстом + компактная HUD-полоска пассивных `TEXT`-декораторов; проверка вживую на **`witch.qst`** (все 6 сцен/портретов без правки квеста).
-- [ ] **E2 — Фаза 2: Режимы `split` / `canvas`, анимации и Drag-and-Drop:**
-  - Масштабируемый логический холст `W×H` (`scale(S)` + обратный пересчёт тапа), `CLICKAREA`/`IMGBUTTON`/`TEXTBUTTON`/`RECT`/`parent`/`clip`, ленивый `rAF` → `sess.tick(dt)`, `draggable`/`dropzone` (`touch-action: none` строго на элементе), переключатель режима (`Авто / Баннер / Холст / Выкл`) в `catalog.json` и меню `≡`.
+### Этап E — Ленивый `webapp/decor.mjs` (`Z:\vps\playqst_bot\`)
+- [ ] **E1 — Базовый рендер сцены и декораторов (`adaptive` + `canvas`):**
+  - Адаптивный экран (`screen_width`/`screen_height` + `safe_*` с фильтром клавиатуры `kb-open`) и честный фиксированный холст `W×H` (`skin.xml` / `800×600`, `fit ↔ 1:1` со скроллом и pinch-zoom, обратный пересчёт координат тапа).
+  - Рендер `IMAGE`/`GIF`/`SVG` (XSS-safe `Blob URL`), `RECT` (+ градиент), `TEXT` (`text_segs[]`), `CLICKAREA`/`IMGBUTTON`/`TEXTBUTTON`, `parent`/`clip`.
+- [ ] **E2 — Анимации, Drag-and-Drop и `safe_*`:**
+  - Ленивый `rAF` → `sess.tick(dt)` строго при `decor_anim === true`, `draggable`/`dropzone` (`touch-action: none` строго на перетаскиваемом элементе), переключатель режима (`Авто / Адаптивный / Холст / Выкл`) в меню `≡`.

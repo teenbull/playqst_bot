@@ -335,7 +335,8 @@
       "year": 2011,
       "description": "Мрачная фэнтези-история о тайнах Сумрачного леса.",
       "file": "witch/witch.qsz",
-      "categories": ["classic", "2010s"]
+      "categories": ["classic", "2010s"],
+      "theme": "fireurq"
     },
     {
       "id": "vzh8",

@@ -1390,7 +1390,7 @@ describe("Stage C (GAME_SETTING_RULES, URQL style delta CSS mapping & FontFace r
       clipLong: ["art"],
       noecho: true,
       indent: true,
-      decorMode: "banner",
+      decorMode: "adaptive",
     };
     const prefs = { theme: "urq_dos", fontScale: 1.2, clipLong: false, autofit: false, indent: false };
     const effIntro = webappLogic.resolveEffectiveGameSettings({
@@ -1408,7 +1408,7 @@ describe("Stage C (GAME_SETTING_RULES, URQL style delta CSS mapping & FontFace r
     assert.equal(effIntro.clipLong, false);
     assert.equal(effIntro.noecho, true);
     assert.equal(effIntro.indent, true);
-    assert.equal(effIntro.decorMode, "banner");
+    assert.equal(effIntro.decorMode, "adaptive");
 
     /* В библиотеке игровые cols/indent/theme не протекают */
     const effLib = webappLogic.resolveEffectiveGameSettings({
@@ -1468,6 +1468,27 @@ describe("Stage C (GAME_SETTING_RULES, URQL style delta CSS mapping & FontFace r
     /* style_dos_* не применяются в светлой теме jurq */
     const mappedLight = webappLogic.mapUrqlStyleToCss({ style_dos_btn_hl_bg: "#abcdef" }, "jurq");
     assert.equal(mappedLight.vars["--btn-h-bg"], undefined);
+
+    /* Непарные светлые цвета кнопок из тёмного skin.xml (witch) отсекаются на светлых темах, но работают на fireurq и при парном фоне */
+    const witchSkinBtns = {
+      style_buttons_text_normal: "#bbbbbb",
+      style_buttons_text_focused: "#ffffff",
+    };
+    const onJurq = webappLogic.mapUrqlStyleToCss(witchSkinBtns, "jurq");
+    assert.equal(onJurq.vars["--btn-fg"], undefined);
+    assert.equal(onJurq.vars["--btn-h-fg"], undefined);
+    const onDos = webappLogic.mapUrqlStyleToCss(witchSkinBtns, "urq_dos");
+    assert.equal(onDos.vars["--btn-fg"], "#bbbbbb");
+    assert.equal(onDos.vars["--btn-h-fg"], undefined);
+    const onFire = webappLogic.mapUrqlStyleToCss(witchSkinBtns, "fireurq");
+    assert.equal(onFire.vars["--btn-fg"], "#bbbbbb");
+    assert.equal(onFire.vars["--btn-h-fg"], "#ffffff");
+    const pairedOnJurq = webappLogic.mapUrqlStyleToCss(
+      { ...witchSkinBtns, style_buttons_bg_focused: "#243c66" },
+      "jurq"
+    );
+    assert.equal(pairedOnJurq.vars["--btn-h-fg"], "#ffffff");
+    assert.equal(botApp.loadCatalog().games.find((g) => g.id === "witch")?.theme, "fireurq");
 
     /* Пустой style (после perkill style_*) даёт пустую дельту */
     assert.deepEqual(webappLogic.mapUrqlStyleToCss(null, "urq_dos"), { vars: {}, attrs: {}, bg: "" });

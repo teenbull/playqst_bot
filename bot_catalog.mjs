@@ -255,7 +255,7 @@ export function createCatalogManager({
       const fsNum = Number(g.fontScale);
       const fontScale = Number.isFinite(fsNum) && fsNum >= 0.75 && fsNum <= 1.6 ? fsNum : null;
       const rawDecorMode = typeof g.decorMode === "string" ? g.decorMode.trim().toLowerCase() : "";
-      const decorMode = (rawDecorMode === "auto" || rawDecorMode === "banner" ||
+      const decorMode = (rawDecorMode === "auto" || rawDecorMode === "adaptive" ||
                          rawDecorMode === "canvas" || rawDecorMode === "off")
         ? rawDecorMode
         : "";
