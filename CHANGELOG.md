@@ -1,5 +1,14 @@
 # История изменений playqst_bot
 
+## 2026-12-31 — Этап E1: ленивый `webapp/decor.mjs`, защита контраста `skin.xml` и гигиена
+- **Декораторы и сцена (`webapp/decor.mjs`, `webapp/app.mjs`, `webapp/logic.mjs`, `webapp/overlays.mjs`, `webapp/style.css`, `webapp/index.html`):**
+  - Добавлен ленивый модуль `webapp/decor.mjs` с двумя честными режимами (`canvas` 1:1 ↔ fit + 2-пальцевый pinch-zoom и `adaptive` с `setSafeArea` + фильтром экранной клавиатуры `kb-open`) и переключателем `≡ → Сцена` (появляется только в играх со `skin.xml` или декораторами).
+  - Исправлено чтение массивов `scene.textpane` (`[left, top, w, h]`) и `scene.textpane_pad` (`[px, py]`) из JSON WASM, убраны мёртвые ветки и унифицирован сброс `border`.
+- **Контраст и каталог (`webapp/logic.mjs`, `games/catalog.json`, `bot_catalog.mjs`):**
+  - Вычищен неиспользуемый режим `banner` из кода и документации.
+  - В `mapUrqlStyleToCss()` добавлена WCAG-проверка контраста (`>= 3.0`) для непарных цветов текста/кнопок из `skin.xml` (исправлен белый шрифт на светлой кнопке в теме `jURQ`).
+  - Для `witch` («В тени Сумрачного леса») заданы `theme: "fireurq"` и `decorMode: "adaptive"`.
+
 ## 2026-12-31 — Пред-D фикс-пакет: аудио `dvl` (.mid -> .mp3 + стриминг), «Красная строка», симметрия и атомарный деплой
 - **Аудио и потоковые медиа (`bot_catalog.mjs`, `bot_import.mjs`, `bot_miniapp.mjs`, `server.mjs`, `webapp/assets.mjs`, `webapp/audio.mjs`, `webapp/app.mjs`):**
   - В `loadQuestPackage()` аудиофайлы (`.mp3`/`.ogg`/`.wav`/`.mid`) исключены из виртуальной упаковки `.qsz` (`dvl` сжался с 3.91 МБ до 133 КБ и стримит музыку через `/playqst/api/asset/dvl/...` с `Range 206`), в `buildQszZip()` отключено повторное сжатие несжимаемых медиа, а `MEDIA_ASSET_EXTS` расширен аудио и шрифтами.

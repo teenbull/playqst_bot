@@ -1,8 +1,8 @@
 # Архитектурный роадмап: FireURQ-SDL (WASM) ↔ playqst_bot (Чат-бот + Mini App)
 
 > **Статус на 2026-12-31:**
-> - **Ядро `Z:\fireurq-sdl\`:** `v0.2.118` (Этапы A1–A3 завершены: `f2_host_common`, `urq_img_probe_mem()`, 93 `style_*` из `f2_config`, `f2_font_spec`, `F2HL v6`, полный `F2MarkupStyle`, блок `ui` и GPU-независимый парсер `skin.xml` → `scene`).
-> - **Бот и Mini App `Z:\vps\playqst_bot\`:** Этапы B и C завершены (49/49 unit-тестов, 37/37 игр с годами в `smokeTestAllGames()`, потоковый `/api/asset/` с `Range 206` и `.mid -> .mp3` fallback, `AssetResolver`, ленивые `audio.mjs` и `fx.mjs`, `GAME_SETTING_RULES`, `FontFace` и дельта `screen.style`).
+> - **Ядро `Z:\fireurq-sdl\`:** `v0.2.120` (Этапы A и D завершены: `f2_host_common`, `urq_img_probe_mem()`, 93 `style_*` из `f2_config`, `f2_font_spec`, `F2HL v7`, `F2DecorManager` без виджетов в WASM, 2 профиля `tgcloud`/`wasm`, `tick`, `setViewport`/`:on_resize`, `safe_top/bottom/left/right`).
+> - **Бот и Mini App `Z:\vps\playqst_bot\`:** Этапы B, C и E1 завершены (51/51 unit-тестов, 37/37 игр в `smokeTestAllGames()`, потоковый `/api/asset/` с `Range 206` и `.mid -> .mp3` fallback, `AssetResolver`, ленивые `audio.mjs`, `fx.mjs` и `decor.mjs` с режимами `canvas`/`adaptive`/`off`, `GAME_SETTING_RULES`, WCAG-защита контраста, `FontFace` и дельта `screen.style`).
 > - **Главный принцип:** **0% дублирования логики (SSOT)** между десктопом (`fireurq-sdl.exe`), консолью (`fireurq_cli.exe`), чат-ботом (`fireurq_core_tgcloud.js`) и Mini App (`fireurq_core_wasm.wasm`). Все правила языка URQL, стилей `style_*`, `skin.xml` и декораторов живут ровно в одном месте — на чистом C11 в `Z:\fireurq-sdl\`, а браузерный JS отвечает только за DOM/CSS/Audio/Canvas-отображение.
 
 ---
