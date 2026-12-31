@@ -415,19 +415,32 @@ export function createDecorController({
     const tp = scene?.textpane;
     const hide = Boolean(scene?.textpane_hide);
     elLog.classList.toggle("u-textpane-hidden", hide);
-    if (tp && typeof tp.w === "number" && tp.w > 0 && typeof tp.h === "number" && tp.h > 0) {
-      elLog.style.left = `${Number(tp.left) || 0}px`;
-      elLog.style.top = `${Number(tp.top) || 0}px`;
-      elLog.style.width = `${tp.w}px`;
-      elLog.style.height = `${tp.h}px`;
-    } else {
-      elLog.style.left = "20px";
-      elLog.style.top = "20px";
-      elLog.style.width = `${Math.max(100, canvasW - 40)}px`;
-      elLog.style.height = `${Math.max(100, canvasH - 40)}px`;
+    let left = 20;
+    let top = 20;
+    let w = Math.max(100, canvasW - 40);
+    let h = Math.max(100, canvasH - 40);
+    if (Array.isArray(tp) && tp.length >= 4 && Number(tp[2]) > 0 && Number(tp[3]) > 0) {
+      left = Number(tp[0]) || 0;
+      top = Number(tp[1]) || 0;
+      w = Number(tp[2]);
+      h = Number(tp[3]);
+    } else if (tp && typeof tp === "object" && Number(tp.w) > 0 && Number(tp.h) > 0) {
+      left = Number(tp.left) || 0;
+      top = Number(tp.top) || 0;
+      w = Number(tp.w);
+      h = Number(tp.h);
     }
-    const px = typeof scene?.textpane_padx === "number" ? scene.textpane_padx : 4;
-    const py = typeof scene?.textpane_pady === "number" ? scene.textpane_pady : 4;
+    elLog.style.left = `${left}px`;
+    elLog.style.top = `${top}px`;
+    elLog.style.width = `${w}px`;
+    elLog.style.height = `${h}px`;
+    const pad = scene?.textpane_pad;
+    const px = Array.isArray(pad) && pad.length >= 2
+      ? Number(pad[0]) || 0
+      : (typeof scene?.textpane_padx === "number" ? scene.textpane_padx : 4);
+    const py = Array.isArray(pad) && pad.length >= 2
+      ? Number(pad[1]) || 0
+      : (typeof scene?.textpane_pady === "number" ? scene.textpane_pady : 4);
     elLog.style.padding = `${Math.max(0, py)}px ${Math.max(0, px)}px`;
     if (isValidCssHexColor(scene?.textpane_bgcolor)) {
       elLog.style.backgroundColor = scene.textpane_bgcolor;
