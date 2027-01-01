@@ -2243,8 +2243,10 @@ it("reflows hard-wrapped murq_team prose via reflowSegments(joinLines) while pre
     assert.match(css, /\.u-btn\.tg-login-btn\s*\{[^}]*width:\s*fit-content;/, "custom Telegram login button must size naturally to fit content");
     assert.equal(appSrc.includes("u-btn-block tg-login-btn"), false, "custom Telegram login button must not use u-btn-block");
     assert.ok(libSrc.includes('hTitle.textContent = "Текстовые игры"') && libSrc.includes("Библиотека urq-игр. Поддержка .qst, .qs1, .qs2, .qsz и архивов .zip, .rar, .7z"), "library.mjs must render updated title and subtitle");
-    assert.ok(ovSrc.includes('is-game-sheet", kind === "menu" || kind === "inv"') && ovSrc.includes("function toggleFabMenu()"), "overlays.mjs must keep %-menu/inv in game theme and export toggleFabMenu");
-    assert.ok(appSrc.includes('classList.toggle("in-tg"') && appSrc.includes("curScreen?.title") && appSrc.includes("onToggleJoin") && appSrc.includes("onToggleFullscreen") && appSrc.includes("overlays.toggleFabMenu()"), "app.mjs must wire in-tg, gametitle header, joinLines, Fullscreen and Escape menu toggle");
+    assert.ok(htmlSrc.includes('class="fab-top-row"') && htmlSrc.includes('class="fab-chip-val"'), "index.html must place Theme chip and A-/A+ in compact top row");
+    assert.match(css, /\.fab-tgl,\s*\.fab-act\s*\{[^}]*flex:\s*1 1 auto;/, "toggles and action buttons must stretch evenly across row width");
+    assert.ok(ovSrc.includes('is-game-sheet", kind === "menu" || kind === "inv"') && ovSrc.includes("function toggleFabMenu()") && ovSrc.includes("function moveFabMenuFocus("), "overlays.mjs must keep %-menu/inv in game theme, move focus into menu and support arrow navigation");
+    assert.ok(appSrc.includes('classList.toggle("in-tg"') && appSrc.includes("curScreen?.title") && appSrc.includes("onToggleJoin") && appSrc.includes("onToggleFullscreen") && appSrc.includes("overlays.toggleFabMenu()") && appSrc.includes('!elFabMenu.classList.contains("hidden")'), "app.mjs must wire in-tg, gametitle header, joinLines, Fullscreen, Escape toggle and menu hotkey guard");
 });
 
 it("wires Stage E2.2 pointer events (draggable, drag scaling, touch hover skip, click suppression & cancel on clear) in webapp/decor.mjs", async () => {

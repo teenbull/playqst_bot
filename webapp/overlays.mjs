@@ -113,17 +113,105 @@ export function createOverlaysController({
     setToolsOpen(!toolsOpen);
   }
 
-  function closeFabMenu() {
+  let fabReturnFocusEl = null;
+
+  function getFabMenuButtons() {
+    if (!elFabMenu) return [];
+    return Array.from(elFabMenu.querySelectorAll("button[data-act]")).filter(
+      (b) => !b.disabled && !b.classList.contains("hidden") && !b.closest(".hidden")
+    );
+  }
+
+  function closeFabMenu(restoreFocus = false) {
+    const prevEl = fabReturnFocusEl;
+    fabReturnFocusEl = null;
+    const wasInside = Boolean(elFabMenu && document.activeElement && elFabMenu.contains(document.activeElement));
     elFabMenu?.classList.add("hidden");
     elFab?.setAttribute("aria-expanded", "false");
+    if (restoreFocus && wasInside && prevEl && prevEl.isConnected && !prevEl.closest?.(".hidden")) {
+      try {
+        prevEl.focus({ preventScroll: true });
+      } catch {
+        /* ignore */
+      }
+    }
   }
 
   function toggleFabMenu() {
     if (!elFabMenu) return false;
-    const open = elFabMenu.classList.toggle("hidden") === false;
-    if (open) syncClipMenuItem();
-    elFab?.setAttribute("aria-expanded", String(open));
-    return open;
+    const willOpen = elFabMenu.classList.contains("hidden");
+    if (!willOpen) {
+      closeFabMenu(true);
+      return false;
+    }
+    const ae = document.activeElement;
+    fabReturnFocusEl = (ae && typeof ae.focus === "function" && !elFabMenu.contains(ae)) ? ae : null;
+    elFabMenu.classList.remove("hidden");
+    syncClipMenuItem();
+    elFab?.setAttribute("aria-expanded", "true");
+    const firstBtn = getFabMenuButtons()[0];
+    if (firstBtn) {
+      try {
+        firstBtn.focus({ preventScroll: true });
+      } catch {
+        /* ignore */
+      }
+    }
+    return true;
+  }
+
+  function moveFabMenuFocus(dir) {
+    const btns = getFabMenuButtons();
+    if (!btns.length) return;
+    const curIdx = btns.indexOf(document.activeElement);
+    if (curIdx < 0) {
+      btns[dir < 0 ? btns.length - 1 : 0].focus({ preventScroll: true });
+      return;
+    }
+    if (dir === "home") {
+      btns[0].focus({ preventScroll: true });
+      return;
+    }
+    if (dir === "end") {
+      btns[btns.length - 1].focus({ preventScroll: true });
+      return;
+    }
+    if (dir === "left" || dir === "right") {
+      const step = dir === "right" ? 1 : -1;
+      btns[(curIdx + step + btns.length) % btns.length].focus({ preventScroll: true });
+      return;
+    }
+    const rects = btns.map((b) => b.getBoundingClientRect());
+    const hasLayout = rects.some((r) => r.width > 0 || r.height > 0);
+    if (!hasLayout) {
+      const step = dir === "down" ? 1 : -1;
+      btns[(curIdx + step + btns.length) % btns.length].focus({ preventScroll: true });
+      return;
+    }
+    const rows = [];
+    for (let i = 0; i < btns.length; ++i) {
+      const top = rects[i].top;
+      let row = rows.find((r) => Math.abs(r.top - top) <= 8);
+      if (!row) {
+        row = { top, items: [] };
+        rows.push(row);
+      }
+      row.items.push({ btn: btns[i], cx: rects[i].left + rects[i].width / 2 });
+    }
+    const curRowIdx = rows.findIndex((r) => r.items.some((it) => it.btn === btns[curIdx]));
+    if (curRowIdx < 0) return;
+    const curCx = rects[curIdx].left + rects[curIdx].width / 2;
+    const targetRow = rows[(curRowIdx + (dir === "down" ? 1 : -1) + rows.length) % rows.length];
+    let best = targetRow.items[0];
+    let bestDist = Math.abs(best.cx - curCx);
+    for (const it of targetRow.items) {
+      const d = Math.abs(it.cx - curCx);
+      if (d < bestDist) {
+        best = it;
+        bestDist = d;
+      }
+    }
+    best.btn.focus({ preventScroll: true });
   }
 
   function stopEndingNudge() {
@@ -878,6 +966,32 @@ export function createOverlaysController({
   elInvBtn?.addEventListener("click", () => {
     closeFabMenu();
     openInventory();
+  });
+
+  elFabMenu?.addEventListener("keydown", (ev) => {
+    if (elFabMenu.classList.contains("hidden")) return;
+    if (ev.key === "ArrowRight") {
+      ev.preventDefault();
+      moveFabMenuFocus("right");
+    } else if (ev.key === "ArrowLeft") {
+      ev.preventDefault();
+      moveFabMenuFocus("left");
+    } else if (ev.key === "ArrowDown") {
+      ev.preventDefault();
+      moveFabMenuFocus("down");
+    } else if (ev.key === "ArrowUp") {
+      ev.preventDefault();
+      moveFabMenuFocus("up");
+    } else if (ev.key === "Home") {
+      ev.preventDefault();
+      moveFabMenuFocus("home");
+    } else if (ev.key === "End") {
+      ev.preventDefault();
+      moveFabMenuFocus("end");
+    } else if (ev.key === "Tab") {
+      ev.preventDefault();
+      moveFabMenuFocus(ev.shiftKey ? "left" : "right");
+    }
   });
 
   elFabMenu?.addEventListener("click", (ev) => {

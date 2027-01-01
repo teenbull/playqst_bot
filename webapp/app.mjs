@@ -2770,7 +2770,7 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
   if (isTextTarget) return;
-  if (!elSheet.classList.contains("hidden") || libraryOpen) return;
+  if (!elSheet.classList.contains("hidden") || !elFabMenu.classList.contains("hidden") || libraryOpen) return;
   if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey &&
       (ev.code === "KeyZ" || ev.key === "z" || ev.key === "Z" || ev.key === "я" || ev.key === "Я")) {
     if (undoStack.canUndo()) {

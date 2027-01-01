@@ -28,19 +28,19 @@
           </svg>
         </button>
         <div id="fab-menu" class="fab-menu hidden" role="menu">
-          <button type="button" class="fab-row fab-row-btn" data-act="theme">
-            <span>Тема</span><span id="mi-theme" class="fab-chip"></span>
-          </button>
-          <div class="fab-row">
-            <span>Шрифт</span>
-            <div class="fab-row-btns">
-              <button type="button" class="fab-mini" data-act="font-dec" aria-label="Уменьшить шрифт">A−</button>
-              <button type="button" class="fab-mini" data-act="font-inc" aria-label="Увеличить шрифт">A+</button>
+          <div class="fab-top-row">
+            <button type="button" class="fab-chip" data-act="theme" aria-label="Сменить тему">
+              <span class="fab-chip-lbl">Тема</span><span id="mi-theme" class="fab-chip-val"></span>
+            </button>
+            <div class="fab-row-btns" role="group" aria-label="Размер шрифта">
+              <button type="button" class="fab-mini" data-act="font-dec" title="Уменьшить шрифт" aria-label="Уменьшить шрифт">A−</button>
+              <button type="button" class="fab-mini" data-act="font-inc" title="Увеличить шрифт" aria-label="Увеличить шрифт">A+</button>
             </div>
           </div>
-          <button type="button" id="mi-decor-btn" class="fab-row fab-row-btn hidden" data-act="decor">
-            <span>Скин игры</span><span id="mi-decor" class="fab-chip"></span>
+          <button type="button" id="mi-decor-btn" class="fab-chip fab-chip-wide hidden" data-act="decor">
+            <span class="fab-chip-lbl">Скин игры</span><span id="mi-decor" class="fab-chip-val"></span>
           </button>
+          <div class="fab-sep"></div>
           <div class="fab-toggles" role="group" aria-label="Параметры отображения">
             <button type="button" id="mi-topbar" class="fab-tgl" data-act="topbar" aria-pressed="false">Шапка</button>
             <button type="button" id="mi-autofit" class="fab-tgl" data-act="autofit" aria-pressed="false">Автоподгон</button>
