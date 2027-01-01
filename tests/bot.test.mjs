@@ -2889,5 +2889,18 @@ it("supports fit/fit-w/fit-h skin modes, resetView on transitions and perceptual
     assert.equal(html.includes("Холст"), false, "≡ menu must use clear user-facing labels instead of 'Холст'");
     assert.ok(ovSrc.includes('act === "reset-view"') && ovSrc.includes('act === "font-reset"') && ovSrc.includes('act === "scale-fit-h"'), "overlays.mjs must dispatch reset-view, font-reset and scale icons");
     assert.ok(appSrc.includes("decorCtrl.resetView()") && appSrc.includes("refreshInlineTextColors()") && appSrc.includes("const showToggle = available && !canvasFitState.active;"), "app.mjs must wire resetView, inline auto-contrast and avoid duplicate 1:1 toggle in skin mode");
+
+    /* 3. Снятие лимита 20 МБ и прозрачные плавающие шапка/пилюля поверх 100% экрана */
+    const cfgDisk = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "config.json"), "utf8"));
+    const srvSrc = fs.readFileSync(path.join(ROOT_DIR, "server.mjs"), "utf8");
+    const css = fs.readFileSync(path.join(ROOT_DIR, "webapp", "style.css"), "utf8");
+    assert.equal(cfgDisk.uploads.maxFileBytes, 0, "config.json uploads.maxFileBytes must be 0 (no 20 MB cap)");
+    assert.equal(cfgDisk.urlImport.maxFileBytes, 0, "config.json urlImport.maxFileBytes must be 0 (no 20 MB cap)");
+    assert.equal(botUploads.DEFAULT_CONFIG.uploads.maxFileBytes, 0, "DEFAULT_CONFIG uploads.maxFileBytes must be 0");
+    assert.equal(appSrc.includes("Файл больше 20 МБ"), false, "webapp/app.mjs must not enforce 20 MB cap on local files");
+    assert.ok(srvSrc.includes("const MAX_IMPORT_BODY_BYTES = 0;"), "server.mjs must not hardcode 20 MB import cap");
+    assert.match(css, /\.bottombar\s*\{[^}]*position:\s*fixed;[^}]*background:\s*transparent;[^}]*pointer-events:\s*none;/, ".bottombar must float transparently with click-through empty space");
+    assert.match(css, /\.safe-top-mask\s*\{[^}]*position:\s*fixed;[^}]*pointer-events:\s*none;/, ".safe-top-mask must float with click-through sides");
+    assert.ok(css.includes("calc(3.2rem + var(--safe-bottom))") && css.includes(".log.u-canvas-textpane .u-turn:last-child"), "text log and skin textpane must reserve bottom scroll clearance so choices never sit under floating controls");
 });
 });

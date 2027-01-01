@@ -899,7 +899,7 @@ export function createMiniAppApi({
     if (!rawBytes || rawBytes.length === 0) {
       throw Object.assign(new Error("Файл пуст."), { statusCode: 400, userError: true });
     }
-    if (rawBytes.length > cfg.uploads.maxFileBytes) {
+    if (cfg.uploads.maxFileBytes > 0 && rawBytes.length > cfg.uploads.maxFileBytes) {
       throw Object.assign(new Error("Файл превышает допустимый размер."), { statusCode: 413, userError: true });
     }
 

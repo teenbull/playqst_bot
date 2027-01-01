@@ -2822,10 +2822,6 @@ async function openLocalFile(file) {
     showImportStatus(`Формат «${ext || "без расширения"}» не поддерживается (.qst, .qs1, .qs2, .qsz, .zip, .rar, .7z).`, { isErr: true });
     return;
   }
-  if (file.size > 20 * 1024 * 1024) {
-    showImportStatus("Файл больше 20 МБ.", { isErr: true });
-    return;
-  }
 
   try {
     showImportStatus(`Открываю ${origName}…`, { busy: true });

@@ -1818,7 +1818,7 @@ async function handleDocumentUpload(api, chatId, doc, user = null) {
     return;
   }
 
-  if (typeof doc.file_size === "number" && doc.file_size > cfg.uploads.maxFileBytes) {
+  if (cfg.uploads.maxFileBytes > 0 && typeof doc.file_size === "number" && doc.file_size > cfg.uploads.maxFileBytes) {
     await api.sendMessage({
       chat_id: chatId,
       text: fmtText(t.fileTooLarge, { size: formatBytes(doc.file_size), max: formatBytes(cfg.uploads.maxFileBytes) }),

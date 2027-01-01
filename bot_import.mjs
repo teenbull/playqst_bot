@@ -149,7 +149,7 @@ function looksLikeHtml(bytes, contentType) {
 
 async function readStreamClamped(res, maxBytes) {
   const cl = Number.parseInt(res.headers.get("content-length") || "", 10);
-  if (Number.isFinite(cl) && cl > maxBytes) {
+  if (maxBytes > 0 && Number.isFinite(cl) && cl > maxBytes) {
     throw Object.assign(new Error("Файл превышает допустимый размер."), { code: "FILE_TOO_LARGE", userError: true });
   }
   const chunks = [];
@@ -161,7 +161,7 @@ async function readStreamClamped(res, maxBytes) {
       if (done) break;
       if (value && value.byteLength > 0) {
         total += value.byteLength;
-        if (total > maxBytes) {
+        if (maxBytes > 0 && total > maxBytes) {
           try { await reader.cancel(); } catch { /* ignore */ }
           throw Object.assign(new Error("Файл превышает допустимый размер."), { code: "FILE_TOO_LARGE", userError: true });
         }
@@ -170,7 +170,7 @@ async function readStreamClamped(res, maxBytes) {
     }
   } else {
     const ab = await res.arrayBuffer();
-    if (ab.byteLength > maxBytes) {
+    if (maxBytes > 0 && ab.byteLength > maxBytes) {
       throw Object.assign(new Error("Файл превышает допустимый размер."), { code: "FILE_TOO_LARGE", userError: true });
     }
     chunks.push(new Uint8Array(ab));
@@ -186,10 +186,10 @@ async function readStreamClamped(res, maxBytes) {
 }
 
 export async function fetchSafeUrl(rawUrl, opts = {}) {
-  const maxFileBytes = opts.maxFileBytes || 20 * 1024 * 1024;
+  const maxFileBytes = opts.maxFileBytes !== undefined ? Number(opts.maxFileBytes) : 0;
   const maxHtmlBytes = opts.maxHtmlBytes || 2 * 1024 * 1024;
   const maxRedirects = opts.maxRedirects ?? 5;
-  const timeoutMs = opts.timeoutMs || 30000;
+  const timeoutMs = opts.timeoutMs || 120000;
 
   let current = rawUrl;
   for (let hop = 0; hop <= maxRedirects; ++hop) {
@@ -230,7 +230,9 @@ export async function fetchSafeUrl(rawUrl, opts = {}) {
     const urlName = guessFilenameFromUrl(u.href);
     const filename = cdName || urlName || "quest.qst";
     const isHtmlCt = ct.toLowerCase().includes("text/html") || ct.toLowerCase().includes("application/xhtml");
-    const limit = isHtmlCt ? Math.min(maxFileBytes, maxHtmlBytes) : maxFileBytes;
+    const limit = isHtmlCt
+      ? (maxFileBytes > 0 ? Math.min(maxFileBytes, maxHtmlBytes) : maxHtmlBytes)
+      : maxFileBytes;
     const bytes = await readStreamClamped(res, limit);
     const html = looksLikeHtml(bytes, ct);
 
@@ -526,7 +528,7 @@ function collectExtractedFiles(rootDir, maxFiles, maxTotalBytes) {
           );
         }
         totalBytes += st.size;
-        if (totalBytes > maxTotalBytes) {
+        if (maxTotalBytes > 0 && totalBytes > maxTotalBytes) {
           throw Object.assign(
             new Error("Распакованный архив превышает допустимый размер."),
             { userError: true }
@@ -604,9 +606,9 @@ export async function convertArchiveToQuestBytes(bytes, origName, ext, cfg, opts
     );
   }
 
-  const maxFiles = cfg?.archives?.maxFiles || 500;
-  const maxUnpackedBytes = cfg?.archives?.maxUnpackedBytes || 50 * 1024 * 1024;
-  const timeoutMs = cfg?.archives?.timeoutMs || 15000;
+  const maxFiles = cfg?.archives?.maxFiles || 2000;
+  const maxUnpackedBytes = cfg?.archives?.maxUnpackedBytes ?? 500 * 1024 * 1024;
+  const timeoutMs = cfg?.archives?.timeoutMs || 60000;
 
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "playqst_arc_"));
   try {

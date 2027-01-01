@@ -28,7 +28,7 @@ const WEBAPP_DIR = process.env.WEBAPP_DIR || path.join(__dirname, "webapp");
 const WASM_DIR = process.env.DEPLOY_WASM_DIR || path.join(__dirname, "deploy", "wasm");
 const MAX_BODY_BYTES = 1024 * 1024;
 const MAX_SAVE_BODY_BYTES = 6 * 1024 * 1024;
-const MAX_IMPORT_BODY_BYTES = 20 * 1024 * 1024;
+const MAX_IMPORT_BODY_BYTES = 0;
 const IMPORT_RATE_WINDOW_MS = 60 * 1000;
 const IMPORT_RATE_MAX = 15;
 const importRateMap = new Map();
@@ -121,21 +121,21 @@ async function callBotApi(method, params = {}) {
   return data.result;
 }
 
-async function downloadFile(fileId, maxBytes = 20 * 1024 * 1024) {
+async function downloadFile(fileId, maxBytes = 0) {
   const info = await callBotApi("getFile", { file_id: fileId });
   if (!info?.file_path) {
     throw new Error("Telegram getFile: missing file_path");
   }
-  if (typeof info.file_size === "number" && info.file_size > maxBytes) {
+  if (maxBytes > 0 && typeof info.file_size === "number" && info.file_size > maxBytes) {
     throw Object.assign(new Error("File exceeds size limit"), { code: "FILE_TOO_LARGE" });
   }
   const url = `https://api.telegram.org/file/bot${BOT_TOKEN}/${info.file_path}`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
+  const res = await fetch(url, { signal: AbortSignal.timeout(120000) });
   if (!res.ok) {
     throw new Error(`Telegram file download failed: HTTP ${res.status}`);
   }
   const cl = Number.parseInt(res.headers.get("content-length") || "", 10);
-  if (Number.isFinite(cl) && cl > maxBytes) {
+  if (maxBytes > 0 && Number.isFinite(cl) && cl > maxBytes) {
     throw Object.assign(new Error("File exceeds size limit"), { code: "FILE_TOO_LARGE" });
   }
   const chunks = [];
@@ -147,7 +147,7 @@ async function downloadFile(fileId, maxBytes = 20 * 1024 * 1024) {
       if (done) break;
       if (value && value.byteLength > 0) {
         total += value.byteLength;
-        if (total > maxBytes) {
+        if (maxBytes > 0 && total > maxBytes) {
           try { await reader.cancel(); } catch { /* ignore */ }
           throw Object.assign(new Error("File exceeds size limit"), { code: "FILE_TOO_LARGE" });
         }
@@ -156,7 +156,7 @@ async function downloadFile(fileId, maxBytes = 20 * 1024 * 1024) {
     }
   } else {
     const ab = await res.arrayBuffer();
-    if (ab.byteLength > maxBytes) {
+    if (maxBytes > 0 && ab.byteLength > maxBytes) {
       throw Object.assign(new Error("File exceeds size limit"), { code: "FILE_TOO_LARGE" });
     }
     chunks.push(new Uint8Array(ab));
@@ -437,7 +437,7 @@ function readRawBody(req, maxBytes = MAX_IMPORT_BODY_BYTES) {
     let total = 0;
     req.on("data", (chunk) => {
       total += chunk.length;
-      if (total > maxBytes) {
+      if (maxBytes > 0 && total > maxBytes) {
         reject(Object.assign(new Error("Файл превышает допустимый размер."), { statusCode: 413, userError: true }));
         req.destroy();
         return;

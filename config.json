@@ -1,18 +1,18 @@
 {
   "uploads": {
     "enabled": true,
-    "maxFileBytes": 20971520,
+    "maxFileBytes": 0,
     "maxFilesPerUser": 15,
-    "maxTotalBytesPerUser": 52428800,
-    "maxCacheBytesGlobal": 536870912,
+    "maxTotalBytesPerUser": 524288000,
+    "maxCacheBytesGlobal": 1073741824,
     "allowedExtensions": [".qst", ".qs1", ".qs2", ".qsz", ".zip", ".rar", ".7z"]
   },
   "urlImport": {
     "enabled": true,
-    "maxFileBytes": 20971520,
+    "maxFileBytes": 0,
     "maxHtmlBytes": 2097152,
     "maxRedirects": 5,
-    "timeoutMs": 30000,
+    "timeoutMs": 120000,
     "maxPageChoices": 10
   },
   "deepLinks": {
@@ -24,9 +24,9 @@
     "aliases": {}
   },
   "archives": {
-    "maxUnpackedBytes": 52428800,
-    "maxFiles": 500,
-    "timeoutMs": 15000
+    "maxUnpackedBytes": 524288000,
+    "maxFiles": 2000,
+    "timeoutMs": 60000
   },
   "engine": {
     "maxSteps": 100000,

@@ -11,18 +11,18 @@ import { DatabaseSync } from "node:sqlite";
 export const DEFAULT_CONFIG = Object.freeze({
   uploads: {
     enabled: true,
-    maxFileBytes: 20 * 1024 * 1024,
+    maxFileBytes: 0,
     maxFilesPerUser: 15,
-    maxTotalBytesPerUser: 50 * 1024 * 1024,
-    maxCacheBytesGlobal: 512 * 1024 * 1024,
+    maxTotalBytesPerUser: 500 * 1024 * 1024,
+    maxCacheBytesGlobal: 1024 * 1024 * 1024,
     allowedExtensions: [".qst", ".qs1", ".qs2", ".qsz", ".zip", ".rar", ".7z"],
   },
   urlImport: {
     enabled: true,
-    maxFileBytes: 20 * 1024 * 1024,
+    maxFileBytes: 0,
     maxHtmlBytes: 2 * 1024 * 1024,
     maxRedirects: 5,
-    timeoutMs: 30000,
+    timeoutMs: 120000,
     maxPageChoices: 10,
   },
   deepLinks: {
@@ -34,9 +34,9 @@ export const DEFAULT_CONFIG = Object.freeze({
     aliases: {},
   },
   archives: {
-    maxUnpackedBytes: 50 * 1024 * 1024,
-    maxFiles: 500,
-    timeoutMs: 15000,
+    maxUnpackedBytes: 500 * 1024 * 1024,
+    maxFiles: 2000,
+    timeoutMs: 60000,
   },
   engine: {
     maxSteps: 100000,
@@ -227,7 +227,7 @@ export function loadBotConfig(configPath) {
     cachedCfg = {
       uploads: {
         enabled: u.enabled !== undefined ? Boolean(u.enabled) : DEFAULT_CONFIG.uploads.enabled,
-        maxFileBytes: positiveNum(u.maxFileBytes, DEFAULT_CONFIG.uploads.maxFileBytes),
+        maxFileBytes: nonNegNum(u.maxFileBytes, DEFAULT_CONFIG.uploads.maxFileBytes),
         maxFilesPerUser: positiveNum(u.maxFilesPerUser, DEFAULT_CONFIG.uploads.maxFilesPerUser),
         maxTotalBytesPerUser: nonNegNum(u.maxTotalBytesPerUser, DEFAULT_CONFIG.uploads.maxTotalBytesPerUser),
         maxCacheBytesGlobal: nonNegNum(u.maxCacheBytesGlobal, DEFAULT_CONFIG.uploads.maxCacheBytesGlobal),
@@ -235,7 +235,7 @@ export function loadBotConfig(configPath) {
       },
       urlImport: {
         enabled: urlCfg.enabled !== undefined ? Boolean(urlCfg.enabled) : DEFAULT_CONFIG.urlImport.enabled,
-        maxFileBytes: positiveNum(urlCfg.maxFileBytes, DEFAULT_CONFIG.urlImport.maxFileBytes),
+        maxFileBytes: nonNegNum(urlCfg.maxFileBytes, DEFAULT_CONFIG.urlImport.maxFileBytes),
         maxHtmlBytes: positiveNum(urlCfg.maxHtmlBytes, DEFAULT_CONFIG.urlImport.maxHtmlBytes),
         maxRedirects: nonNegNum(urlCfg.maxRedirects, DEFAULT_CONFIG.urlImport.maxRedirects),
         timeoutMs: positiveNum(urlCfg.timeoutMs, DEFAULT_CONFIG.urlImport.timeoutMs),
@@ -265,7 +265,7 @@ export function loadBotConfig(configPath) {
             : {},
       },
       archives: {
-        maxUnpackedBytes: positiveNum(arcCfg.maxUnpackedBytes, DEFAULT_CONFIG.archives.maxUnpackedBytes),
+        maxUnpackedBytes: nonNegNum(arcCfg.maxUnpackedBytes, DEFAULT_CONFIG.archives.maxUnpackedBytes),
         maxFiles: positiveNum(arcCfg.maxFiles, DEFAULT_CONFIG.archives.maxFiles),
         timeoutMs: positiveNum(arcCfg.timeoutMs, DEFAULT_CONFIG.archives.timeoutMs),
       },
@@ -560,7 +560,7 @@ export function createUploadManager(db, uploadsDir) {
     }
 
     if (game.tgFileId && typeof api?.downloadFile === "function") {
-      const maxBytes = cfg?.uploads?.maxFileBytes || DEFAULT_CONFIG.uploads.maxFileBytes;
+      const maxBytes = cfg?.uploads?.maxFileBytes ?? DEFAULT_CONFIG.uploads.maxFileBytes;
       const dl = await api.downloadFile(game.tgFileId, maxBytes);
       writeToDisk(game.sha256, game.ext, dl.bytes);
       pruneDiskCache(cfg, game.sha256);
