@@ -4,9 +4,12 @@
  */
 
 import {
+  BTN_LAYOUTS,
   FMT,
   TAG_CLOUD_MODES,
   THEMES,
+  normalizeBtnLayout,
+  normalizeHotkeyPos,
   b64ToBytes,
   clamp,
   detectEnding,
@@ -73,9 +76,12 @@ const elMiTheme = document.getElementById("mi-theme");
 const elMiTopBar = document.getElementById("mi-topbar");
 const elMiAutofit = document.getElementById("mi-autofit");
 const elMiIndent = document.getElementById("mi-indent");
+const elMiHotkeys = document.getElementById("mi-hotkeys");
 const elMiJoin = document.getElementById("mi-join");
 const elMiDecorBtn = document.getElementById("mi-decor-btn");
 const elMiDecor = document.getElementById("mi-decor");
+const elMiBtnLayoutBtn = document.getElementById("mi-btnlayout-btn");
+const elMiBtnLayout = document.getElementById("mi-btnlayout");
 const elMiClip = document.getElementById("mi-clip");
 const elMiFs = document.getElementById("mi-fs");
 const elBackdrop = document.getElementById("backdrop");
@@ -195,14 +201,19 @@ let curGame = null;
 let curBytes = null;
 let curEnding = null;
 let manualOverflow = false;
-let manualDecorMode = ""; // "" | "auto" | "canvas" | "adaptive" | "off"
+let manualDecorMode = ""; // "" | "fit" | "canvas" | "adaptive" | "off"
+let manualBtnLayout = ""; // "" | "column" | "tiles" | "grid3" | "list"
 let gameHasDecorOrScene = false;
+let gameHasBtnLayout = false;
+let userPickedHotkeys = false;
 let canvasFitState = { active: false, fitted: false, needsFitBtn: false };
 const undoStack = createUndoStack(40);
 
 elFitBtn?.addEventListener("click", () => {
   if (decorCtrl?.isCanvasActive?.()) {
     decorCtrl.toggleFit();
+    manualDecorMode = decorCtrl.getMode();
+    syncDecorMenuUI(curScreen);
     return;
   }
   const curWrap = getCurOverflowWrap();
@@ -424,18 +435,78 @@ function getEffectiveDecorMode(screen = curScreen) {
   });
 }
 
+function getSceneDimsLabel(screen = curScreen) {
+  const w = Number(screen?.scene?.w) > 0 ? Math.round(screen.scene.w) : 800;
+  const h = Number(screen?.scene?.h) > 0 ? Math.round(screen.scene.h) : 600;
+  return `${w}×${h}`;
+}
+
 function syncDecorMenuUI(screen = curScreen) {
   if (!elMiDecorBtn || !elMiDecor) return;
   const show = !libraryOpen && Boolean(sess) && gameHasDecorOrScene;
   elMiDecorBtn.classList.toggle("hidden", !show);
   if (!show) return;
   const eff = getEffectiveDecorMode(screen);
-  const effLbl = eff === "canvas" ? "Холст" : (eff === "adaptive" ? "Экран" : "Выкл");
-  if (!manualDecorMode || manualDecorMode === "auto") {
+  const effLbl = eff === "fit"
+    ? "Вписать"
+    : (eff === "canvas" ? getSceneDimsLabel(screen) : (eff === "adaptive" ? "Адаптивный" : "Без скина"));
+  if (!manualDecorMode) {
     elMiDecor.textContent = `Авто (${effLbl})`;
   } else {
     elMiDecor.textContent = effLbl;
   }
+}
+
+function getEffectiveBtnLayout(screen = curScreen, locEff = null) {
+  if (libraryOpen) return "";
+  if (manualBtnLayout) return manualBtnLayout;
+  const fromStyle = normalizeBtnLayout(screen?.style?.style_btnlayout);
+  if (fromStyle) return fromStyle;
+  const fromCat = locEff ? locEff.btnLayout : normalizeBtnLayout(resolveSettingRule(curGame?.btnLayout, screen, ""));
+  return fromCat || "";
+}
+
+function syncBtnLayoutUI(screen = curScreen, locEff = null) {
+  const fromStyle = normalizeBtnLayout(screen?.style?.style_btnlayout);
+  const fromCat = locEff ? locEff.btnLayout : normalizeBtnLayout(resolveSettingRule(curGame?.btnLayout, screen, ""));
+  if (fromStyle || fromCat) gameHasBtnLayout = true;
+  const eff = getEffectiveBtnLayout(screen, locEff);
+  const root = document.documentElement;
+  if (!libraryOpen && eff) {
+    root.setAttribute("data-urq-btnlayout", eff);
+    appliedUrqlAttrs.add("data-urq-btnlayout");
+  } else {
+    root.removeAttribute("data-urq-btnlayout");
+    appliedUrqlAttrs.delete("data-urq-btnlayout");
+  }
+  if (!elMiBtnLayoutBtn || !elMiBtnLayout) return;
+  const show = !libraryOpen && Boolean(sess) && gameHasBtnLayout;
+  elMiBtnLayoutBtn.classList.toggle("hidden", !show);
+  if (!show) return;
+  const info = BTN_LAYOUTS.find((b) => b.id === eff);
+  const lbl = info ? info.label : "По теме";
+  elMiBtnLayout.textContent = manualBtnLayout ? lbl : `Авто (${lbl})`;
+}
+
+function getEffectiveHotkeyPos(screen = curScreen, locEff = null) {
+  const themeId = document.documentElement.dataset.theme || prefs.theme || "urq_dos";
+  const themeDef = themeId === "jurq" ? "right" : "left";
+  const stylePos = normalizeHotkeyPos(screen?.style?.style_buttons_hotkey_pos);
+  const catHk = locEff ? locEff.hotkeys : null;
+  const catPos = typeof catHk === "string" ? catHk : "";
+  const preferredPos = (stylePos && stylePos !== "off")
+    ? stylePos
+    : ((catPos && catPos !== "off") ? catPos : themeDef);
+
+  if (userPickedHotkeys) {
+    return prefs.hotkeys ? preferredPos : "off";
+  }
+  if (screen?.ui?.num_buttons === true) return preferredPos;
+  if (screen?.ui?.num_buttons === false) return "off";
+  if (stylePos) return stylePos;
+  if (catHk === true) return themeDef;
+  if (catPos) return catPos;
+  return prefs.hotkeys ? themeDef : "off";
 }
 
 function syncSessionSafeArea() {
@@ -451,7 +522,7 @@ function syncAdaptiveViewport(triggerOnResize = false, screenHint = curScreen) {
   if (!sess || libraryOpen) return;
   syncSessionSafeArea();
   const mode = getEffectiveDecorMode(screenHint);
-  if (mode === "canvas" || curGame?.decorMode === "canvas") return;
+  if (mode === "canvas" || mode === "fit") return;
   const w = Math.max(160, Math.round(elStage?.clientWidth || window.innerWidth || 800));
   const h = Math.max(160, Math.round(elStage?.clientHeight || window.innerHeight || 600));
   if (document.body.classList.contains("kb-open") && w === lastStableViewW) {
@@ -696,6 +767,8 @@ function syncLocSettings(screen = curScreen) {
   document.documentElement.classList.toggle("clip-long", Boolean(eff.clipLong));
   document.documentElement.classList.toggle("text-indent", Boolean(eff.indent));
   setToggleUi(elMiIndent, eff.indent);
+  setToggleUi(elMiHotkeys, getEffectiveHotkeyPos(screen, eff) !== "off");
+  syncBtnLayoutUI(screen, eff);
   syncJoinMenuUI(eff);
   return eff;
 }
@@ -718,6 +791,7 @@ function applyPrefs(themeOverride = "") {
     syncTelegramChromeColor("#1a1c1f");
   } else if (curScreen?.style) {
     applyUrqlStyleDelta(curScreen.style);
+    syncBtnLayoutUI(curScreen, eff);
   } else if (info?.bg) {
     syncTelegramChromeColor(info.bg);
   }
@@ -1277,9 +1351,13 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
     if (btns.length > 0 && st !== "quit") {
       const box = document.createElement("div");
       box.className = "u-choices";
-      if (screen?.ui?.btn_align) box.dataset.align = screen.ui.btn_align;
-      if (screen?.ui?.btn_txt_align) box.dataset.txtAlign = screen.ui.btn_txt_align;
-      const showNums = screen?.ui?.num_buttons === true;
+      const effBtnAlign = screen?.ui?.btn_align || locEff.btnAlign || "";
+      const effBtnTxtAlign = screen?.ui?.btn_txt_align || locEff.btnTxtAlign || "";
+      if (effBtnAlign) box.dataset.align = effBtnAlign;
+      if (effBtnTxtAlign) box.dataset.txtAlign = effBtnTxtAlign;
+      const hotkeyPos = getEffectiveHotkeyPos(screen, locEff);
+      const showNums = hotkeyPos !== "off";
+      if (showNums) box.dataset.hotkeyPos = hotkeyPos;
       const setFocusedBtn = (target) => {
         for (const x of box.querySelectorAll(".u-btn.is-focused")) {
           if (x !== target) x.classList.remove("is-focused");
@@ -1927,6 +2005,23 @@ const overlays = createOverlaysController({
     savePrefs();
     applyPrefs(document.documentElement.dataset.theme);
   },
+  onToggleHotkeys: () => {
+    const curEff = resolveEffectiveGameSettings({
+      game: curGame,
+      screen: curScreen,
+      prefs,
+      userPickedTheme,
+      userPickedIndent,
+      manualOverflow,
+      inLibrary: libraryOpen,
+    });
+    const curOn = getEffectiveHotkeyPos(curScreen, curEff) !== "off";
+    userPickedHotkeys = true;
+    prefs.hotkeys = !curOn;
+    savePrefs();
+    setToggleUi(elMiHotkeys, prefs.hotkeys);
+    if (curScreen && !libraryOpen) renderScreen(curScreen, { isInitial: true });
+  },
   onToggleJoin: () => {
     if (!curGame || !sess || libraryOpen) return;
     const curEff = resolveEffectiveGameSettings({
@@ -1943,16 +2038,29 @@ const overlays = createOverlaysController({
     if (curScreen) renderScreen(curScreen, { isInitial: true });
   },
   onCycleDecorMode: () => {
-    const order = ["auto", "canvas", "adaptive", "off"];
-    const cur = manualDecorMode || "auto";
+    const order = ["", "fit", "canvas", "adaptive", "off"];
+    const cur = manualDecorMode || "";
     const idx = order.indexOf(cur);
     manualDecorMode = order[(idx + 1) % order.length];
     if (curScreen && !libraryOpen) {
-      syncAdaptiveViewport(false);
+      lastStableViewW = 0;
+      lastStableViewH = 0;
       syncScreenDecors(curScreen);
+      if (getEffectiveDecorMode(curScreen) === "adaptive") {
+        syncAdaptiveViewport(true, curScreen);
+      }
+      scheduleOverflowFitCheck();
     } else {
       syncDecorMenuUI();
     }
+  },
+  onCycleBtnLayout: () => {
+    const order = ["", ...BTN_LAYOUTS.map((b) => b.id)];
+    const cur = manualBtnLayout || "";
+    const idx = order.indexOf(cur);
+    manualBtnLayout = order[(idx + 1) % order.length];
+    syncBtnLayoutUI(curScreen);
+    if (!libraryOpen && sess) scheduleOverflowFitCheck();
   },
   onToggleClip: () => {
     prefs.clipLong = !prefs.clipLong;
@@ -2062,10 +2170,13 @@ function prepareGameSwitch() {
   closeSheet();
   undoStack.clear();
   userPickedIndent = false;
+  userPickedHotkeys = false;
   userJoinLines = null;
   manualOverflow = false;
   manualDecorMode = "";
+  manualBtnLayout = "";
   gameHasDecorOrScene = false;
+  gameHasBtnLayout = false;
   lastStableViewW = 0;
   lastStableViewH = 0;
   lastSentSafeSig = "";
@@ -2137,6 +2248,7 @@ function showLibrary() {
   syncTopBarTitle();
   elStage.scrollTop = 0;
   syncDecorMenuUI();
+  syncBtnLayoutUI();
   syncInventoryUI();
   syncBackButton();
 }
@@ -2230,10 +2342,13 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
   curTurn = 0;
   undoStack.clear();
   userPickedIndent = false;
+  userPickedHotkeys = false;
   userJoinLines = null;
   manualOverflow = false;
   manualDecorMode = "";
+  manualBtnLayout = "";
   gameHasDecorOrScene = false;
+  gameHasBtnLayout = false;
   lastStableViewW = 0;
   lastStableViewH = 0;
   lastSentSafeSig = "";

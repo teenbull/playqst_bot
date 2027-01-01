@@ -142,10 +142,14 @@ export function createDecorController({
   let suppressNextClickUntil = 0;
   let ptrBound = false;
 
+  function isWorldMode(m = activeMode) {
+    return m === "canvas" || m === "fit";
+  }
+
   function clientToWorld(clientX, clientY) {
     const cx = Number(clientX) || 0;
     const cy = Number(clientY) || 0;
-    if (activeMode === "canvas" && canvasWorldEl && typeof canvasWorldEl.getBoundingClientRect === "function") {
+    if (isWorldMode() && canvasWorldEl && typeof canvasWorldEl.getBoundingClientRect === "function") {
       const r = canvasWorldEl.getBoundingClientRect();
       const sx = r.width > 0 ? (canvasW / r.width) : (1 / (currentScale() || 1));
       const sy = r.height > 0 ? (canvasH / r.height) : (1 / (currentScale() || 1));
@@ -298,8 +302,8 @@ export function createDecorController({
     const winH = typeof window !== "undefined" ? window.innerHeight : 500;
     const availW = Math.max(160, elStage.clientWidth || winW || 360);
     const availH = Math.max(160, elStage.clientHeight || winH || 500);
-    const s = Math.min(availW / canvasW, availH / canvasH, 1);
-    return clamp(s, 0.2, 1);
+    const s = Math.min(availW / canvasW, availH / canvasH);
+    return clamp(s, 0.2, 3);
   }
 
   function currentScale() {
@@ -308,14 +312,15 @@ export function createDecorController({
   }
 
   function applyCanvasScale() {
-    if (activeMode !== "canvas" || !canvasWorldEl || !canvasSizerEl) return;
+    if (!isWorldMode() || !canvasWorldEl || !canvasSizerEl) return;
     const s = currentScale();
     canvasWorldEl.style.width = `${canvasW}px`;
     canvasWorldEl.style.height = `${canvasH}px`;
     canvasWorldEl.style.transform = `scale(${s})`;
     canvasSizerEl.style.width = `${Math.ceil(canvasW * s)}px`;
     canvasSizerEl.style.height = `${Math.ceil(canvasH * s)}px`;
-    const needsFitBtn = computeFitScale() < 0.99;
+    const fitS = computeFitScale();
+    const needsFitBtn = Math.abs(fitS - 1) > 0.03;
     onFitStateChange?.({ active: true, fitted: fitted && pinchScale === 0, needsFitBtn });
   }
 
@@ -690,7 +695,7 @@ export function createDecorController({
   }
 
   function syncStaticSkinDecors(scene, tpZ, bgTarget, fgTarget) {
-    const skinDecors = (activeMode === "canvas" && Array.isArray(scene?.decors)) ? scene.decors : [];
+    const skinDecors = (isWorldMode() && Array.isArray(scene?.decors)) ? scene.decors : [];
     const skinKey = skinDecors.length ? `${tpZ}:${JSON.stringify(skinDecors)}` : "";
     if (skinKey === lastStaticSkinKey) return;
     lastStaticSkinKey = skinKey;
@@ -720,7 +725,7 @@ export function createDecorController({
   }
 
   function render(screen, mode = "off") {
-    const nextMode = (mode === "canvas" || mode === "adaptive") ? mode : "off";
+    const nextMode = (mode === "fit" || mode === "canvas" || mode === "adaptive") ? mode : "off";
     if (nextMode === "off") {
       clear();
       return;
@@ -730,20 +735,27 @@ export function createDecorController({
     const decors = Array.isArray(screen?.decors) ? screen.decors : [];
     const tpZ = typeof scene?.textpane_z === "number" ? scene.textpane_z : 0;
 
-    if (nextMode === "canvas") {
+    if (isWorldMode(nextMode)) {
       const nextW = (scene && Number(scene.w) > 0) ? Math.round(scene.w) : 800;
       const nextH = (scene && Number(scene.h) > 0) ? Math.round(scene.h) : 600;
-      const dimsChanged = (activeMode !== "canvas") || nextW !== canvasW || nextH !== canvasH;
+      const modeChanged = activeMode !== nextMode;
+      const dimsChanged = modeChanged || nextW !== canvasW || nextH !== canvasH;
       canvasW = nextW;
       canvasH = nextH;
       if (dimsChanged) {
-        fitted = true;
+        fitted = (nextMode === "fit");
         pinchScale = 0;
       }
-      activeMode = "canvas";
+      activeMode = nextMode;
       ensureCanvasDom();
       applyCanvasTextpane(scene);
-      if (dimsChanged) applyCanvasScale();
+      if (dimsChanged) {
+        applyCanvasScale();
+        if (fitted && canvasScrollEl) {
+          canvasScrollEl.scrollLeft = 0;
+          canvasScrollEl.scrollTop = 0;
+        }
+      }
     } else {
       const modeChanged = activeMode !== "adaptive";
       activeMode = "adaptive";
@@ -753,8 +765,8 @@ export function createDecorController({
       }
     }
 
-    const bgTarget = activeMode === "canvas" ? bgLayerEl : adaptiveBgEl;
-    const fgTarget = activeMode === "canvas" ? fgLayerEl : adaptiveFgEl;
+    const bgTarget = isWorldMode() ? bgLayerEl : adaptiveBgEl;
+    const fgTarget = isWorldMode() ? fgLayerEl : adaptiveFgEl;
     if (!bgTarget || !fgTarget) return;
 
     syncStaticSkinDecors(scene, tpZ, bgTarget, fgTarget);
@@ -816,9 +828,10 @@ export function createDecorController({
   }
 
   function toggleFit() {
-    if (activeMode !== "canvas") return false;
+    if (!isWorldMode()) return false;
     pinchScale = 0;
     fitted = !fitted;
+    activeMode = fitted ? "fit" : "canvas";
     applyCanvasScale();
     if (fitted && canvasScrollEl) {
       canvasScrollEl.scrollLeft = 0;
@@ -828,7 +841,7 @@ export function createDecorController({
   }
 
   function onResize() {
-    if (activeMode === "canvas") {
+    if (isWorldMode()) {
       applyCanvasScale();
     }
   }
@@ -856,7 +869,7 @@ export function createDecorController({
     toggleFit,
     onResize,
     getMode: () => activeMode,
-    isCanvasActive: () => activeMode === "canvas",
+    isCanvasActive: () => isWorldMode(),
     isAnimating: () => Boolean(rafId),
   };
 }

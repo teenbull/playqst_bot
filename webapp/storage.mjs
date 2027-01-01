@@ -25,10 +25,11 @@ export function loadPrefs(storage = globalThis.localStorage) {
       indent: typeof raw.indent === "boolean" ? raw.indent : false,
       showTopBar: typeof raw.showTopBar === "boolean" ? raw.showTopBar : true,
       muted: typeof raw.muted === "boolean" ? raw.muted : false,
+      hotkeys: typeof raw.hotkeys === "boolean" ? raw.hotkeys : false,
       cloudMode: TAG_CLOUD_MODES.some((m) => m.id === raw.cloudMode) ? raw.cloudMode : "hill",
     };
   } catch {
-    return { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, muted: false, cloudMode: "hill" };
+    return { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, muted: false, hotkeys: false, cloudMode: "hill" };
   }
 }
 

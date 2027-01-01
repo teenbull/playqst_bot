@@ -334,11 +334,26 @@ export function createCatalogManager({
       };
       const sanDecorMode = (v) => {
         const s = typeof v === "string" ? v.trim().toLowerCase() : "";
-        return (s === "auto" || s === "adaptive" || s === "canvas" || s === "off") ? s : undefined;
+        return (s === "auto" || s === "fit" || s === "adaptive" || s === "canvas" || s === "off") ? s : undefined;
       };
       const sanTheme = (v) => {
         const s = typeof v === "string" ? v.trim() : "";
         return s ? s : undefined;
+      };
+      const sanBtnLayout = (v) => {
+        const s = typeof v === "string" ? v.trim().toLowerCase() : "";
+        return (s === "column" || s === "tiles" || s === "grid3" || s === "list") ? s : undefined;
+      };
+      const sanAlign = (v) => {
+        const s = typeof v === "string" ? v.trim().toLowerCase() : "";
+        return (s === "left" || s === "center" || s === "right") ? s : undefined;
+      };
+      const sanHotkeys = (v) => {
+        if (typeof v === "boolean") return v;
+        const s = typeof v === "string" ? v.trim().toLowerCase() : "";
+        if (s === "off" || s === "none" || s === "false" || s === "0") return "off";
+        if (s === "left" || s === "right" || s === "inside") return s;
+        return undefined;
       };
 
       const theme = normalizeSettingRule(g.theme, sanTheme, "");
@@ -346,6 +361,10 @@ export function createCatalogManager({
       const joinLines = normalizeSettingRule(g.joinLines, sanJoin, null);
       const fontScale = normalizeSettingRule(g.fontScale, sanFontScale, null);
       const decorMode = normalizeSettingRule(g.decorMode, sanDecorMode, "");
+      const btnLayout = normalizeSettingRule(g.btnLayout, sanBtnLayout, "");
+      const btnAlign = normalizeSettingRule(g.btnAlign, sanAlign, "");
+      const btnTxtAlign = normalizeSettingRule(g.btnTxtAlign, sanAlign, "");
+      const hotkeys = normalizeSettingRule(g.hotkeys, sanHotkeys, null);
       const noecho = normalizeSettingRule(g.noecho, sanBool, false);
       const indent = normalizeSettingRule(g.indent, sanBool, null);
       const overflow = normalizeSettingRule(g.overflow, sanBool, false);
@@ -370,6 +389,10 @@ export function createCatalogManager({
         joinLines,
         fontScale,
         decorMode,
+        btnLayout,
+        btnAlign,
+        btnTxtAlign,
+        hotkeys,
         noecho,
         indent,
         overflow,

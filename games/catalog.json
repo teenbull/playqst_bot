@@ -343,8 +343,7 @@
       "description": "Мрачная фэнтези-история о тайнах Сумрачного леса.",
       "file": "witch/witch.qsz",
       "categories": ["classic", "2010s"],
-      "theme": "fireurq",
-      "decorMode": "adaptive"
+      "theme": "fireurq"
     },
     {
       "id": "vzh8",

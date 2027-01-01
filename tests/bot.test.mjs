@@ -503,11 +503,11 @@ describe("webapp/storage.mjs (prefs, marks, local/remote saves)", () => {
     st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "high_contrast", fontScale: 1.2 }));
     assert.equal(webappStorage.loadPrefs(st).theme, "high_contrast");
 
-    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true, autofit: true, indent: true, showTopBar: false, muted: true, cloudMode: "alpha" }));
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true, autofit: true, indent: true, showTopBar: false, muted: true, cloudMode: "alpha" });
+    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true, autofit: true, indent: true, showTopBar: false, muted: true, hotkeys: true, cloudMode: "alpha" }));
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true, autofit: true, indent: true, showTopBar: false, muted: true, hotkeys: true, cloudMode: "alpha" });
 
     st.setItem(webappStorage.PREFS_KEY, "{broken");
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, muted: false, cloudMode: "hill" });
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, muted: false, hotkeys: false, cloudMode: "hill" });
 
     const marks = webappStorage.createMarksStore(st);
     const game = { id: "hamster1", completed: true };
@@ -1452,7 +1452,7 @@ describe("Stage C (GAME_SETTING_RULES, URQL style delta CSS mapping & FontFace r
         style_buttons_radius: -1,
         style_linespacing: 6,
         style_colors_linkunderline: 2,
-        style_btnlayout: "jurq",
+        style_btnlayout: "tiles",
         style_dos_btn_hl_bg: "#abcdef",
       },
       "urq_dos"
@@ -1464,7 +1464,13 @@ describe("Stage C (GAME_SETTING_RULES, URQL style delta CSS mapping & FontFace r
     assert.equal(mapped.vars["--urq-line-gap"], "6px");
     assert.equal(mapped.vars["--btn-h-bg"], "#abcdef");
     assert.equal(mapped.attrs["data-urq-underline"], "2");
-    assert.equal(mapped.attrs["data-urq-btnlayout"], "jurq");
+    assert.equal(mapped.attrs["data-urq-btnlayout"], "tiles");
+    assert.equal(webappLogic.mapUrqlStyleToCss({ style_btnlayout: "grid3", style_buttons_hotkey_pos: "inside" }, "urq_dos").attrs["data-urq-btnlayout"], "grid3");
+    assert.equal(webappLogic.mapUrqlStyleToCss({ style_buttons_hotkey_pos: "inside" }, "urq_dos").attrs["data-urq-hotkeys"], "inside");
+    assert.equal(webappLogic.normalizeBtnLayout("jurq"), "");
+    assert.equal(webappLogic.normalizeBtnLayout("fireurq"), "");
+    assert.equal(webappLogic.normalizeBtnLayout("ripurq"), "");
+    assert.equal(webappLogic.normalizeBtnLayout("urq_dos"), "");
 
     /* style_dos_* не применяются в светлой теме jurq */
     const mappedLight = webappLogic.mapUrqlStyleToCss({ style_dos_btn_hl_bg: "#abcdef" }, "jurq");
@@ -1520,7 +1526,7 @@ describe("Stage C (GAME_SETTING_RULES, URQL style delta CSS mapping & FontFace r
         style_colors_bgcolor: "#112233",
         style_colors_textcolor: "#445566",
         style_linespacing: 5,
-        style_btnlayout: "jurq",
+        style_btnlayout: "tiles",
       },
       "high_contrast"
     );
@@ -1528,7 +1534,7 @@ describe("Stage C (GAME_SETTING_RULES, URQL style delta CSS mapping & FontFace r
     assert.equal(hc.vars["--bg"], undefined);
     assert.equal(hc.vars["--fg"], undefined);
     assert.equal(hc.vars["--urq-line-gap"], "5px");
-    assert.equal(hc.attrs["data-urq-btnlayout"], "jurq");
+    assert.equal(hc.attrs["data-urq-btnlayout"], "tiles");
   });
 
   it("resolves .mid/.midi audio to sibling .mp3/.ogg/.wav on server and client and streams dvl audio outside .qsz", async () => {
@@ -1617,7 +1623,15 @@ describe("Stage C (GAME_SETTING_RULES, URQL style delta CSS mapping & FontFace r
         gameDecorMode: "auto",
         screen: { scene: { w: 1000, h: 700 }, decors: [{ name: "w", type: "IMAGE" }] },
       }),
-      "canvas"
+      "fit"
+    );
+    assert.equal(
+      webappLogic.resolveDecorRenderMode({
+        gameDecorMode: "adaptive",
+        manualDecorMode: "auto",
+        screen: { scene: { w: 1000, h: 700 }, decors: [{ name: "w", type: "IMAGE" }] },
+      }),
+      "adaptive"
     );
     assert.equal(
       webappLogic.resolveDecorRenderMode({
@@ -2253,10 +2267,15 @@ it("reflows hard-wrapped murq_team prose via reflowSegments(joinLines) while pre
     assert.match(css, /\.fab-chip::after\s*\{[^}]*color:\s*inherit;/, ".fab-chip chevron must inherit button color for high_contrast readability");
     assert.match(css, /\.fab-tgl,\s*\.fab-act\s*\{[^}]*flex:\s*1 1 auto;/, "toggles and action buttons must stretch evenly across row width");
     assert.ok(css.includes(".tg-widget-cache") && css.includes(".lib-pager"), "style.css must style offscreen TG widget cache and library pager");
-    assert.equal(htmlSrc.includes('class="fab-sep"'), false, "≡ menu must not render divider line above bottom actions");
+    assert.ok(htmlSrc.includes('class="fab-sep"') && htmlSrc.includes('class="fab-act fab-act-full" data-act="slots"'), "≡ menu must separate bottom actions with divider and give Сохранения its own full-width row");
+    assert.ok(htmlSrc.includes('id="mi-btnlayout-btn"') && htmlSrc.includes('id="mi-hotkeys"') && htmlSrc.includes("Размер экрана"), "≡ menu must expose Размер экрана, lazy Кнопки layout row and Цифры 1–9 toggle");
+    assert.match(css, /\.fab-toggles\s*\{[^}]*border:\s*0;\s*background:\s*transparent;/, ".fab-toggles container must have no border or background");
+    assert.match(css, /\.lib-search-clear\s*\{[^}]*background:\s*transparent;/, "search clear × must render as plain transparent link without box");
     assert.match(css, /\.fab-menu\s*\{[^}]*border-radius:\s*var\(--radius\);/, "≡ menu must use exact var(--radius) matching modal sheets");
     assert.match(css, /\.fab-tgl\s*\{[^}]*border:\s*1px solid var\(--btn-border\);[^}]*background:\s*transparent;/, "OFF toggles must keep button border with transparent background");
     assert.doesNotMatch(css, /^\.inv-item\s*\{[^}]*border:/m, "inventory items must not have box borders");
+    assert.ok(css.includes('html[data-urq-btnlayout="column"]') && css.includes('html[data-urq-btnlayout="tiles"]') && css.includes('html[data-urq-btnlayout="grid3"]') && css.includes('html[data-urq-btnlayout="list"]'), "style.css must define all 4 theme-neutral button layouts");
+    assert.ok(css.indexOf('html .u-choices[data-txt-align="center"] .u-btn') > css.indexOf('html[data-urq-btnlayout="column"]'), "explicit [data-txt-align] must come after theme and btnlayout rules so btntxtalign=3 centers witch buttons");
     assert.ok(css.includes('html[data-theme="jurq"] .log .u-btn .u-btn-key') && css.includes("is-menu-btn"), "jURQ theme must reproduce original jurq button, hotkey keycap and menu-trigger styles");
     assert.ok(ovSrc.includes('is-game-sheet", kind === "menu" || kind === "inv"') && ovSrc.includes("function toggleFabMenu(") && ovSrc.includes("function moveFabMenuFocus("), "overlays.mjs must keep %-menu/inv in game theme, move focus into menu and support arrow navigation");
     assert.ok(appSrc.includes('classList.toggle("in-tg"') && appSrc.includes("curScreen?.title") && appSrc.includes("onToggleJoin") && appSrc.includes("onToggleFullscreen") && appSrc.includes("overlays.toggleFabMenu(true)") && appSrc.includes('!elFabMenu.classList.contains("hidden")') && appSrc.includes("function prefetchTelegramAuth()"), "app.mjs must wire in-tg, gametitle header, joinLines, Fullscreen, Escape toggle, menu hotkey guard and TG auth prefetch");

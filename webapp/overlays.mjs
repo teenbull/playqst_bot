@@ -46,8 +46,10 @@ export function createOverlaysController({
   onToggleTopBar,
   onToggleAutofit,
   onToggleIndent,
+  onToggleHotkeys = null,
   onToggleJoin = null,
   onCycleDecorMode,
+  onCycleBtnLayout = null,
   onToggleClip,
   onToggleFullscreen = null,
   onOpenSlots = null,
@@ -1011,10 +1013,14 @@ export function createOverlaysController({
       onToggleAutofit?.();
     } else if (act === "indent") {
       onToggleIndent?.();
+    } else if (act === "hotkeys") {
+      onToggleHotkeys?.();
     } else if (act === "join") {
       onToggleJoin?.();
     } else if (act === "decor") {
       onCycleDecorMode?.();
+    } else if (act === "btnlayout") {
+      onCycleBtnLayout?.();
     } else if (act === "clip") {
       onToggleClip?.();
     } else if (act === "fullscreen") {

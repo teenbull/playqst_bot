@@ -290,6 +290,28 @@ export function extractScreenHookSfx(game, screen) {
 
 /* ===================== Этап C1: Единый реестр настроек GAME_SETTING_RULES ===================== */
 
+export const BTN_LAYOUTS = Object.freeze([
+  { id: "column", label: "Столбиком" },
+  { id: "tiles", label: "Плиткой" },
+  { id: "grid3", label: "3 в ряд" },
+  { id: "list", label: "Списком" },
+]);
+
+export function normalizeBtnLayout(raw) {
+  const s = String(raw || "").trim().toLowerCase();
+  return (s === "column" || s === "tiles" || s === "grid3" || s === "list") ? s : "";
+}
+
+export function normalizeHotkeyPos(raw) {
+  if (raw === false) return "off";
+  const s = String(raw ?? "").trim().toLowerCase();
+  if (s === "off" || s === "none" || s === "false" || s === "0") return "off";
+  if (s === "left" || s === "1") return "left";
+  if (s === "right" || s === "2") return "right";
+  if (s === "inside" || s === "inner" || s === "3") return "inside";
+  return "";
+}
+
 export const GAME_SETTING_RULES = Object.freeze([
   { key: "theme", scope: "game", defaultValue: "urq_dos" },
   { key: "monospace", scope: "game", defaultValue: false },
@@ -302,6 +324,10 @@ export const GAME_SETTING_RULES = Object.freeze([
   { key: "noecho", scope: "game", defaultValue: false },
   { key: "indent", scope: "game", defaultValue: false },
   { key: "decorMode", scope: "game", defaultValue: "auto" },
+  { key: "btnLayout", scope: "loc", defaultValue: "" },
+  { key: "btnAlign", scope: "loc", defaultValue: "" },
+  { key: "btnTxtAlign", scope: "loc", defaultValue: "" },
+  { key: "hotkeys", scope: "loc", defaultValue: null },
 ]);
 
 export function resolveEffectiveGameSettings({
@@ -358,7 +384,17 @@ export function resolveEffectiveGameSettings({
   const rawDm = String((!inLibrary && game ? resolveSettingRule(game.decorMode, screen, "auto") : "auto") || "auto")
     .trim()
     .toLowerCase();
-  const decorMode = (rawDm === "adaptive" || rawDm === "canvas" || rawDm === "off") ? rawDm : "auto";
+  const decorMode = (rawDm === "fit" || rawDm === "adaptive" || rawDm === "canvas" || rawDm === "off") ? rawDm : "auto";
+
+  const btnLayout = !inLibrary && game ? normalizeBtnLayout(resolveSettingRule(game.btnLayout, screen, "")) : "";
+  const sanAl = (v) => {
+    const s = String(v || "").trim().toLowerCase();
+    return (s === "left" || s === "center" || s === "right") ? s : "";
+  };
+  const btnAlign = !inLibrary && game ? sanAl(resolveSettingRule(game.btnAlign, screen, "")) : "";
+  const btnTxtAlign = !inLibrary && game ? sanAl(resolveSettingRule(game.btnTxtAlign, screen, "")) : "";
+  const rawHk = !inLibrary && game ? resolveSettingRule(game.hotkeys, screen, null) : null;
+  const hotkeys = rawHk === true ? true : (normalizeHotkeyPos(rawHk) || null);
 
   return {
     theme,
@@ -373,6 +409,10 @@ export function resolveEffectiveGameSettings({
     noecho,
     indent,
     decorMode,
+    btnLayout,
+    btnAlign,
+    btnTxtAlign,
+    hotkeys,
   };
 }
 
@@ -534,7 +574,8 @@ export const STYLE_VAR_CSS_MAP = Object.freeze({
   style_linespacing: { kind: "px", min: 0, max: 16, vars: ["--urq-line-gap"] },
   style_paraspacing: { kind: "px", min: 0, max: 24, vars: ["--urq-para-gap"] },
   style_colors_linkunderline: { kind: "attr", attr: "data-urq-underline", min: 0, max: 3 },
-  style_btnlayout: { kind: "enum", attr: "data-urq-btnlayout", allowed: ["jurq", "fireurq", "urq_dos", "ripurq"] },
+  style_btnlayout: { kind: "btnlayout", attr: "data-urq-btnlayout" },
+  style_buttons_hotkey_pos: { kind: "hotkeypos", attr: "data-urq-hotkeys" },
 });
 
 const THEME_SURFACES = Object.freeze({
@@ -620,6 +661,12 @@ export function mapUrqlStyleToCss(styleObj, activeTheme = "urq_dos") {
       if (Number.isInteger(n) && n >= (spec.min ?? 0) && n <= (spec.max ?? 10)) {
         attrs[spec.attr] = String(n);
       }
+    } else if (spec.kind === "btnlayout") {
+      const norm = normalizeBtnLayout(rawVal);
+      if (norm) attrs[spec.attr] = norm;
+    } else if (spec.kind === "hotkeypos") {
+      const norm = normalizeHotkeyPos(rawVal);
+      if (norm) attrs[spec.attr] = norm;
     } else if (spec.kind === "enum") {
       const s = String(rawVal || "").trim().toLowerCase();
       if (spec.allowed.includes(s)) attrs[spec.attr] = s;
@@ -659,9 +706,12 @@ export function resolveDecorRenderMode({
   const hasSkinCanvas = Boolean(screen?.scene && Number(screen.scene.w) > 0 && Number(screen.scene.h) > 0);
   const hasScene = Boolean(screen?.scene);
   const hasAny = hasDecors || hasScene;
-  const chosen = String(manualDecorMode || gameDecorMode || "auto").trim().toLowerCase();
+  const manual = String(manualDecorMode || "").trim().toLowerCase();
+  const gameDef = String(gameDecorMode || "auto").trim().toLowerCase();
+  const chosen = (manual && manual !== "auto") ? manual : (gameDef || "auto");
   if (!hasAny || chosen === "off") return "off";
+  if (chosen === "fit") return "fit";
   if (chosen === "canvas") return "canvas";
   if (chosen === "adaptive") return "adaptive";
-  return hasSkinCanvas ? "canvas" : "adaptive";
+  return hasSkinCanvas ? "fit" : "adaptive";
 }

@@ -442,13 +442,6 @@ html[data-theme="urq_dos"] .u-link {
   margin-top: 1.1rem;
 }
 
-.u-choices[data-align="left"] { justify-content: flex-start; align-items: flex-start; }
-.u-choices[data-align="center"] { justify-content: center; align-items: center; }
-.u-choices[data-align="right"] { justify-content: flex-end; align-items: flex-end; }
-.u-choices[data-txt-align="left"] .u-btn { justify-content: flex-start; text-align: left; }
-.u-choices[data-txt-align="center"] .u-btn { justify-content: center; text-align: center; }
-.u-choices[data-txt-align="right"] .u-btn { justify-content: flex-end; text-align: right; }
-
 .u-btn {
   display: inline-flex;
   align-items: center;
@@ -754,25 +747,157 @@ html[data-urq-underline="3"] .u-link:focus-visible {
   border-bottom-color: transparent;
 }
 
-html[data-urq-btnlayout="fireurq"] .u-choices {
+/* Тематически независимые раскладки кнопок (column / tiles / grid3 / list) */
+html[data-urq-btnlayout="column"] .u-choices {
+  display: flex;
   flex-direction: column;
   align-items: stretch;
+  width: fit-content;
+  max-width: 100%;
+  gap: 0.4rem;
 }
-html[data-urq-btnlayout="fireurq"] .u-choices .u-btn {
+html[data-urq-btnlayout="column"] .u-choices .u-btn {
   width: 100%;
   flex: 0 0 auto;
-  justify-content: flex-start;
-  text-align: left;
 }
-html[data-urq-btnlayout="jurq"] .u-choices {
+html[data-urq-btnlayout="column"] .u-choices:not([data-txt-align]) .u-btn {
+  justify-content: center;
+  text-align: center;
+}
+
+html[data-urq-btnlayout="tiles"] .u-choices {
+  display: flex;
   flex-direction: row;
   flex-wrap: wrap;
+  align-items: stretch;
+  width: auto;
+  gap: 0.6rem;
 }
-html[data-urq-btnlayout="jurq"] .u-choices .u-btn {
+html[data-urq-btnlayout="tiles"] .u-choices .u-btn {
   width: auto;
   flex: 1 1 auto;
   justify-content: center;
   text-align: center;
+}
+
+html[data-urq-btnlayout="grid3"] .u-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  width: 100%;
+  gap: 0.45rem;
+}
+html[data-urq-btnlayout="grid3"] .u-choices .u-btn {
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  word-break: break-word;
+  justify-content: center;
+  text-align: center;
+}
+
+html[data-urq-btnlayout="list"] .u-choices {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: auto;
+  gap: 0.12em;
+}
+html[data-urq-btnlayout="list"] .u-choices .u-btn {
+  width: auto;
+  flex: 0 0 auto;
+  padding: 0.12em 0.55em;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  filter: none;
+  transform: none;
+  justify-content: flex-start;
+  text-align: left;
+}
+html[data-urq-btnlayout="list"] .u-choices .u-btn.is-focused,
+html[data-urq-btnlayout="list"] .u-choices .u-btn:hover:not(:disabled),
+html[data-urq-btnlayout="list"] .u-choices .u-btn:focus-visible:not(:disabled) {
+  background: var(--btn-h-bg);
+  color: var(--btn-h-fg);
+  box-shadow: none;
+  filter: none;
+  transform: none;
+}
+
+/* Явное выравнивание блока кнопок и текста внутри кнопок (строго после тем и раскладок) */
+html .u-choices[data-align="left"] {
+  justify-content: flex-start;
+  margin-left: 0;
+  margin-right: auto;
+}
+html .u-choices[data-align="center"] {
+  justify-content: center;
+  margin-inline: auto;
+}
+html .u-choices[data-align="right"] {
+  justify-content: flex-end;
+  margin-left: auto;
+  margin-right: 0;
+}
+html[data-theme="urq_dos"] .u-choices[data-align="center"],
+html[data-urq-btnlayout="list"] .u-choices[data-align="center"] {
+  align-items: center;
+}
+html[data-theme="urq_dos"] .u-choices[data-align="right"],
+html[data-urq-btnlayout="list"] .u-choices[data-align="right"] {
+  align-items: flex-end;
+}
+
+html .u-choices[data-txt-align="left"] .u-btn {
+  justify-content: flex-start;
+  text-align: left;
+}
+html .u-choices[data-txt-align="left"] .u-btn .u-btn-lbl {
+  text-align: left;
+}
+html .u-choices[data-txt-align="center"] .u-btn {
+  justify-content: center;
+  text-align: center;
+}
+html .u-choices[data-txt-align="center"] .u-btn .u-btn-lbl {
+  text-align: center;
+}
+html .u-choices[data-txt-align="right"] .u-btn {
+  justify-content: flex-end;
+  text-align: right;
+}
+html .u-choices[data-txt-align="right"] .u-btn .u-btn-lbl {
+  text-align: right;
+}
+
+/* Позиционирование подписей горячих клавиш 1–9 (left / right / inside) */
+html .u-choices[data-hotkey-pos="left"] .u-btn .u-btn-key {
+  order: 0;
+  margin-left: 0;
+  margin-right: 0.15rem;
+}
+html .u-choices[data-hotkey-pos="right"] .u-btn .u-btn-key {
+  order: 2;
+  margin-left: auto;
+  margin-right: 0;
+}
+html .u-choices[data-hotkey-pos="inside"] .u-btn {
+  position: relative;
+  padding-right: 1.45rem;
+}
+html .u-choices[data-hotkey-pos="inside"] .u-btn .u-btn-key {
+  position: absolute;
+  top: 0.22rem;
+  right: 0.42rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 0.68em;
+  line-height: 1;
+  opacity: 0.72;
 }
 
 /* Поле ввода, anykey, pause, картинки */
@@ -1676,12 +1801,11 @@ html:not([data-theme="high_contrast"]) .sheet:not(.is-game-sheet) {
 .fab-toggles {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.22rem;
-  padding: 0.24rem;
-  margin-top: 0.06rem;
-  border: 1px solid var(--panel-border);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  gap: 0.28rem;
+  padding: 0;
+  margin-top: 0.08rem;
+  border: 0;
+  background: transparent;
 }
 
 .fab-tgl {
@@ -1710,17 +1834,26 @@ html:not([data-theme="high_contrast"]) .sheet:not(.is-game-sheet) {
   outline: none;
 }
 
+.fab-sep {
+  height: 1px;
+  margin: 0.1rem 0;
+  background: var(--panel-border);
+}
+
 .fab-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.28rem;
-  margin-top: 0.06rem;
 }
 
 .fab-tgl,
 .fab-act {
   flex: 1 1 auto;
   text-align: center;
+}
+
+.fab-act-full {
+  flex: 1 0 100%;
 }
 
 .fab-tgl.is-on {
@@ -2215,22 +2348,22 @@ html.in-library .stage {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  padding: 0;
+  padding: 0.1rem 0.25rem;
   border: 0;
-  border-radius: calc(var(--radius) * 0.6);
-  background: color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: 0;
+  background: transparent;
   color: inherit;
-  font-size: 1.2rem;
+  opacity: 0.6;
+  font-size: 1.25rem;
   line-height: 1;
   cursor: pointer;
-  transition: background-color 0.12s ease;
+  transition: opacity 0.12s ease;
 }
 
 .lib-search-clear:hover,
 .lib-search-clear:focus-visible {
-  background: color-mix(in srgb, currentColor 24%, transparent);
+  background: transparent;
+  opacity: 1;
   outline: none;
 }
 
