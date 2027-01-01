@@ -688,14 +688,17 @@ export function createDecorController({
   }
 
   const BF_CSS_VARS = [
-    "--u-bf-img-normal",
-    "--u-bf-img-disabled",
-    "--u-bf-img-focused",
-    "--u-bf-img-pressed",
+    "--u-bf-l-normal",
+    "--u-bf-m-normal",
+    "--u-bf-r-normal",
+    "--u-bf-l-disabled",
+    "--u-bf-m-disabled",
+    "--u-bf-r-disabled",
+    "--u-bf-l-focused",
+    "--u-bf-m-focused",
+    "--u-bf-r-focused",
     "--u-bf-lw",
     "--u-bf-rw",
-    "--u-bf-slice-l",
-    "--u-bf-slice-r",
     "--u-bf-h",
     "--u-bf-min-w",
     "--u-bf-font",
@@ -769,36 +772,52 @@ export function createDecorController({
         return;
       }
 
-      const sliceState = (stIdx) => {
-        const sx = tx + stIdx * fw;
-        if (sx < 0 || sx + fw > iw) return "";
+      const cropPng = (sx, sw) => {
+        if (sw <= 0 || sx < 0 || sx + sw > iw) return "";
         const c = doc.createElement("canvas");
-        c.width = fw;
+        c.width = sw;
         c.height = fh;
         const ctx = c.getContext?.("2d");
         if (!ctx) return "";
-        ctx.clearRect?.(0, 0, fw, fh);
-        ctx.drawImage(img, sx, ty, fw, fh, 0, 0, fw, fh);
+        ctx.clearRect?.(0, 0, sw, fh);
+        ctx.drawImage(img, sx, ty, sw, fh, 0, 0, sw, fh);
         return typeof c.toDataURL === "function" ? c.toDataURL("image/png") : "";
       };
 
-      const uNorm = sliceState(0);
-      if (!uNorm) {
+      const sliceState = (stIdx) => {
+        const sx = tx + stIdx * fw;
+        if (sx < 0 || sx + fw > iw) return null;
+        const l = lw > 0 ? cropPng(sx, lw) : "";
+        const m = cropPng(sx + lw, mw);
+        const r = rw > 0 ? cropPng(sx + lw + mw, rw) : "";
+        if (!m) return null;
+        return {
+          l: l ? `url("${l}")` : "none",
+          m: `url("${m}")`,
+          r: r ? `url("${r}")` : "none",
+        };
+      };
+
+      // В оригинальном FireURQ 2.2.4 (f2TextPane.pas) кнопки текстовой панели используют только 3 состояния:
+      // 0 = normal, 1 = disabled, 2 = focused (нажатие срабатывает в focused; 4-й спрайт в скинах вроде witch не рисуют).
+      const stNorm = sliceState(0);
+      if (!stNorm) {
         clearButtonFrame(true);
         return;
       }
-      const uDis = sliceState(1) || uNorm;
-      const uFoc = sliceState(2) || uNorm;
-      const uPrs = sliceState(3) || uFoc;
+      const stDis = sliceState(1) || stNorm;
+      const stFoc = sliceState(2) || stNorm;
 
-      elLog.style.setProperty("--u-bf-img-normal", `url("${uNorm}")`);
-      elLog.style.setProperty("--u-bf-img-disabled", `url("${uDis}")`);
-      elLog.style.setProperty("--u-bf-img-focused", `url("${uFoc}")`);
-      elLog.style.setProperty("--u-bf-img-pressed", `url("${uPrs}")`);
+      const setTriple = (name, st) => {
+        elLog.style.setProperty(`--u-bf-l-${name}`, st.l);
+        elLog.style.setProperty(`--u-bf-m-${name}`, st.m);
+        elLog.style.setProperty(`--u-bf-r-${name}`, st.r);
+      };
+      setTriple("normal", stNorm);
+      setTriple("disabled", stDis);
+      setTriple("focused", stFoc);
       elLog.style.setProperty("--u-bf-lw", `${lw}px`);
       elLog.style.setProperty("--u-bf-rw", `${rw}px`);
-      elLog.style.setProperty("--u-bf-slice-l", String(lw));
-      elLog.style.setProperty("--u-bf-slice-r", String(rw));
       elLog.style.setProperty("--u-bf-h", `${fh}px`);
       elLog.style.setProperty("--u-bf-min-w", `${fw}px`);
       if (bf.font) {

@@ -75,6 +75,7 @@ const elInvCnt = document.getElementById("inv-cnt");
 const elMiTheme = document.getElementById("mi-theme");
 const elMiTopBar = document.getElementById("mi-topbar");
 const elMiAutofit = document.getElementById("mi-autofit");
+const elMiFit = document.getElementById("mi-fit");
 const elMiIndent = document.getElementById("mi-indent");
 const elMiHotkeys = document.getElementById("mi-hotkeys");
 const elMiJoin = document.getElementById("mi-join");
@@ -144,32 +145,33 @@ function applyWrapFit(wrap) {
   return overflows;
 }
 
-function syncFitButtonUI(overflows = false) {
-  if (!elFitBtn) return;
-  if (!libraryOpen && sess && canvasFitState.active) {
-    if (!canvasFitState.needsFitBtn) {
-      elFitBtn.classList.add("hidden");
-      return;
+let curOverflowNeedsFit = false;
+
+function syncFitButtonUI(overflows) {
+  if (typeof overflows === "boolean") curOverflowNeedsFit = overflows;
+  const inGame = !libraryOpen && Boolean(sess) && Boolean(curGame);
+  let available = false;
+  let isOneToOne = false;
+  if (inGame && canvasFitState.active) {
+    available = Boolean(canvasFitState.needsFitBtn);
+    isOneToOne = available && !canvasFitState.fitted;
+  } else if (inGame) {
+    const curWrap = getCurOverflowWrap();
+    if (curWrap && curOverflowNeedsFit) {
+      available = true;
+      isOneToOne = !curWrap.classList.contains("is-fitted");
     }
-    elFitBtn.classList.remove("hidden");
-    elFitBtn.classList.toggle("is-active", canvasFitState.fitted);
-    elFitBtn.setAttribute("aria-pressed", canvasFitState.fitted ? "true" : "false");
-    elFitBtn.title = canvasFitState.fitted ? "Масштаб 1:1" : "Вписать в экран";
-    return;
   }
-  const curWrap = (!libraryOpen && sess) ? getCurOverflowWrap() : null;
-  if (!curWrap || !overflows) {
-    elFitBtn.classList.add("hidden");
-    elFitBtn.classList.remove("is-active");
-    elFitBtn.setAttribute("aria-pressed", "false");
-    elFitBtn.title = "Вписать в экран";
-    return;
+  if (elMiFit) {
+    elMiFit.classList.toggle("hidden", !available);
+    setToggleUi(elMiFit, isOneToOne);
   }
-  const active = curWrap.classList.contains("is-fitted");
-  elFitBtn.classList.remove("hidden");
-  elFitBtn.classList.toggle("is-active", active);
-  elFitBtn.setAttribute("aria-pressed", active ? "true" : "false");
-  elFitBtn.title = active ? "Масштаб 1:1" : "Вписать в экран";
+  if (!elFitBtn) return;
+  const showBtn = available && overlays.isToolsOpen();
+  elFitBtn.classList.toggle("hidden", !showBtn);
+  elFitBtn.classList.toggle("is-active", isOneToOne);
+  elFitBtn.setAttribute("aria-pressed", isOneToOne ? "true" : "false");
+  elFitBtn.title = isOneToOne ? "Вписать в экран" : "Масштаб 1:1";
 }
 
 function recalcOverflowWraps() {
@@ -209,7 +211,8 @@ let userPickedHotkeys = false;
 let canvasFitState = { active: false, fitted: false, needsFitBtn: false };
 const undoStack = createUndoStack(40);
 
-elFitBtn?.addEventListener("click", () => {
+function toggleFitScale() {
+  if (libraryOpen || !sess) return;
   if (decorCtrl?.isCanvasActive?.()) {
     decorCtrl.toggleFit();
     manualDecorMode = decorCtrl.getMode();
@@ -220,7 +223,9 @@ elFitBtn?.addEventListener("click", () => {
   if (!curWrap || !curWrap.classList.contains("is-overflow")) return;
   curWrap.dataset.fitted = curWrap.classList.contains("is-fitted") ? "0" : "1";
   syncFitButtonUI(applyWrapFit(curWrap));
-});
+}
+
+elFitBtn?.addEventListener("click", toggleFitScale);
 
 window.addEventListener("resize", () => {
   scheduleOverflowFitCheck();
@@ -1159,6 +1164,7 @@ function syncToolsUI() {
     elMuteBtn.setAttribute("aria-pressed", muted ? "true" : "false");
     elMuteBtn.title = muted ? "Включить звук" : "Выключить звук";
   }
+  syncFitButtonUI();
 }
 
 function syncInventoryUI({ skipFitCheck = false } = {}) {
@@ -2001,6 +2007,7 @@ const overlays = createOverlaysController({
     }
     syncToolsUI();
   },
+  onToggleFitScale: () => toggleFitScale(),
   onToggleIndent: () => {
     const curEff = resolveEffectiveGameSettings({
       game: curGame,
@@ -2210,8 +2217,11 @@ function prepareGameSwitch() {
   curTurnEl = null;
   curLineEl = null;
   curEnding = null;
+  curOverflowNeedsFit = false;
+  canvasFitState = { active: false, fitted: false, needsFitBtn: false };
   elInvBtn?.classList.add("hidden");
   elFitBtn?.classList.add("hidden");
+  elMiFit?.classList.add("hidden");
   syncToolsUI();
   elStage.scrollTop = 0;
   syncBackButton();
@@ -2375,6 +2385,8 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
   lastStableViewW = 0;
   lastStableViewH = 0;
   lastSentSafeSig = "";
+  curOverflowNeedsFit = false;
+  canvasFitState = { active: false, fitted: false, needsFitBtn: false };
   decorCtrl?.clear?.();
   overlays.setToolsOpen(false);
   document.title = game.title || "Текстовые игры";

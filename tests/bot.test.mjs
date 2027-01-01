@@ -2267,9 +2267,13 @@ it("reflows hard-wrapped murq_team prose via reflowSegments(joinLines) while pre
     assert.match(css, /\.fab-chip::after\s*\{[^}]*color:\s*inherit;/, ".fab-chip chevron must inherit button color for high_contrast readability");
     assert.match(css, /\.fab-tgl,\s*\.fab-act\s*\{[^}]*flex:\s*1 1 auto;/, "toggles and action buttons must stretch evenly across row width");
     assert.ok(css.includes(".tg-widget-cache") && css.includes(".lib-pager"), "style.css must style offscreen TG widget cache and library pager");
-    assert.ok(htmlSrc.includes('class="fab-sep"') && htmlSrc.includes('class="fab-act fab-act-full" data-act="slots"'), "≡ menu must separate bottom actions with divider and give Сохранения its own full-width row");
+    assert.equal(htmlSrc.includes('class="fab-sep"'), false, "≡ menu must separate sections with whitespace instead of .fab-sep line");
+    assert.ok(htmlSrc.includes('class="fab-act fab-act-full" data-act="slots"') && htmlSrc.includes('id="mi-fit"') && htmlSrc.includes('data-act="fit11"'), "≡ menu must give Сохранения its own row and expose Масштаб 1:1 toggle");
     assert.ok(htmlSrc.includes('id="mi-btnlayout-btn"') && htmlSrc.includes('id="mi-hotkeys"') && htmlSrc.includes("Размер экрана"), "≡ menu must expose Размер экрана, lazy Кнопки layout row and Цифры 1–9 toggle");
-    assert.match(css, /\.fab-toggles\s*\{[^}]*border:\s*0;\s*background:\s*transparent;/, ".fab-toggles container must have no border or background");
+    assert.match(css, /\.fab-toggles\s*\{[^}]*margin:\s*0\.42rem 0;\s*border:\s*0;\s*background:\s*transparent;/, ".fab-toggles container must have vertical air margin and no border/background");
+    assert.match(css, /html\[data-theme="fireurq"\] \.log \.u-btn,\s*html\[data-theme="fireurq"\] \.sheet\.is-game-sheet \.u-btn\s*\{[^}]*border-radius:\s*9px;\s*corner-shape:\s*squircle;/, "FireURQ buttons must use rounded rectangle with progressive squircle corner-shape");
+    assert.match(css, /\.fit-btn\.is-active\s*\{\s*color:\s*var\(--fg\);/, "active 1:1 fit icon must highlight white (var(--fg)), not green");
+    assert.ok(appSrc.includes("const showBtn = available && overlays.isToolsOpen();") && ovSrc.includes('act === "fit11"'), "#fit-btn must live in hidden pill tools and mirror ≡ Масштаб 1:1 toggle");
     assert.match(css, /\.lib-search-clear\s*\{[^}]*background:\s*transparent;/, "search clear × must render as plain transparent link without box");
     assert.match(css, /\.fab-menu\s*\{[^}]*border-radius:\s*var\(--radius\);/, "≡ menu must use exact var(--radius) matching modal sheets");
     assert.match(css, /\.fab-tgl\s*\{[^}]*border:\s*1px solid var\(--btn-border\);[^}]*background:\s*transparent;/, "OFF toggles must keep button border with transparent background");
@@ -2637,11 +2641,21 @@ it("slices 3-slice skin.xml <buttonframe> states in webapp/decor.mjs, unlocks bu
 
     assert.equal(ctrl.hasButtonFrame(), true);
     assert.equal(log.classList.contains("u-has-bframe"), true);
-    assert.deepEqual(slices.map((s) => s.sx), [566, 611, 656, 701]);
+    assert.deepEqual(
+      slices.map((s) => [s.sx, s.sw]),
+      [
+        [566, 17], [583, 8], [591, 20],
+        [611, 17], [628, 8], [636, 20],
+        [656, 17], [673, 8], [681, 20],
+      ],
+      "must slice only 3 canonical FireURQ textpane states (0/1/2, never pressed st=3 at 701) into left/mid/right parts"
+    );
     assert.equal(log._vars.get("--u-bf-lw"), "17px");
     assert.equal(log._vars.get("--u-bf-rw"), "20px");
     assert.equal(log._vars.get("--u-bf-h"), "40px");
-    assert.match(log._vars.get("--u-bf-img-focused"), /MOCK_656_49/);
+    assert.match(log._vars.get("--u-bf-l-focused"), /MOCK_656_49/);
+    assert.match(log._vars.get("--u-bf-m-focused"), /MOCK_673_49/);
+    assert.match(log._vars.get("--u-bf-r-focused"), /MOCK_681_49/);
     assert.equal(fontLoads[0]?.file, "georgia.ttf");
     assert.deepEqual(bfEvents, [true]);
 
@@ -2659,7 +2673,13 @@ it("slices 3-slice skin.xml <buttonframe> states in webapp/decor.mjs, unlocks bu
     assert.equal(log.classList.contains("u-has-bframe"), false);
 
     const css = fs.readFileSync(path.join(ROOT_DIR, "webapp", "style.css"), "utf8");
-    assert.ok(css.includes(".log.u-has-bframe") && css.includes("border-image-slice:"), "style.css must style 3-slice .u-has-bframe buttons");
+    assert.ok(
+      css.includes(".log.u-has-bframe") &&
+      css.includes("var(--u-bf-l-normal), var(--u-bf-r-normal), var(--u-bf-m-normal)") &&
+      css.includes("calc(var(--u-bf-lw, 16px) - 1px)"),
+      "style.css must render seamless 3-layer background-image .u-has-bframe buttons with 1px middle overlap"
+    );
+    assert.equal(css.includes("border-image-slice:"), false, "must not use seam-prone border-image-slice for <buttonframe>");
 });
 
 it("enforces P1 audit fixes (resetScriptSlots symmetry, single preSaved, assertSameOrigin on import, zero JSON.stringify in decor.mjs & config parity)", async () => {

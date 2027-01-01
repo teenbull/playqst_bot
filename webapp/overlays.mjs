@@ -45,6 +45,7 @@ export function createOverlaysController({
   onFontDelta,
   onToggleTopBar,
   onToggleAutofit,
+  onToggleFitScale = null,
   onToggleIndent,
   onToggleHotkeys = null,
   onToggleJoin = null,
@@ -1011,6 +1012,8 @@ export function createOverlaysController({
       onToggleTopBar?.();
     } else if (act === "autofit") {
       onToggleAutofit?.();
+    } else if (act === "fit11") {
+      onToggleFitScale?.();
     } else if (act === "indent") {
       onToggleIndent?.();
     } else if (act === "hotkeys") {

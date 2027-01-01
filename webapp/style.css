@@ -637,7 +637,7 @@ html[data-theme="jurq"] .sheet.is-game-sheet .u-btn:active:not(:disabled) {
   transform: translateY(0);
 }
 
-/* FireURQ: пилюли 999px, ширина колонки по самой широкой кнопке, текст по центру */
+/* FireURQ: прямоугольные кнопки со скруглёнными уголками (squircle в Chromium), ширина колонки по самой широкой кнопке, текст по центру */
 html[data-theme="fireurq"] .u-choices {
   flex-direction: column;
   align-items: stretch;
@@ -656,9 +656,10 @@ html[data-theme="fireurq"] .u-choices:not([data-txt-align]) .u-btn {
 }
 html[data-theme="fireurq"] .log .u-btn,
 html[data-theme="fireurq"] .sheet.is-game-sheet .u-btn {
-  border-radius: 999px;
-  padding-left: 1.15rem;
-  padding-right: 1.15rem;
+  border-radius: 9px;
+  corner-shape: squircle;
+  padding-left: 1rem;
+  padding-right: 1rem;
 }
 
 /* Высокий контраст (A11Y) */
@@ -1645,7 +1646,11 @@ body.kb-open .bottombar {
   outline: none;
 }
 
-.fit-btn.is-active,
+.fit-btn.is-active {
+  color: var(--fg);
+  opacity: 1;
+}
+
 .tool-btn.is-active {
   color: var(--ok);
   opacity: 1;
@@ -1805,7 +1810,7 @@ html:not([data-theme="high_contrast"]) .sheet:not(.is-game-sheet) {
   flex-wrap: wrap;
   gap: 0.28rem;
   padding: 0;
-  margin-top: 0.08rem;
+  margin: 0.42rem 0;
   border: 0;
   background: transparent;
 }
@@ -1834,12 +1839,6 @@ html:not([data-theme="high_contrast"]) .sheet:not(.is-game-sheet) {
   border-color: var(--btn-h-border);
   color: var(--btn-h-fg);
   outline: none;
-}
-
-.fab-sep {
-  height: 1px;
-  margin: 0.1rem 0;
-  background: var(--panel-border);
 }
 
 .fab-actions {
@@ -2837,23 +2836,22 @@ html.show-topbar .stage.is-decor-canvas {
   line-height: 1.25;
 }
 
-/* 3-slice текстурированные кнопки <buttonframe> из skin.xml */
+/* 3-slice текстурированные кнопки <buttonframe> из skin.xml (3 слоя background-image с 1px перекрытием середины под крышками — без субпиксельного шва) */
 html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-choices .u-btn,
 html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-anykey .u-btn,
 html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-pause .u-btn,
 html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-input-row .u-btn {
   min-width: var(--u-bf-min-w, 45px);
   min-height: var(--u-bf-h, 40px);
-  padding: 4px 2px;
-  background: transparent;
-  border-style: solid;
-  border-color: transparent;
-  border-width: 0 var(--u-bf-rw, 16px) 0 var(--u-bf-lw, 16px);
+  padding: 4px calc(var(--u-bf-rw, 16px) + 2px) 4px calc(var(--u-bf-lw, 16px) + 2px);
+  border: 0;
   border-radius: 0;
-  border-image-source: var(--u-bf-img-normal);
-  border-image-slice: 0 var(--u-bf-slice-r, 16) 0 var(--u-bf-slice-l, 16) fill;
-  border-image-width: 0 var(--u-bf-rw, 16px) 0 var(--u-bf-lw, 16px);
-  border-image-repeat: stretch;
+  corner-shape: round;
+  background-color: transparent;
+  background-image: var(--u-bf-l-normal), var(--u-bf-r-normal), var(--u-bf-m-normal);
+  background-repeat: no-repeat, no-repeat, no-repeat;
+  background-position: left top, right top, max(0px, calc(var(--u-bf-lw, 16px) - 1px)) top;
+  background-size: var(--u-bf-lw, 16px) 100%, var(--u-bf-rw, 16px) 100%, calc(100% - var(--u-bf-lw, 16px) - var(--u-bf-rw, 16px) + 2px) 100%;
   box-shadow: none;
   filter: none;
   font-family: var(--u-bf-font, var(--font-text));
@@ -2868,9 +2866,8 @@ html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-h
 html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-anykey .u-btn:hover:not(:disabled),
 html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-pause .u-btn:hover:not(:disabled),
 html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-input-row .u-btn:hover:not(:disabled) {
-  background: transparent;
-  border-color: transparent;
-  border-image-source: var(--u-bf-img-focused);
+  background-color: transparent;
+  background-image: var(--u-bf-l-focused), var(--u-bf-r-focused), var(--u-bf-m-focused);
   color: var(--btn-h-fg);
   box-shadow: none;
   filter: none;
@@ -2881,13 +2878,15 @@ html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-h
 html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-anykey .u-btn:active:not(:disabled),
 html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-pause .u-btn:active:not(:disabled),
 html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-input-row .u-btn:active:not(:disabled) {
-  border-image-source: var(--u-bf-img-pressed);
+  background-color: transparent;
+  background-image: var(--u-bf-l-focused), var(--u-bf-r-focused), var(--u-bf-m-focused);
   color: var(--btn-p-fg, var(--btn-h-fg));
   transform: none;
 }
 
 html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-choices .u-btn:disabled {
-  border-image-source: var(--u-bf-img-disabled);
+  background-color: transparent;
+  background-image: var(--u-bf-l-disabled), var(--u-bf-r-disabled), var(--u-bf-m-disabled);
   color: var(--btn-d-fg, var(--btn-fg));
   opacity: 1;
 }
