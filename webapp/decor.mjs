@@ -251,6 +251,9 @@ export function createDecorController({
       return;
     }
     if (!hasHoverable || ev.pointerType === "touch") return;
+    if (ev.target && typeof ev.target.closest === "function" && ev.target.closest(".fab-menu, .sheet, .backdrop")) {
+      return;
+    }
     dispatchPointer(PTR.MOVE, ev.clientX, ev.clientY, 0);
   }
 
@@ -376,7 +379,7 @@ export function createDecorController({
 
   function resetLogInlineStyles() {
     if (!elLog) return;
-    elLog.classList.remove("u-canvas-textpane", "u-textpane-hidden");
+    elLog.classList.remove("u-canvas-textpane", "u-textpane-hidden", "u-tp-passthrough");
     elLog.style.left = "";
     elLog.style.top = "";
     elLog.style.width = "";
@@ -572,6 +575,7 @@ export function createDecorController({
       geomSig: "",
       rectSig: null,
       imgSig: null,
+      spriteMeta: null,
       textStyleSig: null,
       textSig: null,
       btnSig: null,
@@ -626,6 +630,10 @@ export function createDecorController({
     }
 
     if (type === "IMAGE" || type === "GIF" || type === "ANIMATION" || type === "SVG" || type === "IMGBUTTON") {
+      const isImgBtn = type === "IMGBUTTON";
+      const isDisabled = isImgBtn && d.enabled === false;
+      if (isImgBtn) el.classList.toggle("is-disabled", isDisabled);
+
       const url = resolveDecorAssetUrl(assetResolver, d.tex);
       if (!url) {
         if (entry.imgEl) {
@@ -633,13 +641,54 @@ export function createDecorController({
           entry.imgEl = null;
           entry.texUrl = "";
           entry.imgSig = null;
+          entry.spriteMeta = null;
         }
         el.style.overflow = "";
         return;
       }
+
+      const applyImgBtnFrames = (tx, ty, fw, fh, disabled) => {
+        el.style.overflow = "hidden";
+        if (!d.w) el.style.width = `${fw}px`;
+        if (!d.h) el.style.height = `${fh}px`;
+        entry.imgEl.className = "u-decor-sprite-img";
+        entry.imgEl.style.top = `${-ty}px`;
+        if (typeof el.style?.setProperty === "function") {
+          el.style.setProperty("--u-ib-x0", `${-tx}px`);
+          el.style.setProperty("--u-ib-x1", `${-(tx + fw)}px`);
+          el.style.setProperty("--u-ib-x2", `${-(tx + fw * 2)}px`);
+          el.style.setProperty("--u-ib-x3", `${-(tx + fw * 3)}px`);
+          entry.imgEl.style.left = "";
+        } else {
+          entry.imgEl.style.left = `${-(tx + (disabled ? fw : 0))}px`;
+        }
+      };
+
+      const applyAnimOffset = (imgEl, tx, ty, fw, fh, frameIdx) => {
+        const natW = Number(imgEl.naturalWidth) || 0;
+        const cols = (natW > tx && fw > 0) ? Math.max(1, Math.floor((natW - tx) / fw)) : 0;
+        const offX = cols > 0 ? (tx + (frameIdx % cols) * fw) : (tx + frameIdx * fw);
+        const offY = cols > 0 ? (ty + Math.floor(frameIdx / cols) * fh) : ty;
+        imgEl.style.left = `${-offX}px`;
+        imgEl.style.top = `${-offY}px`;
+      };
+
       if (!entry.imgEl) {
         const img = doc.createElement("img");
         img.draggable = false;
+        img.onload = () => {
+          const m = entry.spriteMeta;
+          if (!m || entry.imgEl !== img) return;
+          if (m.kind === "anim") {
+            applyAnimOffset(img, m.tx, m.ty, m.fw, m.fh, m.frameIdx);
+          } else if (m.kind === "imgbtn-auto") {
+            const natW = Number(img.naturalWidth) || 0;
+            const natH = Number(img.naturalHeight) || 0;
+            if (natW >= 4 && natH > 0) {
+              applyImgBtnFrames(0, 0, Math.floor(natW / 4), natH, m.disabled);
+            }
+          }
+        };
         el.appendChild(img);
         entry.imgEl = img;
         entry.imgSig = null;
@@ -655,21 +704,46 @@ export function createDecorController({
       const frameIdx = (spriteMode && type === "ANIMATION") ? (Number(d.frame) || 0) : 0;
       const altTxt = d.alt ? String(d.alt) : "";
       const nextImgSig = spriteMode
-        ? `S:${d.rect[0]},${d.rect[1]},${d.rect[2]},${d.rect[3]}:${frameIdx}:${d.w || 0},${d.h || 0}:${altTxt}`
-        : `F:${altTxt}`;
+        ? `S:${d.rect[0]},${d.rect[1]},${d.rect[2]},${d.rect[3]}:${frameIdx}:${isDisabled ? 1 : 0}:${d.w || 0},${d.h || 0}:${altTxt}`
+        : `F:${isImgBtn ? (isDisabled ? 2 : 1) : 0}:${altTxt}`;
       if (nextImgSig !== entry.imgSig) {
         entry.imgSig = nextImgSig;
         img.alt = altTxt;
         if (spriteMode) {
           const [tx, ty, fw, fh] = d.rect;
-          el.style.overflow = "hidden";
-          if (!d.w) el.style.width = `${fw}px`;
-          if (!d.h) el.style.height = `${fh}px`;
-          img.className = "u-decor-sprite-img";
-          const offX = tx + (frameIdx > 0 ? frameIdx * fw : 0);
-          img.style.left = `${-offX}px`;
-          img.style.top = `${-ty}px`;
+          if (isImgBtn) {
+            entry.spriteMeta = null;
+            applyImgBtnFrames(tx, ty, fw, fh, isDisabled);
+          } else if (type === "ANIMATION") {
+            el.style.overflow = "hidden";
+            if (!d.w) el.style.width = `${fw}px`;
+            if (!d.h) el.style.height = `${fh}px`;
+            img.className = "u-decor-sprite-img";
+            entry.spriteMeta = { kind: "anim", tx, ty, fw, fh, frameIdx };
+            applyAnimOffset(img, tx, ty, fw, fh, frameIdx);
+          } else {
+            entry.spriteMeta = null;
+            el.style.overflow = "hidden";
+            if (!d.w) el.style.width = `${fw}px`;
+            if (!d.h) el.style.height = `${fh}px`;
+            img.className = "u-decor-sprite-img";
+            img.style.left = `${-tx}px`;
+            img.style.top = `${-ty}px`;
+          }
+        } else if (isImgBtn && !isInlineSvg(d.tex)) {
+          entry.spriteMeta = { kind: "imgbtn-auto", disabled: isDisabled };
+          const natW = Number(img.naturalWidth) || 0;
+          const natH = Number(img.naturalHeight) || 0;
+          if (natW >= 4 && natH > 0) {
+            applyImgBtnFrames(0, 0, Math.floor(natW / 4), natH, isDisabled);
+          } else {
+            el.style.overflow = "";
+            img.className = "u-decor-img";
+            img.style.left = "";
+            img.style.top = "";
+          }
         } else {
+          entry.spriteMeta = null;
           el.style.overflow = "";
           img.className = "u-decor-img";
           img.style.left = "";
@@ -682,7 +756,8 @@ export function createDecorController({
     if (type === "TEXT") {
       const colCss = isValidCssHexColor(d.color) ? d.color : "";
       const alignCss = (d.align === "center" || d.align === "right" || d.align === "left") ? d.align : "";
-      const wsCss = isAutoWidthTextDecor(d, parsedFont) ? "pre" : "";
+      const autoW = isAutoWidthTextDecor(d, parsedFont);
+      const wsCss = autoW ? "pre" : "";
       const famCss = parsedFont?.cssFamily || "";
       const szCss = parsedFont?.size ? `${parsedFont.size}px` : "";
       const wtCss = parsedFont?.bold ? "700" : "";
@@ -691,6 +766,7 @@ export function createDecorController({
       const nextStyleSig = `${colCss}|${alignCss}|${wsCss}|${famCss}|${szCss}|${wtCss}|${stCss}|${tdCss}`;
       if (nextStyleSig !== entry.textStyleSig) {
         entry.textStyleSig = nextStyleSig;
+        el.classList.toggle("is-auto-w", autoW);
         el.style.color = colCss;
         el.style.textAlign = alignCss;
         el.style.whiteSpace = wsCss;
@@ -933,7 +1009,10 @@ export function createDecorController({
     const bdc = isValidCssHexColor(scene?.textpane_bordercolor) ? scene.textpane_bordercolor : "";
     const tfont = String(scene?.text_font || "");
     const sig = `${hide}|${left},${top},${w},${h}|${px},${py}|${bgc}|${bdc}|${tfont}`;
-    if (sig === lastTextpaneSig) return;
+    if (sig === lastTextpaneSig) {
+      syncTextpanePassthrough(scene);
+      return;
+    }
     lastTextpaneSig = sig;
 
     elLog.classList.toggle("u-textpane-hidden", hide);
@@ -955,6 +1034,17 @@ export function createDecorController({
       elLog.style.removeProperty("--u-canvas-font");
       elLog.style.removeProperty("--u-canvas-font-size");
     }
+    syncTextpanePassthrough(scene);
+  }
+
+  function syncTextpanePassthrough(scene) {
+    if (!elLog || !isWorldMode()) return;
+    const hasBg = isValidCssHexColor(scene?.textpane_bgcolor);
+    const scrollable = (Number(elLog.scrollHeight) || 0) > (Number(elLog.clientHeight) || 0) + 2;
+    const hasContent = Boolean(elLog.textContent && elLog.textContent.trim()) ||
+      Boolean(elLog.querySelector?.(".u-btn, .u-link, .u-input, .u-img"));
+    const passthrough = !hasBg && (!hasContent || !scrollable);
+    elLog.classList.toggle("u-tp-passthrough", passthrough);
   }
 
   function syncStaticSkinDecors(scene, tpZ, bgTarget, fgTarget) {
@@ -1134,6 +1224,7 @@ export function createDecorController({
   function onResize() {
     if (isWorldMode()) {
       applyCanvasScale();
+      syncTextpanePassthrough(lastScene);
     }
   }
 

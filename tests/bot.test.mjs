@@ -2971,7 +2971,93 @@ it("supports fit/fit-w/fit-h skin modes, resetView on transitions and perceptual
     ctrl2.clear();
 
     assert.match(css, /\.u-canvas-world\s*\{[^}]*--font-scale:\s*1;/, "fixed skin canvas must lock --font-scale to 1 so user font % does not break skin layout");
-    assert.ok(css.includes("rgba(18, 20, 24, 0.44)") && css.includes("backdrop-filter: blur(6px)"), "skin canvas floating controls and pill must use semi-transparent smoked-glass chrome for contrast on any texture");
+    assert.ok(css.includes("rgba(18, 20, 24, 0.34)") && css.includes("border-radius: 8px;") && css.includes("backdrop-filter: blur(6px)"), "skin canvas floating controls must use subtle rounded-square (8px) smoked-glass chrome");
+    assert.ok(css.includes(".log.u-canvas-textpane.u-tp-passthrough") && css.includes("var(--u-ib-x2,") && css.includes("var(--u-ib-x3,"), "CSS must support textpane passthrough and 4-state IMGBUTTON hover/active/disabled sprites");
     assert.ok(appSrc.includes('ws.appendChild(buildStyledSpan(wsMatch[0], Number(sg.fmt) || 0, "", sg, { autoContrast: false }))'), "leading whitespace must inherit segment font/size for accurate drop-cap alignment");
+
+    /* 5. IMGBUTTON 4-state hover/active/disabled + passthrough пустого #log к декораторам z=0 + многострочная ANIMATION */
+    function makeVarNode(tag, cw = 1280, ch = 800) {
+      const classes = new Set();
+      const cssVars = new Map();
+      const styleObj = {
+        setProperty: (k, v) => cssVars.set(k, String(v)),
+        removeProperty: (k) => cssVars.delete(k),
+        getPropertyValue: (k) => cssVars.get(k) || "",
+      };
+      return {
+        tagName: String(tag).toUpperCase(),
+        style: styleObj,
+        _vars: cssVars,
+        dataset: {},
+        children: [],
+        parentNode: null,
+        clientWidth: cw,
+        clientHeight: ch,
+        scrollHeight: 0,
+        textContent: "",
+        naturalWidth: 0,
+        naturalHeight: 0,
+        get className() { return Array.from(classes).join(" "); },
+        set className(v) {
+          classes.clear();
+          for (const c of String(v || "").split(/\s+/).filter(Boolean)) classes.add(c);
+        },
+        classList: {
+          add: (...xs) => xs.forEach((x) => classes.add(x)),
+          remove: (...xs) => xs.forEach((x) => classes.delete(x)),
+          contains: (x) => classes.has(x),
+          toggle: (x, f) => { const on = f === undefined ? !classes.has(x) : Boolean(f); if (on) classes.add(x); else classes.delete(x); return on; },
+        },
+        setAttribute() {},
+        removeAttribute() {},
+        addEventListener() {},
+        querySelector() { return null; },
+        appendChild(chNode) { if (chNode.parentNode) chNode.remove(); chNode.parentNode = this; this.children.push(chNode); return chNode; },
+        append(...list) { for (const c of list) this.appendChild(c); },
+        insertBefore(chNode, ref) { if (chNode.parentNode) chNode.remove(); chNode.parentNode = this; const i = ref ? this.children.indexOf(ref) : -1; if (i >= 0) this.children.splice(i, 0, chNode); else this.children.push(chNode); return chNode; },
+        remove() { if (!this.parentNode) return; const i = this.parentNode.children.indexOf(this); if (i >= 0) this.parentNode.children.splice(i, 1); this.parentNode = null; },
+      };
+    }
+    const vDoc = {
+      body: makeVarNode("body"),
+      createElement: (t) => makeVarNode(t),
+      createTextNode: (t) => ({ nodeType: 3, textContent: String(t || ""), remove() {} }),
+    };
+    const st3 = makeVarNode("main", 1280, 800);
+    const log3 = makeVarNode("div", 525, 600);
+    st3.appendChild(log3);
+    const ctrl3 = decorMod.createDecorController({
+      elStage: st3,
+      elLog: log3,
+      elLibrary: null,
+      assetResolver: { resolveUrl: (x) => `blob:${x}` },
+      doc: vDoc,
+    });
+    ctrl3.render({
+      scene: { w: 1280, h: 800, textpane: [400, 170, 525, 600] },
+      decors: [
+        { name: "c1", type: "imgbutton", x: 133, y: 105, z: 0, w: 459, h: 163, tex: "c0.png", rect: [0, 0, 459, 163], action_id: "a1", enabled: true },
+        { name: "ani", type: "animation", x: 93, y: 47, z: -1, w: 690, h: 31, tex: "header_l.png", rect: [0, 0, 690, 31], frame: 2, frames: 77 },
+      ],
+    }, "fit");
+    assert.equal(log3.classList.contains("u-tp-passthrough"), true, "empty skin textpane must pass pointer events through to z=0 background decorators");
+    const bg3 = st3.children[0].children[0].children[0].children[0];
+    const fg3 = st3.children[0].children[0].children[0].children[2];
+    const ibEl = bg3.children[0];
+    assert.equal(ibEl._vars.get("--u-ib-x0"), "0px");
+    assert.equal(ibEl._vars.get("--u-ib-x1"), "-459px");
+    assert.equal(ibEl._vars.get("--u-ib-x2"), "-918px");
+    assert.equal(ibEl._vars.get("--u-ib-x3"), "-1377px");
+    const aniImg = fg3.children[0].children[0];
+    aniImg.naturalWidth = 1380; // 2 колонки по 690 -> frame 2 переносится на строку 1 (y=-31px, x=0px)
+    aniImg.onload();
+    assert.equal(aniImg.style.left, "0px");
+    assert.equal(aniImg.style.top, "-31px");
+
+    log3.textContent = "Длинный прокручиваемый текст";
+    log3.scrollHeight = 900;
+    ctrl3.render({ scene: { w: 1280, h: 800, textpane: [400, 170, 525, 600] }, decors: [] }, "fit");
+    assert.equal(log3.classList.contains("u-tp-passthrough"), false, "scrollable textpane must keep pointer events for scrolling");
+    ctrl3.clear();
 });
 });
