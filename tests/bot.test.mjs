@@ -1085,7 +1085,8 @@ describe("Audit fixes (contract, initData HMAC, SSRF/encoding, toggleDone & paus
     const mines = cat.games.find((g) => g.id === "mines");
     assert.deepEqual(geroj?.overflow, ["begin"]);
     assert.deepEqual(geroj?.autofit, ["begin"]);
-    assert.deepEqual(murq?.clipLong, ["begin"]);
+    assert.equal(murq?.clipLong, true);
+    assert.equal(murq?.joinLines, 65);
     assert.equal(mines?.overflow, true);
   });
 
@@ -2054,5 +2055,256 @@ it("verifies Telegram Login Widget HMAC-SHA256, signed web session cookies and m
     fakeNow += 65_000;
     assert.equal(store.approve(started2.token, 777001), false, "expired token must reject approve");
     assert.deepEqual(store.poll(started2.token, started2.pollSecret), { status: "expired" });
+});
+
+it("reflows hard-wrapped murq_team prose via reflowSegments(joinLines) while preserving dividers, ASCII, tables, headings, speakers and lists", () => {
+    const keys = webappLogic.GAME_SETTING_RULES.map((r) => r.key);
+    assert.ok(keys.includes("joinLines"), "GAME_SETTING_RULES must declare joinLines");
+
+    const flatText = (segs) => segs.map((s) => s.text || "").join("");
+
+    /* 1. Проза из :пролог + :идея1_сред (склеивается абзац, но «Объект — ...» остаётся с новой строки) */
+    const prose = webappLogic.reflowSegments([
+      {
+        text:
+          "Мечта моя о славе в игрострое тускнеет, как фонарик \n" +
+          "«Космос» на пятом часу работы. Заветный проект лежит \n" +
+          "былинным богатырём на печи без движения.\n\n" +
+          "Игрок должен выбраться из дома ведьмы, к которой попал в беспамятстве\n" +
+          "после падения в реку во время грозы.\n" +
+          "и телесные повреждения.\n" +
+          "Объект — жизнь и здоровье.\n",
+        fmt: 0,
+      },
+    ], 65);
+    const pt = flatText(prose);
+    assert.ok(pt.includes("как фонарик «Космос» на пятом часу работы. Заветный проект лежит былинным богатырём на печи без движения.\n\n"));
+    assert.ok(pt.includes("беспамятстве после падения в реку во время грозы.\n"), "short sentence (<47) must not merge into next line");
+    assert.ok(pt.includes("телесные повреждения.\nОбъект — жизнь и здоровье."), "short line before Объект must stay separate");
+
+    /* 2. Многоцветная строка p/pln из :автор сохраняет цвета сегментов */
+    const colored = webappLogic.reflowSegments([
+      { text: "Игра написана специально на ", color: "#aaaaaa", fmt: 0 },
+      { text: "МурКон 0.7 ", color: "#ff55ff", fmt: 0 },
+      { text: "— конкурс\nинтерактивной литературы на платформе MURQ.\n", color: "#aaaaaa", fmt: 0 },
+    ], 65);
+    assert.equal(flatText(colored), "Игра написана специально на МурКон 0.7 — конкурс интерактивной литературы на платформе MURQ.\n");
+    assert.ok(colored.some((s) => s.text === "МурКон 0.7 " && s.color === "#ff55ff"), "segment colors preserved across join");
+
+    /* 3. Сохраняются: разделители, заголовки, спикеры, списки, ASCII-кот, таблица Сокобана, но клеится «— строчная» и «шепчут:\nскорбит» */
+    const mixed = webappLogic.reflowSegments([
+      {
+        text:
+          "══════════════════════════════════════════════════\n" +
+          "Вы пробудили древнюю силу Повелительной Строки\n" +
+          "══════════════════════════════════════════════════\n" +
+          "*СТОЛ*\n" +
+          "ПЛН:\n" +
+          "Вот так. А теперь мне нужен кофе.\n" +
+          "Без кофе у меня буквы трясутся.\n\n" +
+          "* Медленная — как толстый лори\n" +
+          "* Средняя — как бег трусцой\n\n" +
+          "      /\\_/\\ * | *\n" +
+          "     ( o.o )(m * '\n" +
+          "1 | 0 | 2 | 0 | 0 |\n" +
+          "Обозначения: 0 — пусто, 2 — коробка, 3 — я, 4 — стол\n" +
+          "Цели: клетки Б1, В1, Г1 должны стать 2\n" +
+          "Герой приезжает к брату, а тот беседует с пустотой. Слуги шепчут:\n" +
+          "скорбит по невесте, утонула в пруду.\n" +
+          "Очень уж она петляет! На раздумья времени нет\n" +
+          "— бросайся за ней или выбирай другую.\n",
+        fmt: 0,
+      },
+    ], 65);
+    const mt = flatText(mixed);
+    assert.ok(mt.includes("═══\nВы пробудили древнюю силу Повелительной Строки\n═══"), "dividers never join");
+    assert.ok(mt.includes("*СТОЛ*\nПЛН:\nВот так. А теперь мне нужен кофе.\nБез кофе"), "headings, speakers and short dramatic lines stay separate");
+    assert.ok(mt.includes("* Медленная — как толстый лори\n* Средняя"), "bullet lists never join");
+    assert.ok(mt.includes("      /\\_/\\ * | *\n     ( o.o )"), "indented ASCII art never joins");
+    assert.ok(mt.includes("4 — стол\nЦели: клетки"), "label-prefixed line Цели: never joins");
+    assert.ok(mt.includes("Слуги шепчут: скорбит по невесте"), "long colon + lowercase continuation joins");
+    assert.ok(mt.includes("времени нет — бросайся за ней"), "mid-sentence em-dash lowercase continuation joins");
+
+    /* 4. turnir joinLines=55 и защита email/кредитов от склейки */
+    const cat = botApp.loadCatalog();
+    assert.equal(cat.games.find((g) => g.id === "turnir")?.joinLines, 55);
+    const credits = webappLogic.reflowSegments([{ text: "Автор FredKruger\nfredkruger@fromru.com\n", fmt: 0 }], 55);
+    assert.equal(flatText(credits), "Автор FredKruger\nfredkruger@fromru.com\n");
+
+    const css = fs.readFileSync(path.join(ROOT_DIR, "webapp", "style.css"), "utf8");
+    const ovSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "overlays.mjs"), "utf8");
+    const libSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "library.mjs"), "utf8");
+    const appSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "app.mjs"), "utf8");
+    assert.ok(ovSrc.includes('kind === "endmenu" && curGame'), "auto author subtitle must be restricted to endmenu only");
+    assert.match(css, /\.sheet-head\s*\{[^}]*margin:\s*0 1rem;/, "modal header divider must be inset from inner margins");
+    assert.ok(css.includes(".tg-login-btn") && css.includes("#54a9eb"), "bot login button must share Telegram blue styling");
+    assert.ok(css.includes(".lib-icon-auth") && css.includes(".cycle-star") && css.includes("#f5b942"), "corner login spacing and amber cycle star must be styled");
+    assert.equal(css.includes(".lib-drawer-row"), false, "obsolete inline URL drawer CSS must be removed");
+    assert.ok(libSrc.includes("onOpenImport") && libSrc.includes("ICON_STAR") && libSrc.includes("lib-icon-auth"), "library.mjs must merge import modal, place auth icon in corner, and render cycle star");
+    assert.ok(appSrc.includes("function openImportSheet()") && appSrc.includes("tg-login-btn"), "app.mjs must provide unified import modal and blue bot login button");
+});
+
+it("wires Stage E2.2 pointer events (draggable, drag scaling, touch hover skip, click suppression & cancel on clear) in webapp/decor.mjs", async () => {
+    const decorMod = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "decor.mjs")).href);
+
+    function makeEl(tag) {
+      const classes = new Set();
+      const listeners = new Map();
+      return {
+        tagName: String(tag).toUpperCase(),
+        style: {},
+        dataset: {},
+        attrs: {},
+        children: [],
+        parentNode: null,
+        clientWidth: 400,
+        clientHeight: 300,
+        get className() { return Array.from(classes).join(" "); },
+        set className(v) {
+          classes.clear();
+          for (const c of String(v || "").split(/\s+/).filter(Boolean)) classes.add(c);
+        },
+        classList: {
+          add: (...xs) => xs.forEach((x) => classes.add(x)),
+          remove: (...xs) => xs.forEach((x) => classes.delete(x)),
+          contains: (x) => classes.has(x),
+          toggle: (x, f) => {
+            const on = f === undefined ? !classes.has(x) : Boolean(f);
+            if (on) classes.add(x); else classes.delete(x);
+            return on;
+          },
+        },
+        get nextElementSibling() {
+          if (!this.parentNode) return null;
+          const idx = this.parentNode.children.indexOf(this);
+          return idx >= 0 && idx + 1 < this.parentNode.children.length ? this.parentNode.children[idx + 1] : null;
+        },
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        removeAttribute(k) { delete this.attrs[k]; },
+        getBoundingClientRect() { return { left: 10, top: 20, width: 400, height: 300 }; },
+        closest(sel) { return sel === ".u-decor-item" && classes.has("u-decor-item") ? this : null; },
+        addEventListener(type, fn) {
+          if (!listeners.has(type)) listeners.set(type, []);
+          listeners.get(type).push(fn);
+        },
+        removeEventListener(type, fn) {
+          const arr = listeners.get(type);
+          if (!arr) return;
+          const i = arr.indexOf(fn);
+          if (i >= 0) arr.splice(i, 1);
+        },
+        dispatch(type, ev) {
+          for (const fn of [...(listeners.get(type) || [])]) fn(ev);
+        },
+        appendChild(ch) {
+          if (ch.parentNode) ch.remove();
+          ch.parentNode = this;
+          this.children.push(ch);
+          return ch;
+        },
+        append(...list) { for (const c of list) this.appendChild(c); },
+        insertBefore(ch, ref) {
+          if (ch.parentNode) ch.remove();
+          ch.parentNode = this;
+          const idx = ref ? this.children.indexOf(ref) : -1;
+          if (idx >= 0) this.children.splice(idx, 0, ch);
+          else this.children.push(ch);
+          return ch;
+        },
+        remove() {
+          if (!this.parentNode) return;
+          const idx = this.parentNode.children.indexOf(this);
+          if (idx >= 0) this.parentNode.children.splice(idx, 1);
+          this.parentNode = null;
+        },
+      };
+    }
+
+    const winListeners = new Map();
+    const mockWin = {
+      addEventListener(type, fn) {
+        if (!winListeners.has(type)) winListeners.set(type, []);
+        winListeners.get(type).push(fn);
+      },
+      removeEventListener(type, fn) {
+        const arr = winListeners.get(type);
+        if (!arr) return;
+        const i = arr.indexOf(fn);
+        if (i >= 0) arr.splice(i, 1);
+      },
+      emit(type, ev) {
+        for (const fn of [...(winListeners.get(type) || [])]) fn(ev);
+      },
+    };
+    const mockDoc = {
+      body: makeEl("body"),
+      documentElement: makeEl("html"),
+      visibilityState: "visible",
+      createElement: (t) => makeEl(t),
+      createTextNode: (t) => ({ nodeType: 3, textContent: String(t || ""), parentNode: null, remove() {} }),
+    };
+    const stage = makeEl("main");
+    const log = makeEl("div");
+    stage.appendChild(log);
+
+    const ptrCalls = [];
+    const domClicks = [];
+    let nowMs = 5000;
+
+    const ctrl = decorMod.createDecorController({
+      elStage: stage,
+      elLog: log,
+      elLibrary: null,
+      assetResolver: { resolveUrl: (x) => `blob:${x}` },
+      onAction: (aid) => domClicks.push(aid),
+      onPointerEvent: (kind, x, y, btn) => {
+        ptrCalls.push({ kind, x, y, btn });
+        if (kind === 1) {
+          return {
+            ok: true,
+            consumed: true,
+            actionFired: false,
+            screen: {
+              scene: { w: 800, h: 600, textpane: [20, 20, 760, 560] },
+              decors: [{ name: "card", type: "CLICKAREA", x: 100, y: 100, w: 100, h: 120, z: -5, action_id: "flip", draggable: true, dragging: true, has_hover: true }],
+            },
+          };
+        }
+        return { ok: true, consumed: true, actionFired: kind === 2, screen: null };
+      },
+      doc: mockDoc,
+      win: mockWin,
+      nowFn: () => nowMs,
+    });
+
+    ctrl.render({
+      scene: { w: 800, h: 600, textpane: [20, 20, 760, 560] },
+      decors: [{ name: "card", type: "CLICKAREA", x: 100, y: 100, w: 100, h: 120, z: -5, action_id: "flip", draggable: true, has_hover: true }],
+    }, "canvas");
+
+    const fgLayer = stage.children[0].children[0].children[0].children[2];
+    const cardEl = fgLayer.children[0];
+    assert.equal(cardEl.classList.contains("is-draggable"), true);
+    assert.equal(cardEl.classList.contains("is-dragging"), false);
+
+    /* Touch hover не должен отправляться в WASM */
+    mockWin.emit("pointermove", { type: "pointermove", pointerType: "touch", clientX: 80, clientY: 90 });
+    assert.equal(ptrCalls.length, 0, "touch move without active drag must not emulate onhover");
+
+    /* Mouse hover пересчитывает координаты холста 800x600 из rect 400x300 (x2) */
+    mockWin.emit("pointermove", { type: "pointermove", pointerType: "mouse", clientX: 60, clientY: 70 });
+    assert.deepEqual(ptrCalls[0], { kind: 0, x: 100, y: 100, btn: 0 });
+
+    /* Drag DOWN -> is-dragging=true + подавление двойного DOM click */
+    mockWin.emit("pointerdown", { type: "pointerdown", pointerType: "mouse", pointerId: 7, button: 0, clientX: 60, clientY: 70, target: cardEl, preventDefault() {} });
+    assert.equal(ptrCalls[1].kind, 1);
+    assert.equal(cardEl.classList.contains("is-dragging"), true);
+    cardEl.dispatch("click", { preventDefault() {}, stopPropagation() {} });
+    assert.equal(domClicks.length, 0, "DOM click must be suppressed right after C11 consumed pointerdown");
+
+    /* clear() отменяет активный drag через PTR.CANCEL (kind=4) и снимает слушатели */
+    ctrl.clear();
+    assert.equal(ptrCalls[ptrCalls.length - 1].kind, 4, "clear() must send PTR.CANCEL for active drag");
+    assert.equal((winListeners.get("pointermove") || []).length, 0, "clear() must remove window pointer listeners");
 });
 });

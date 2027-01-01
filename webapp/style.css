@@ -1220,11 +1220,35 @@ a.u-btn.is-disabled {
   pointer-events: none;
 }
 
+.tg-login-btn,
+html[data-theme="urq_dos"] .sheet .tg-login-btn {
+  background: #54a9eb;
+  border-color: #54a9eb;
+  color: #ffffff;
+  border-radius: 8px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  padding: 0.56rem 0.95rem;
+}
+
+.tg-login-btn:hover:not(.is-disabled),
+.tg-login-btn:focus-visible:not(.is-disabled),
+html[data-theme="urq_dos"] .sheet .tg-login-btn:hover:not(.is-disabled),
+html[data-theme="urq_dos"] .sheet .tg-login-btn:focus-visible:not(.is-disabled) {
+  background: #409ee6;
+  border-color: #409ee6;
+  color: #ffffff;
+}
+
+.sheet .u-input-row {
+  margin-top: 0.2rem;
+}
+
 .tg-auth-sep {
   text-align: center;
   font-size: 0.76rem;
   color: var(--muted);
-  margin: 0.55rem 0 0.25rem;
+  margin: 0.45rem 0 0.2rem;
 }
 
 .tg-login-box {
@@ -1549,7 +1573,8 @@ body.kb-open .bottombar {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.72rem 1rem;
+  margin: 0 1rem;
+  padding: 0.72rem 0;
   border-bottom: 1px solid var(--panel-border);
 }
 
@@ -1886,6 +1911,10 @@ html.in-library .stage {
   transition: color 0.12s ease, background-color 0.12s ease;
 }
 
+.lib-icon-auth {
+  margin-left: 0.55rem;
+}
+
 .lib-icon-btn.is-authed {
   color: var(--ok);
 }
@@ -1903,34 +1932,6 @@ html.in-library .stage {
   font-size: 0.84rem;
   line-height: 1.45;
   color: var(--muted);
-}
-
-.lib-drawer-row {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.lib-drawer-input {
-  flex: 1;
-  min-width: 0;
-  padding: 0.45rem 0.1rem;
-  border: 0;
-  border-bottom: 1px solid var(--panel-border);
-  background: transparent;
-  color: var(--fg);
-  font-family: var(--font-ui);
-  font-size: 0.9rem;
-  outline: none;
-}
-
-.lib-drawer-input:focus {
-  border-bottom-color: var(--fg);
-}
-
-.lib-drawer-go {
-  padding: 0.35rem 0.7rem;
-  font-size: 0.9rem;
 }
 
 .lib-resume {
@@ -2088,8 +2089,8 @@ html.in-library .stage {
 
 .cloud-tag {
   display: inline-flex;
-  align-items: baseline;
-  gap: 0.4em;
+  align-items: center;
+  gap: 0.38em;
   padding: 0.34rem 0.72rem;
   border: 1px solid var(--panel-border);
   border-radius: 6px;
@@ -2136,6 +2137,15 @@ html.in-library .stage {
 .cloud-tag.active .cloud-cnt {
   color: var(--bg);
   opacity: 0.7;
+}
+
+.cycle-star {
+  flex-shrink: 0;
+  color: #f5b942;
+}
+
+.cloud-tag.active .cycle-star {
+  color: #b4690e;
 }
 
 .cloud-done {
@@ -2496,6 +2506,16 @@ html.show-topbar .stage.is-decor-canvas {
   padding: 0;
   border: 0;
   background: transparent;
+}
+
+.u-decor-item.is-draggable {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+
+.u-decor-item.is-dragging {
+  cursor: grabbing;
 }
 
 .u-decor-item.u-decor-textbutton.is-interactive {

@@ -252,6 +252,9 @@ export function createCatalogManager({
       const clipLong = normalizeLocRule(g.clipLong);
       const colsNum = Number.parseInt(String(g.cols ?? ""), 10);
       const cols = Number.isInteger(colsNum) && colsNum >= 20 && colsNum <= 160 ? colsNum : null;
+      const rawJoin = g.joinLines;
+      const joinNum = rawJoin === true ? 65 : Number.parseInt(String(rawJoin ?? ""), 10);
+      const joinLines = Number.isInteger(joinNum) && joinNum >= 30 && joinNum <= 120 ? joinNum : null;
       const fsNum = Number(g.fontScale);
       const fontScale = Number.isFinite(fsNum) && fsNum >= 0.75 && fsNum <= 1.6 ? fsNum : null;
       const rawDecorMode = typeof g.decorMode === "string" ? g.decorMode.trim().toLowerCase() : "";
@@ -275,6 +278,7 @@ export function createCatalogManager({
         theme: typeof g.theme === "string" ? g.theme.trim() : "",
         monospace: Boolean(g.monospace),
         cols,
+        joinLines,
         fontScale,
         decorMode,
         noecho: Boolean(g.noecho),

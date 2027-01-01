@@ -267,7 +267,8 @@
       "description": "Классический рыцарский квест с поединками и выбором снаряжения.",
       "url": "http://rilarhiv.ru/urq/TURNIR.rar",
       "entry": "TURNIR11.qst",
-      "categories": ["classic", "2000s"]
+      "categories": ["classic", "2000s"],
+      "joinLines": 55
     },
     {
       "id": "qquest",
@@ -470,7 +471,8 @@
       "categories": ["murq", "2020s"],
       "theme": "urq_dos",
       "monospace": true,
-      "clipLong": ["begin"],
+      "clipLong": true,
+      "joinLines": 65,
       "features": ["pause_anim", "ascii"],
       "hooks": {
         "уровень3": {

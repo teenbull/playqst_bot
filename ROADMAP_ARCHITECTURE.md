@@ -1,8 +1,8 @@
 # Архитектурный роадмап: FireURQ-SDL (WASM) ↔ playqst_bot (Чат-бот + Mini App)
 
 > **Статус на 2027-01-01:**
-> - **Ядро `Z:\fireurq-sdl\`:** `v0.2.120` + фикс `urq_loader.c` для `.qsz` (`bb39107`, Этапы A и D завершены: `f2_host_common`, `urq_img_probe_mem()`, 93 `style_*` из `f2_config`, `f2_font_spec`, `F2HL v7`, `F2DecorManager` без виджетов в WASM, 2 профиля `tgcloud`/`wasm`, `tick`, `setViewport`/`:on_resize`, `safe_top/bottom/left/right`).
-> - **Бот и Mini App `Z:\vps\playqst_bot\`:** Этапы B, C, E1 и E2.1 завершены (56/56 unit-тестов, 37/37 игр в `smokeTestAllGames()`, потоковый `/api/asset/` с `Range 206` и `.mid -> .mp3` fallback, `AssetResolver`, ленивые `audio.mjs`, `fx.mjs` и `decor.mjs` с keyed DOM, ленивым `rAF → sess.tick(dt)` и режимами `canvas`/`adaptive`/`off`, `GAME_SETTING_RULES`, WCAG-защита контраста, `FontFace` и дельта `screen.style`).
+> - **Ядро `Z:\fireurq-sdl\`:** `v0.2.121` (`2809bd2`, Этапы A, D и E2.2 ABI завершены: `f2_host_common`, `urq_img_probe_mem()`, 93 `style_*` из `f2_config`, `f2_font_spec`, `F2HL v7`, `F2DecorManager` без виджетов в WASM, 2 профиля `tgcloud`/`wasm`, `tick`, `pointerEvent`/`f2w_pointer_event`, `setViewport`/`:on_resize`, `safe_top/bottom/left/right`).
+> - **Бот и Mini App `Z:\vps\playqst_bot\`:** Этапы B, C и E (E1 + E2.1 + E2.2) полностью завершены (59/59 unit-тестов, 37/37 игр в `smokeTestAllGames()`, потоковый `/api/asset/` с `Range 206` и `.mid -> .mp3` fallback, `AssetResolver`, ленивые `audio.mjs`, `fx.mjs` и `decor.mjs` с keyed DOM, GPU `translate3d`, `rAF → sess.tick(dt)`, `draggable`/`dropzone`/`onhover` через `f2w_pointer_event`, режимами `canvas`/`adaptive`/`off`, `GAME_SETTING_RULES` + `joinLines`, WCAG-защита контраста, `FontFace` и дельта `screen.style`).
 > - **Главный принцип:** **0% дублирования логики (SSOT)** между десктопом (`fireurq-sdl.exe`), консолью (`fireurq_cli.exe`), чат-ботом (`fireurq_core_tgcloud.js`) и Mini App (`fireurq_core_wasm.wasm`). Все правила языка URQL, стилей `style_*`, `skin.xml` и декораторов живут ровно в одном месте — на чистом C11 в `Z:\fireurq-sdl\`, а браузерный JS отвечает только за DOM/CSS/Audio/Canvas-отображение.
 
 ---
@@ -113,5 +113,5 @@
   - Рендер `IMAGE`/`GIF`/`SVG` (XSS-safe `Blob URL`), `RECT` (+ градиент), `TEXT` (`text_segs[]`), `CLICKAREA`/`IMGBUTTON`/`TEXTBUTTON`, `parent`/`clip`.
 - [x] **E2.1 — Keyed DOM и анимации:**
   - Keyed DOM-реконсиляция по `d.name` (без пересборки `innerHTML` и сброса GIF) + ленивый `rAF → sess.tick(dt)` строго при `decor_anim === true` с симметричной паузой.
-- [ ] **E2.2 — Drag-and-Drop и hover через C11 WASM ABI:**
+- [x] **E2.2 — Drag-and-Drop и hover через C11 WASM ABI:**
   - Ленивый `rAF` → `sess.tick(dt)` строго при `decor_anim === true`, `draggable`/`dropzone` (`touch-action: none` строго на перетаскиваемом элементе), переключатель режима (`Авто / Адаптивный / Холст / Выкл`) в меню `≡`.

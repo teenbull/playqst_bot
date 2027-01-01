@@ -11,6 +11,8 @@
 
 import { clamp, isValidCssHexColor, resolveFontFamilyCss } from "./logic.mjs";
 
+const PTR = Object.freeze({ MOVE: 0, DOWN: 1, UP: 2, LEAVE: 3, CANCEL: 4 });
+
 function isInlineSvg(tex) {
   const s = String(tex || "").trim();
   return /^svg:/i.test(s) || /^<svg[\s>]/i.test(s);
@@ -91,9 +93,11 @@ export function createDecorController({
   onEnsureCustomFont,
   onAction,
   onTick = null,
+  onPointerEvent = null,
   isVisible = () => (typeof document === "undefined" || document.visibilityState === "visible"),
   onFitStateChange,
   doc = globalThis.document,
+  win = globalThis.window,
   raf = typeof globalThis.requestAnimationFrame === "function" ? globalThis.requestAnimationFrame.bind(globalThis) : null,
   caf = typeof globalThis.cancelAnimationFrame === "function" ? globalThis.cancelAnimationFrame.bind(globalThis) : null,
   nowFn = () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
@@ -130,6 +134,109 @@ export function createDecorController({
   let pinchStartScale = 1;
   let pinchMidRatioX = 0.5;
   let pinchMidRatioY = 0.5;
+
+  // Stage E2.2 pointer / drag-and-drop / hover state
+  let hasDraggable = false;
+  let hasHoverable = false;
+  let dragPointerId = null;
+  let suppressNextClickUntil = 0;
+  let ptrBound = false;
+
+  function clientToWorld(clientX, clientY) {
+    const cx = Number(clientX) || 0;
+    const cy = Number(clientY) || 0;
+    if (activeMode === "canvas" && canvasWorldEl && typeof canvasWorldEl.getBoundingClientRect === "function") {
+      const r = canvasWorldEl.getBoundingClientRect();
+      const sx = r.width > 0 ? (canvasW / r.width) : (1 / (currentScale() || 1));
+      const sy = r.height > 0 ? (canvasH / r.height) : (1 / (currentScale() || 1));
+      return { x: (cx - r.left) * sx, y: (cy - r.top) * sy };
+    }
+    if (activeMode === "adaptive" && adaptiveBgEl && typeof adaptiveBgEl.getBoundingClientRect === "function") {
+      const r = adaptiveBgEl.getBoundingClientRect();
+      return { x: cx - r.left, y: cy - r.top };
+    }
+    return { x: cx, y: cy };
+  }
+
+  function dispatchPointer(kind, clientX, clientY, button = 0) {
+    if (activeMode === "off" || animPaused || typeof onPointerEvent !== "function") return null;
+    const pt = (kind === PTR.LEAVE || kind === PTR.CANCEL)
+      ? { x: 0, y: 0 }
+      : clientToWorld(clientX, clientY);
+    const res = onPointerEvent(kind, pt.x, pt.y, button);
+    if (res?.screen && activeMode !== "off") {
+      render(res.screen, activeMode);
+    }
+    return res;
+  }
+
+  function cancelActiveDrag() {
+    if (dragPointerId === null) return;
+    dragPointerId = null;
+    dispatchPointer(PTR.CANCEL, 0, 0, 0);
+  }
+
+  function onDomPointerDown(ev) {
+    if (activeMode === "off" || animPaused || !hasDraggable) return;
+    if (ev.isPrimary === false) return;
+    if (typeof ev.button === "number" && ev.button !== 0) return;
+    const hitDecor = ev.target && typeof ev.target.closest === "function"
+      ? ev.target.closest(".u-decor-item")
+      : null;
+    if (!hitDecor) return;
+    const res = dispatchPointer(PTR.DOWN, ev.clientX, ev.clientY, 0);
+    if (res?.consumed) {
+      dragPointerId = ev.pointerId ?? 1;
+      suppressNextClickUntil = nowFn() + 450;
+      if (ev.pointerType !== "touch") ev.preventDefault?.();
+    }
+  }
+
+  function onDomPointerMove(ev) {
+    if (activeMode === "off" || animPaused) return;
+    if (dragPointerId !== null) {
+      if ((ev.pointerId ?? 1) !== dragPointerId) return;
+      ev.preventDefault?.();
+      dispatchPointer(PTR.MOVE, ev.clientX, ev.clientY, 0);
+      return;
+    }
+    if (!hasHoverable || ev.pointerType === "touch") return;
+    dispatchPointer(PTR.MOVE, ev.clientX, ev.clientY, 0);
+  }
+
+  function onDomPointerUpOrCancel(ev) {
+    if (dragPointerId === null || (ev.pointerId ?? 1) !== dragPointerId) return;
+    dragPointerId = null;
+    suppressNextClickUntil = nowFn() + 450;
+    const kind = ev.type === "pointercancel" ? PTR.CANCEL : PTR.UP;
+    dispatchPointer(kind, ev.clientX, ev.clientY, 0);
+  }
+
+  function onDomPointerLeave(ev) {
+    if (activeMode === "off" || animPaused || dragPointerId !== null || !hasHoverable) return;
+    if (ev.pointerType === "touch") return;
+    dispatchPointer(PTR.LEAVE, 0, 0, 0);
+  }
+
+  function syncPointerListeners(want) {
+    const need = Boolean(want) && activeMode !== "off" && (hasDraggable || hasHoverable || dragPointerId !== null) &&
+      typeof onPointerEvent === "function";
+    if (need && !ptrBound && win && typeof win.addEventListener === "function") {
+      win.addEventListener("pointerdown", onDomPointerDown, true);
+      win.addEventListener("pointermove", onDomPointerMove, { passive: false });
+      win.addEventListener("pointerup", onDomPointerUpOrCancel, true);
+      win.addEventListener("pointercancel", onDomPointerUpOrCancel, true);
+      doc?.documentElement?.addEventListener?.("pointerleave", onDomPointerLeave);
+      ptrBound = true;
+    } else if (!need && ptrBound && win && typeof win.removeEventListener === "function") {
+      win.removeEventListener("pointerdown", onDomPointerDown, true);
+      win.removeEventListener("pointermove", onDomPointerMove);
+      win.removeEventListener("pointerup", onDomPointerUpOrCancel, true);
+      win.removeEventListener("pointercancel", onDomPointerUpOrCancel, true);
+      doc?.documentElement?.removeEventListener?.("pointerleave", onDomPointerLeave);
+      ptrBound = false;
+    }
+  }
 
   function resetDecorCaches() {
     decorNodes.clear();
@@ -266,6 +373,7 @@ export function createDecorController({
     const touchDist = (t0, t1) => Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
     scrollEl.addEventListener("touchstart", (ev) => {
       if (ev.touches.length === 2) {
+        cancelActiveDrag();
         pinchStartDist = touchDist(ev.touches[0], ev.touches[1]);
         pinchStartScale = currentScale();
         const rect = scrollEl.getBoundingClientRect();
@@ -410,6 +518,7 @@ export function createDecorController({
       el.addEventListener("click", (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
+        if (nowFn() < suppressNextClickUntil) return;
         onAction?.(entry.actionId, entry.caption, entry.isMenu);
       });
     } else if (type === "TEXT") {
@@ -428,6 +537,8 @@ export function createDecorController({
     entry.isMenu = Boolean(d.is_menu);
 
     applyCommonDecorStyles(el, d);
+    el.classList.toggle("is-draggable", Boolean(d.draggable && d.enabled !== false));
+    el.classList.toggle("is-dragging", Boolean(d.dragging));
 
     if (type === "RECT") {
       const c1 = isValidCssHexColor(d.color) ? d.color : "";
@@ -651,9 +762,13 @@ export function createDecorController({
     const seenKeys = new Set();
     const bgOrdered = [];
     const fgOrdered = [];
+    let nextHasDraggable = false;
+    let nextHasHoverable = false;
 
     for (let i = 0; i < decors.length; ++i) {
       const d = decors[i];
+      if (d?.draggable && d?.enabled !== false) nextHasDraggable = true;
+      if (d?.has_hover && d?.enabled !== false) nextHasHoverable = true;
       const key = d?.name ? String(d.name) : `__idx_${i}`;
       seenKeys.add(key);
       const type = String(d?.type || "").toUpperCase();
@@ -683,12 +798,20 @@ export function createDecorController({
     reconcileLayerOrder(bgTarget, bgOrdered, bgStaticCount);
     reconcileLayerOrder(fgTarget, fgOrdered, fgStaticCount);
 
+    hasDraggable = nextHasDraggable;
+    hasHoverable = nextHasHoverable;
+    if (!hasDraggable && dragPointerId !== null) {
+      dragPointerId = null;
+    }
+    syncPointerListeners(true);
+
     wantsAnim = Boolean(screen?.decor_anim);
     syncAnimLoop();
   }
 
   function setPaused(paused) {
     animPaused = Boolean(paused);
+    if (animPaused) cancelActiveDrag();
     syncAnimLoop();
   }
 
@@ -711,9 +834,13 @@ export function createDecorController({
   }
 
   function clear() {
+    cancelActiveDrag();
     wantsAnim = false;
     stopAnimLoop();
+    hasDraggable = false;
+    hasHoverable = false;
     activeMode = "off";
+    syncPointerListeners(false);
     pinchScale = 0;
     fitted = true;
     unmountCanvasDom();

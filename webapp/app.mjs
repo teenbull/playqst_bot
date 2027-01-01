@@ -17,6 +17,7 @@ import {
   isValidCssHexColor,
   mapUrqlStyleToCss,
   primaryScreenLoc,
+  reflowSegments,
   resolveDecorRenderMode,
   resolveEffectiveGameSettings,
   resolveFontFamilyCss,
@@ -491,6 +492,32 @@ function ensureDecorController() {
             }
             return null;
           },
+          onPointerEvent: (kind, x, y, button) => {
+            if (!sess || libraryOpen || typeof sess.pointerEvent !== "function") return null;
+            const res = sess.pointerEvent(kind, x, y, button);
+            if (!res || !res.ok || !res.screen) return res;
+            curScreen = res.screen;
+            if (res.actionFired) {
+              const scr = res.screen;
+              const needsFullRender = Boolean(scr.text) || Boolean(scr.cleared) ||
+                scr.state === "menu" || scr.state === "input" ||
+                scr.state === "anykey" || scr.state === "quit";
+              if (needsFullRender) {
+                renderScreen(scr, { isMenuOp: scr.state === "menu" });
+              } else {
+                syncScreenAudio(scr, { isInitial: false });
+                syncInventoryUI({ skipFitCheck: true });
+              }
+              if (kind === 2) {
+                persistLocalSave(curGame?.id, sess);
+                if (!curGame?.isLocal) {
+                  const ending = detectEnding(curGame, scr);
+                  scheduleRemoteSave(curGame, sess, scr, ending);
+                }
+              }
+            }
+            return res;
+          },
           onFitStateChange: (st) => {
             canvasFitState = st || { active: false, fitted: false, needsFitBtn: false };
             syncFitButtonUI(false);
@@ -794,7 +821,7 @@ function createImageEl(rel, imgRect = null, { align = "", alpha = 0 } = {}) {
   return outEl;
 }
 
-function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
+function renderSegmentsInto(container, screen, { allowFallback = true, joinLines = 0 } = {}) {
   const hasSegs = Array.isArray(screen?.segments) && screen.segments.length > 0;
   let segs = null;
   if (hasSegs) {
@@ -804,6 +831,7 @@ function renderSegmentsInto(container, screen, { allowFallback = true } = {}) {
     if (txt) segs = [{ text: txt, is_link: false, link_index: -1, fmt: 0 }];
   }
   if (!segs || !segs.length) return 0;
+  if (joinLines > 0) segs = reflowSegments(segs, joinLines);
 
   let curLinkEl = null;
   let curLinkIdx = -1;
@@ -1062,9 +1090,10 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
   wrap.classList.toggle("is-overflow", isOv);
   const textTarget = wrap.firstElementChild;
 
+  const joinCols = !isOv && curGame?.joinLines ? (curGame.joinLines === true ? 65 : Number(curGame.joinLines) || 0) : 0;
   let inlineImages = 0;
   if (shouldEmitSegments) {
-    inlineImages = renderSegmentsInto(textTarget, screen, { allowFallback: !sameFlow });
+    inlineImages = renderSegmentsInto(textTarget, screen, { allowFallback: !sameFlow, joinLines: joinCols });
   }
   if (!isMenuOp && inlineImages === 0) {
     renderImagesInto(turnEl, screen, wrap);
@@ -1403,10 +1432,21 @@ function openTelegramAuthSheet() {
   p.textContent = "Нажмите кнопку ниже, затем «Запустить» в Telegram-боте — без ввода номера телефона. Сохранения, слоты, отметки и отзывы сразу синхронизируются.";
 
   const botBtn = document.createElement("a");
-  botBtn.className = "u-btn u-btn-block u-btn-primary is-disabled";
+  botBtn.className = "u-btn u-btn-block tg-login-btn is-disabled";
   botBtn.target = "_blank";
   botBtn.rel = "noopener noreferrer";
-  botBtn.textContent = "Готовлю ссылку…";
+  const tgPlaneSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  tgPlaneSvg.setAttribute("viewBox", "0 0 24 24");
+  tgPlaneSvg.setAttribute("width", "16");
+  tgPlaneSvg.setAttribute("height", "16");
+  tgPlaneSvg.setAttribute("fill", "currentColor");
+  tgPlaneSvg.setAttribute("aria-hidden", "true");
+  const tgPlanePath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  tgPlanePath.setAttribute("d", "M21.2 4.6L2.6 11.8c-1.2.5-1.2 1.2-.2 1.5l4.8 1.5 11.1-7c.5-.3 1-.1.6.2l-9 8.1-.3 4.9c.5 0 .7-.2 1-.5l2.4-2.3 4.9 3.6c.9.5 1.6.2 1.8-.8l3.2-15.1c.3-1.3-.5-1.9-1.9-1.3z");
+  tgPlaneSvg.appendChild(tgPlanePath);
+  const botBtnLbl = document.createElement("span");
+  botBtnLbl.textContent = "Готовлю ссылку…";
+  botBtn.append(tgPlaneSvg, botBtnLbl);
   botBtn.setAttribute("aria-disabled", "true");
 
   const st = document.createElement("div");
@@ -1493,13 +1533,13 @@ function openTelegramAuthSheet() {
       loginTok = d.token;
       loginSecret = d.secret;
       botBtn.href = d.botUrl;
-      botBtn.textContent = `Войти через @${botUser} (без номера)`;
+      botBtnLbl.textContent = `Войти через @${botUser}`;
       botBtn.classList.remove("is-disabled");
       botBtn.removeAttribute("aria-disabled");
     })
     .catch((err) => {
       if (closed) return;
-      botBtn.textContent = "Не удалось получить ссылку";
+      botBtnLbl.textContent = "Не удалось получить ссылку";
       st.textContent = err?.message || "Ошибка подключения к серверу";
       st.className = "fb-status is-err";
     });
@@ -1800,12 +1840,7 @@ const libraryCtrl = createLibraryController({
   toggleGameFav,
   onHideLibrary: () => hideLibrary(),
   onStartGame: (g) => launchGameFromLibrary(g),
-  onPickFile: () => {
-    if (!elFileInput) return;
-    elFileInput.value = "";
-    elFileInput.click();
-  },
-  onOpenUrl: (u) => openQuestUrl(u, true),
+  onOpenImport: () => openImportSheet(),
 });
 const renderLibrary = () => libraryCtrl.render();
 
@@ -2180,15 +2215,103 @@ function makeLocalGameId(name, size, sha = "") {
   return `local:${slug}_${Number(size) || 0}`;
 }
 
+let importModalRefs = null;
+let lastImportUrl = "";
+
 function showImportStatus(msg, { isErr = false, busy = false } = {}) {
-  libraryCtrl.setOpenStatus(msg, { isErr, busy });
-  if (!libraryOpen && isErr && elLog) {
+  const txt = String(msg || "");
+  if (importModalRefs) {
+    const { statusEl, urlInput, urlBtn, fileBtn } = importModalRefs;
+    if (statusEl) {
+      statusEl.textContent = txt;
+      statusEl.className = "fb-status" + (isErr ? " is-err" : "");
+    }
+    if (urlInput) urlInput.disabled = Boolean(busy);
+    if (urlBtn) urlBtn.disabled = Boolean(busy);
+    if (fileBtn) fileBtn.disabled = Boolean(busy);
+    libraryCtrl.setOpenStatus("");
+  } else {
+    libraryCtrl.setOpenStatus(txt, { isErr, busy });
+  }
+  if (!libraryOpen && !importModalRefs && isErr && elLog) {
     const box = document.createElement("div");
     box.className = "u-error";
-    box.textContent = msg;
+    box.textContent = txt;
     elLog.appendChild(box);
     box.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
+}
+
+function openImportSheet() {
+  const frag = document.createDocumentFragment();
+
+  const fileBtn = document.createElement("button");
+  fileBtn.type = "button";
+  fileBtn.className = "u-btn u-btn-block";
+  fileBtn.textContent = "Выбрать файл с устройства";
+  fileBtn.addEventListener("click", () => {
+    if (!elFileInput) return;
+    elFileInput.value = "";
+    elFileInput.click();
+  });
+
+  const hint = document.createElement("p");
+  hint.className = "u-end-msg";
+  hint.textContent = ".qst · .qs1 · .qs2 · .qsz · .zip · .rar · .7z — файл также можно перетащить прямо в окно.";
+
+  frag.append(fileBtn, hint);
+
+  let urlInput = null;
+  let urlBtn = null;
+
+  if (apiMode) {
+    const sep = document.createElement("div");
+    sep.className = "tg-auth-sep";
+    sep.textContent = "или по ссылке";
+
+    const form = document.createElement("form");
+    form.className = "u-input-row";
+    urlInput = document.createElement("input");
+    urlInput.type = "url";
+    urlInput.className = "u-input";
+    urlInput.placeholder = "https://…";
+    urlInput.autocomplete = "off";
+    urlInput.spellcheck = false;
+    urlInput.value = lastImportUrl;
+    urlInput.addEventListener("input", () => {
+      lastImportUrl = urlInput.value;
+      if (importModalRefs?.statusEl?.classList.contains("is-err")) {
+        showImportStatus("");
+      }
+    });
+
+    urlBtn = document.createElement("button");
+    urlBtn.type = "submit";
+    urlBtn.className = "u-btn u-btn-sm u-btn-primary";
+    urlBtn.textContent = "Открыть";
+
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const u = urlInput.value.trim();
+      if (!u) {
+        urlInput.focus();
+        return;
+      }
+      lastImportUrl = u;
+      void openQuestUrl(u, true);
+    });
+    form.append(urlInput, urlBtn);
+    frag.append(sep, form);
+  }
+
+  const statusEl = document.createElement("div");
+  statusEl.className = "fb-status";
+  frag.appendChild(statusEl);
+
+  importModalRefs = { statusEl, urlInput, urlBtn, fileBtn };
+  overlays.openSheet("Открыть квест", frag, () => {
+    importModalRefs = null;
+  }, "open");
 }
 
 async function convertArchiveViaServer(bytes, origName) {

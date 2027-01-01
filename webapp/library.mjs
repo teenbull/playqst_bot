@@ -10,16 +10,18 @@ import { SAVE_PREFIX } from "./storage.mjs";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-function makeSvgIcon(paths, { size = 18, filled = false } = {}) {
+function makeSvgIcon(paths, { size = 18, filled = false, viewBox = "0 0 24 24", strokeWidth = "1.8" } = {}) {
   const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("viewBox", viewBox);
   svg.setAttribute("width", String(size));
   svg.setAttribute("height", String(size));
   svg.setAttribute("fill", filled ? "currentColor" : "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "1.8");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
+  if (strokeWidth !== "0") {
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", strokeWidth);
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+  }
   svg.setAttribute("aria-hidden", "true");
   for (const d of paths) {
     const p = document.createElementNS(SVG_NS, "path");
@@ -32,9 +34,9 @@ function makeSvgIcon(paths, { size = 18, filled = false } = {}) {
 const ICON_BOOKMARK = ["M6 4h12v17l-6-4-6 4V4z"];
 const ICON_SEARCH = ["M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z", "M20 20l-3.5-3.5"];
 const ICON_FOLDER = ["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"];
-const ICON_LINK = ["M10 13a5 5 0 0 0 7.54.54l2.5-2.5a5 5 0 0 0-7.07-7.07l-1.5 1.5", "M14 11a5 5 0 0 0-7.54-.54l-2.5 2.5a5 5 0 0 0 7.07 7.07l1.5-1.5"];
 const ICON_TG = ["M21 5L2 12.5l7 2.5M21 5l-2.5 15L9 15M21 5L9 15m0 0v5l3.5-3.5"];
 const ICON_USER = ["M20 21a8 8 0 0 0-16 0", "M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"];
+const ICON_STAR = ["M6 0.8L7.45 4.55L11.2 6L7.45 7.45L6 11.2L4.55 7.45L0.8 6L4.55 4.55Z"];
 
 export function createLibraryController({
   elLibrary,
@@ -52,32 +54,24 @@ export function createLibraryController({
   toggleGameFav,
   onHideLibrary,
   onStartGame,
-  onPickFile = null,
-  onOpenUrl = null,
+  onOpenImport = null,
 }) {
   let libTab = "catalog";
   let libCat = "all";
   let libQuery = "";
-  let drawerMode = ""; // "" | "search" | "url"
-  let openUrlValue = "";
+  let drawerMode = ""; // "" | "search"
   let openStatusText = "";
   let openStatusIsErr = false;
-  let openBusy = false;
   let statusElRef = null;
-  let urlSubmitBtnRef = null;
-  let urlInputRef = null;
 
-  function setOpenStatus(text = "", { isErr = false, busy = false } = {}) {
+  function setOpenStatus(text = "", { isErr = false } = {}) {
     openStatusText = String(text || "");
     openStatusIsErr = Boolean(isErr);
-    openBusy = Boolean(busy);
     if (statusElRef) {
       statusElRef.textContent = openStatusText;
       statusElRef.classList.toggle("is-err", openStatusIsErr);
       statusElRef.classList.toggle("hidden", !openStatusText);
     }
-    if (urlSubmitBtnRef) urlSubmitBtnRef.disabled = openBusy;
-    if (urlInputRef) urlInputRef.disabled = openBusy;
   }
 
   function listRecentGames() {
@@ -341,45 +335,15 @@ export function createLibraryController({
     });
     actions.appendChild(searchBtn);
 
-    if (onPickFile) {
-      const fileBtn = document.createElement("button");
-      fileBtn.type = "button";
-      fileBtn.className = "lib-icon-btn";
-      fileBtn.title = "Открыть файл (.qst, .qs1, .qs2, .qsz, .zip, .rar, .7z)";
-      fileBtn.setAttribute("aria-label", "Открыть файл квеста");
-      fileBtn.appendChild(makeSvgIcon(ICON_FOLDER));
-      fileBtn.addEventListener("click", () => onPickFile());
-      actions.appendChild(fileBtn);
-    }
-
-    if (onOpenUrl && isApiMode()) {
-      const urlBtn = document.createElement("button");
-      urlBtn.type = "button";
-      urlBtn.className = "lib-icon-btn" + (drawerMode === "url" ? " is-active" : "");
-      urlBtn.title = "Открыть квест по ссылке";
-      urlBtn.setAttribute("aria-label", "Открыть квест по ссылке");
-      urlBtn.appendChild(makeSvgIcon(ICON_LINK));
-      urlBtn.addEventListener("click", () => {
-        drawerMode = drawerMode === "url" ? "" : "url";
-        render();
-        if (drawerMode === "url") elLibrary.querySelector(".lib-drawer-input")?.focus();
-      });
-      actions.appendChild(urlBtn);
-    }
-
-    if (!isTelegram() && isApiMode() && onOpenAuth) {
-      const authUser = getAuthUser?.() || null;
-      const authBtn = document.createElement("button");
-      authBtn.type = "button";
-      authBtn.className = "lib-icon-btn" + (authUser ? " is-authed" : "");
-      const who = authUser
-        ? (authUser.username ? `@${authUser.username}` : (authUser.first_name || "Telegram"))
-        : "";
-      authBtn.title = authUser ? `Аккаунт: ${who}` : "Войти через Telegram";
-      authBtn.setAttribute("aria-label", authBtn.title);
-      authBtn.appendChild(makeSvgIcon(ICON_USER, { filled: Boolean(authUser) }));
-      authBtn.addEventListener("click", () => onOpenAuth());
-      actions.appendChild(authBtn);
+    if (onOpenImport) {
+      const openBtn = document.createElement("button");
+      openBtn.type = "button";
+      openBtn.className = "lib-icon-btn";
+      openBtn.title = "Открыть файл или ссылку";
+      openBtn.setAttribute("aria-label", "Открыть файл или ссылку");
+      openBtn.appendChild(makeSvgIcon(ICON_FOLDER));
+      openBtn.addEventListener("click", () => onOpenImport());
+      actions.appendChild(openBtn);
     }
 
     if (!isTelegram()) {
@@ -394,6 +358,21 @@ export function createLibraryController({
       actions.appendChild(tgLink);
     }
 
+    if (!isTelegram() && isApiMode() && onOpenAuth) {
+      const authUser = getAuthUser?.() || null;
+      const authBtn = document.createElement("button");
+      authBtn.type = "button";
+      authBtn.className = "lib-icon-btn lib-icon-auth" + (authUser ? " is-authed" : "");
+      const who = authUser
+        ? (authUser.username ? `@${authUser.username}` : (authUser.first_name || "Telegram"))
+        : "";
+      authBtn.title = authUser ? `Аккаунт: ${who}` : "Войти через Telegram";
+      authBtn.setAttribute("aria-label", authBtn.title);
+      authBtn.appendChild(makeSvgIcon(ICON_USER, { filled: Boolean(authUser) }));
+      authBtn.addEventListener("click", () => onOpenAuth());
+      actions.appendChild(authBtn);
+    }
+
     headRow.append(hTitle, actions);
 
     const hDesc = document.createElement("p");
@@ -403,53 +382,6 @@ export function createLibraryController({
     frag.appendChild(hero);
 
     let searchEl = null;
-    urlInputRef = null;
-    urlSubmitBtnRef = null;
-
-    if (drawerMode === "url" && onOpenUrl && isApiMode()) {
-      const form = document.createElement("form");
-      form.className = "lib-drawer-row";
-      const inp = document.createElement("input");
-      inp.type = "url";
-      inp.className = "lib-drawer-input";
-      inp.placeholder = "Вставьте ссылку на квест (https://…)";
-      inp.autocomplete = "off";
-      inp.spellcheck = false;
-      inp.value = openUrlValue;
-      inp.disabled = openBusy;
-      inp.addEventListener("input", () => {
-        openUrlValue = inp.value;
-        if (openStatusIsErr) setOpenStatus("");
-      });
-      inp.addEventListener("keydown", (ev) => {
-        if (ev.key === "Escape") {
-          drawerMode = "";
-          render();
-        }
-      });
-      urlInputRef = inp;
-
-      const goBtn = document.createElement("button");
-      goBtn.type = "submit";
-      goBtn.className = "u-btn u-btn-sm lib-drawer-go";
-      goBtn.textContent = "→";
-      goBtn.title = "Открыть";
-      goBtn.disabled = openBusy;
-      urlSubmitBtnRef = goBtn;
-
-      form.addEventListener("submit", (ev) => {
-        ev.preventDefault();
-        const u = inp.value.trim();
-        if (!u) {
-          inp.focus();
-          return;
-        }
-        openUrlValue = u;
-        onOpenUrl(u);
-      });
-      form.append(inp, goBtn);
-      frag.appendChild(form);
-    }
 
     const stEl = document.createElement("div");
     stEl.className = "lib-open-status" + (openStatusIsErr ? " is-err" : "") + (openStatusText ? "" : " hidden");
@@ -476,7 +408,12 @@ export function createLibraryController({
           const c = item.cat;
           const p = document.createElement("button");
           p.type = "button";
-          p.className = "cloud-tag" + (libTab === "catalog" && libCat === c.id ? " active" : "");
+          p.className = "cloud-tag" + (c.cycle ? " is-cycle" : "") + (libTab === "catalog" && libCat === c.id ? " active" : "");
+          if (c.cycle) {
+            const star = makeSvgIcon(ICON_STAR, { size: 10, filled: true, viewBox: "0 0 12 12", strokeWidth: "0" });
+            star.classList.add("cycle-star");
+            p.appendChild(star);
+          }
           const lbl = document.createElement("span");
           lbl.textContent = shortCatLabel(c);
           const cnt = document.createElement("span");

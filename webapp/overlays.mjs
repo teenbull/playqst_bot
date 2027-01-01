@@ -259,7 +259,7 @@ export function createOverlaysController({
     elSheetTitle.textContent = title;
     if (elSheetSub) {
       const curGame = getCurGame();
-      const autoSub = (kind !== "inv" && kind !== "menu" && curGame)
+      const autoSub = (kind === "endmenu" && curGame)
         ? (curGame.author || (curGame.isUserUpload ? (curGame.origName || "") : ""))
         : "";
       const subText = String(subtitle || autoSub || "").trim();

@@ -490,6 +490,7 @@ export function createMiniAppApi({
           theme: g.theme,
           monospace: g.monospace,
           cols: g.cols || null,
+          joinLines: g.joinLines || null,
           fontScale: g.fontScale || null,
           decorMode: g.decorMode || "",
           noecho: Boolean(g.noecho),

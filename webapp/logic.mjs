@@ -221,6 +221,7 @@ export const GAME_SETTING_RULES = Object.freeze([
   { key: "theme", scope: "game", defaultValue: "urq_dos" },
   { key: "monospace", scope: "game", defaultValue: false },
   { key: "cols", scope: "game", defaultValue: null, min: 20, max: 160 },
+  { key: "joinLines", scope: "game", defaultValue: null, min: 30, max: 120 },
   { key: "fontScale", scope: "game", defaultValue: 1, min: 0.75, max: 1.6 },
   { key: "overflow", scope: "loc", defaultValue: false },
   { key: "autofit", scope: "loc", defaultValue: false },
@@ -254,6 +255,10 @@ export function resolveEffectiveGameSettings({
   const rawCols = !inLibrary && game ? Number.parseInt(String(game.cols ?? ""), 10) : NaN;
   const cols = Number.isInteger(rawCols) && rawCols >= 20 && rawCols <= 160 ? rawCols : null;
 
+  const rawJoin = !inLibrary && game ? game.joinLines : null;
+  const joinNum = rawJoin === true ? 65 : Number.parseInt(String(rawJoin ?? ""), 10);
+  const joinLines = Number.isInteger(joinNum) && joinNum >= 30 && joinNum <= 120 ? joinNum : null;
+
   const locOverflow = !inLibrary && Boolean(game) && isOverflowLoc(game, screen);
   const locAutofit = !inLibrary && Boolean(game) && isAutofitLoc(game, screen);
   const locClip = !inLibrary && Boolean(game) && isClipLongLoc(game, screen);
@@ -271,6 +276,7 @@ export function resolveEffectiveGameSettings({
     theme,
     fontScale,
     cols,
+    joinLines,
     overflow,
     locOverflow,
     autofit,
@@ -298,6 +304,124 @@ export function shouldSkipParagraphIndent(lineText) {
   if (/^[ \t\u00A0]/.test(s)) return true;
   if (/^[-=*_~─═·•.\s]{3,}$/.test(s.trim())) return true;
   return false;
+}
+
+const RE_DIVIDER_LINE = /^[-=*_~─═·•.|\\/\s]{3,}$/;
+const RE_ALL_CAPS_LINE = /[A-ZА-ЯЁ]/;
+const RE_HAS_LOWER = /[a-zа-яё]/;
+const RE_LIST_START = /^(?:[*•·]\s|\d+[.)]\s|[-–—]\s+[A-ZА-ЯЁ«"])/;
+const RE_LABEL_PREFIX = /^[A-ZА-ЯЁ][A-Za-zА-Яа-яЁё0-9 _()-]{0,28}:(?:\s|$)/;
+const RE_STAGE_DIR = /^\*[^*\s]/;
+
+function isStructuredNoJoinLine(raw) {
+  const t = raw.trim();
+  if (!t) return true;
+  if (/^(?: {2,}|\t)/.test(raw)) return true;
+  if (RE_DIVIDER_LINE.test(t)) return true;
+  if (t.includes("|")) return true;
+  if (RE_ALL_CAPS_LINE.test(t) && !RE_HAS_LOWER.test(t)) return true;
+  if (/^\*.*\*$/.test(t)) return true;
+  if (/^(?:https?:\/\/|[^\s@]+@[^\s@]+\.[^\s@]+$)/i.test(t)) return true;
+  return false;
+}
+
+function shouldJoinWrappedLines(prevLine, nextLine, wrapCols) {
+  if (!prevLine || !nextLine || prevLine.block || nextLine.block) return false;
+  const pRaw = prevLine.lastText !== undefined ? prevLine.lastText : prevLine.text;
+  const nRaw = nextLine.text;
+  const pTrim = pRaw.trim();
+  const nTrim = nRaw.trim();
+  if (!pTrim || !nTrim) return false;
+  if (isStructuredNoJoinLine(pRaw) || isStructuredNoJoinLine(nRaw)) return false;
+  if (RE_LIST_START.test(nTrim) || RE_STAGE_DIR.test(nTrim) || RE_LABEL_PREFIX.test(nTrim)) return false;
+
+  const pLen = pRaw.trimEnd().length;
+  const minSentLen = Math.max(28, Math.round(wrapCols * 0.72));
+  const minMidLen = Math.max(24, Math.round(wrapCols * 0.55));
+  const pEndsSent = /[.!?…][»"')]*$/.test(pTrim);
+  const pEndsColon = /:$/.test(pTrim);
+  const pEndsClose = /[»")]$/.test(pTrim);
+  const nStartsLower = /^[a-zа-яё]/.test(nTrim) || /^—\s+[a-zа-яё]/.test(nTrim);
+  const nStartsDigitCont = /^[0-9]/.test(nTrim) && /[a-zа-яё]$/.test(pTrim);
+
+  if (pEndsColon) {
+    return pLen >= minSentLen && nStartsLower;
+  }
+  if (!pEndsSent && !pEndsClose) {
+    return nStartsLower || nStartsDigitCont || pLen >= minMidLen;
+  }
+  return pLen >= minSentLen;
+}
+
+export function reflowSegments(segments, wrapCols) {
+  const cols = Number.parseInt(String(wrapCols || ""), 10);
+  if (!Array.isArray(segments) || !segments.length || !Number.isInteger(cols) || cols < 30) {
+    return segments;
+  }
+
+  const lines = [{ segs: [], text: "", block: false }];
+  for (const sg of segments) {
+    if (!sg) continue;
+    if (sg.image) {
+      if (lines[lines.length - 1].segs.length > 0) {
+        lines.push({ segs: [], text: "", block: false });
+      }
+      lines[lines.length - 1].segs.push(sg);
+      lines[lines.length - 1].block = true;
+      lines.push({ segs: [], text: "", block: false });
+      continue;
+    }
+    const raw = String(sg.text || "");
+    const parts = raw.split("\n");
+    for (let p = 0; p < parts.length; ++p) {
+      if (p > 0) lines.push({ segs: [], text: "", block: false });
+      const chunk = parts[p];
+      if (!chunk) {
+        if (sg.align && !lines[lines.length - 1].segs.length) {
+          lines[lines.length - 1].segs.push({ ...sg, text: "" });
+        }
+        continue;
+      }
+      const cur = lines[lines.length - 1];
+      cur.segs.push(parts.length === 1 ? sg : { ...sg, text: chunk });
+      cur.text += chunk;
+      if (sg.align && sg.align !== "left") cur.block = true;
+    }
+  }
+
+  const merged = [];
+  for (let i = 0; i < lines.length; ++i) {
+    const ln = lines[i];
+    if (merged.length > 0 && shouldJoinWrappedLines(merged[merged.length - 1], ln, cols)) {
+      const prev = merged[merged.length - 1];
+      const lastSeg = prev.segs[prev.segs.length - 1];
+      if (lastSeg && typeof lastSeg.text === "string") {
+        lastSeg.text = lastSeg.text.replace(/[ \t]+$/, "");
+      }
+      const firstNext = ln.segs[0];
+      if (firstNext && typeof firstNext.text === "string") {
+        firstNext.text = firstNext.text.replace(/^[ \t]+/, "");
+      }
+      prev.segs.push({ text: " ", is_link: false, link_index: -1, fmt: 0 }, ...ln.segs);
+      prev.text = `${prev.text.trimEnd()} ${ln.text.trimStart()}`;
+      prev.lastText = ln.text;
+    } else {
+      ln.lastText = ln.text;
+      merged.push(ln);
+    }
+  }
+
+  const out = [];
+  for (let i = 0; i < merged.length; ++i) {
+    if (i > 0) {
+      const prevIsImg = merged[i - 1].segs.length === 1 && Boolean(merged[i - 1].segs[0]?.image);
+      if (!prevIsImg) {
+        out.push({ text: "\n", is_link: false, link_index: -1, fmt: 0 });
+      }
+    }
+    for (const sg of merged[i].segs) out.push(sg);
+  }
+  return out;
 }
 
 /* ===================== Этап C2: Маппинг дельты style_* и шрифтов ===================== */
