@@ -1916,5 +1916,26 @@ it("enforces P1 stability (archive extractor semaphore, SQLite busy_timeout, pre
     assert.ok(botUpSrc.includes("PRAGMA busy_timeout = 3000;"), "catalog_cache sqlite must configure busy_timeout");
     assert.ok(appSrc.includes("syncAdaptiveViewport(false, preSnap)"), "startGame must sync adaptive viewport before sess.start()");
     assert.ok(css.includes("border-bottom: 2px solid var(--btn-h-border);") && css.includes("margin-bottom: -2px;"), ".lib-tabs must use single 2px grey baseline overlaid by active white tab");
+    assert.equal(css.includes("pill-sheen"), false, "bloated pill-sheen animation must be removed");
+    assert.equal(css.includes("pill-lbl-follow"), false, "bloated pill-lbl-follow animation must be removed");
+    assert.ok(css.includes("@keyframes pill-wiggle"), "simple pill-wiggle animation must be present");
+
+    const cat = botApp.loadCatalog();
+    const mines = cat.games.find((g) => g.id === "mines");
+    const dvl = cat.games.find((g) => g.id === "dvl");
+    assert.deepEqual(
+      webappLogic.extractScreenHookSfx(mines, { current_loc: "win" }),
+      [{ op: "play", file: "win.mp3", volume: 255, looped: false }]
+    );
+    assert.deepEqual(
+      webappLogic.extractScreenHookSfx(mines, { current_loc: "fail" }),
+      [{ op: "play", file: "explosion.mp3", volume: 255, looped: false }]
+    );
+    assert.deepEqual(
+      webappLogic.extractScreenEffects(dvl, { current_loc: "startFank" }),
+      [{ name: "firework" }]
+    );
+    assert.equal(botApp.getMiniAppAsset(0, "mines", "win.mp3").mime, "audio/mpeg");
+    assert.equal(botApp.getMiniAppAsset(0, "mines", "explosion.mp3").mime, "audio/mpeg");
 });
 });

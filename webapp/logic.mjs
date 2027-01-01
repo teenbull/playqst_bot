@@ -143,28 +143,9 @@ export function buildOrganicCloudOrder(items) {
 export const VALID_FX_NAMES = Object.freeze(["firework", "blast", "boom", "earthquake", "flash"]);
 const VALID_FX_SET = new Set(VALID_FX_NAMES);
 
-export function extractScreenEffects(game, screen) {
-  const out = [];
-  const seen = new Set();
-  const pushList = (list) => {
-    if (!Array.isArray(list)) return;
-    for (const item of list) {
-      if (!item || typeof item !== "object") continue;
-      if (item.type && String(item.type).trim().toLowerCase() !== "fx") continue;
-      const name = String(item.name || item.fx || "").trim().toLowerCase();
-      if (!name || !VALID_FX_SET.has(name) || seen.has(name)) continue;
-      seen.add(name);
-      const entry = { name };
-      if (typeof item.duration === "number" && item.duration > 0) entry.duration = item.duration;
-      if (typeof item.intensity === "number" && item.intensity > 0) entry.intensity = item.intensity;
-      if (typeof item.count === "number" && item.count > 0) entry.count = item.count;
-      if (typeof item.color === "string" && item.color.trim()) entry.color = item.color.trim();
-      out.push(entry);
-    }
-  };
-
-  if (Array.isArray(screen?.effects)) pushList(screen.effects);
-
+function collectRawHookEffects(game, screen) {
+  const raw = [];
+  if (Array.isArray(screen?.effects)) raw.push(...screen.effects);
   const hooks = game?.hooks;
   if (hooks && typeof hooks === "object") {
     const byLow = new Map();
@@ -182,8 +163,54 @@ export function extractScreenEffects(game, screen) {
     if (cur && !locs.includes(cur)) locs.unshift(cur);
     for (const loc of locs) {
       const hit = byLow.get(loc);
-      if (hit && Array.isArray(hit.effects)) pushList(hit.effects);
+      if (hit && Array.isArray(hit.effects)) raw.push(...hit.effects);
     }
+  }
+  return raw;
+}
+
+export function extractScreenEffects(game, screen) {
+  const out = [];
+  const seen = new Set();
+  for (const item of collectRawHookEffects(game, screen)) {
+    if (!item || typeof item !== "object") continue;
+    if (item.type && String(item.type).trim().toLowerCase() !== "fx") continue;
+    const name = String(item.name || item.fx || "").trim().toLowerCase();
+    if (!name || !VALID_FX_SET.has(name) || seen.has(name)) continue;
+    seen.add(name);
+    const opts = item.options && typeof item.options === "object" ? item.options : null;
+    const entry = { name };
+    const dur = item.duration ?? opts?.duration;
+    const inten = item.intensity ?? opts?.intensity ?? item.strength ?? opts?.strength;
+    const cnt = item.count ?? opts?.count ?? item.particleCount ?? opts?.particleCount;
+    const col = item.color ?? opts?.color;
+    if (typeof dur === "number" && dur > 0) entry.duration = dur;
+    if (typeof inten === "number" && inten > 0) entry.intensity = inten;
+    if (typeof cnt === "number" && cnt > 0) entry.count = cnt;
+    if (typeof col === "string" && col.trim()) entry.color = col.trim();
+    out.push(entry);
+  }
+  return out;
+}
+
+export function extractScreenHookSfx(game, screen) {
+  const out = [];
+  const seen = new Set();
+  for (const item of collectRawHookEffects(game, screen)) {
+    if (!item || typeof item !== "object") continue;
+    const tp = String(item.type || "").trim().toLowerCase();
+    if (tp !== "sfx" && tp !== "audio") continue;
+    if (tp === "audio" && item.action && String(item.action).trim().toLowerCase() !== "play") continue;
+    const file = String(item.src || item.file || "").trim();
+    if (!file) continue;
+    const key = file.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const rawVol = item.volume;
+    const vol = typeof rawVol === "number" && Number.isFinite(rawVol)
+      ? (rawVol > 0 && rawVol <= 1 ? Math.round(rawVol * 255) : clamp(Math.round(rawVol), 0, 255))
+      : 255;
+    out.push({ op: "play", file, volume: vol, looped: Boolean(item.loop) });
   }
   return out;
 }

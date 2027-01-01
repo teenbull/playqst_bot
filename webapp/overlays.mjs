@@ -163,7 +163,7 @@ export function createOverlaysController({
     endingNudgeClearTimer = setTimeout(() => {
       endingNudgeClearTimer = null;
       elEndBtn?.classList.remove("is-nudging");
-    }, 1450);
+    }, 550);
   }
 
   function startEndingNudgeLoop() {

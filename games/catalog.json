@@ -401,7 +401,14 @@
       "theme": "urq_dos",
       "monospace": true,
       "overflow": ["intro1", "intro1a", "intro1b", "intro1c", "intro1d", "intro1e", "dom", "start"],
-      "features": ["ascii", "pause_anim", "music", "input"]
+      "features": ["ascii", "pause_anim", "music", "input"],
+      "hooks": {
+        "startFank": {
+          "effects": [
+            { "type": "fx", "name": "firework" }
+          ]
+        }
+      }
     },
     {
       "id": "geroj",
@@ -485,16 +492,18 @@
       "theme": "urq_dos",
       "monospace": true,
       "overflow": true,
-      "features": ["links_grid", "input"],
+      "features": ["links_grid", "input", "audio"],
       "hooks": {
         "win": {
           "effects": [
-            { "type": "fx", "name": "blast" }
+            { "type": "fx", "name": "blast" },
+            { "type": "sfx", "src": "win.mp3" }
           ]
         },
         "fail": {
           "effects": [
-            { "type": "fx", "name": "boom" }
+            { "type": "fx", "name": "boom" },
+            { "type": "sfx", "src": "explosion.mp3" }
           ]
         }
       }

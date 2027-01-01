@@ -10,6 +10,7 @@ import {
   clamp,
   detectEnding,
   extractScreenEffects,
+  extractScreenHookSfx,
   isAutofitLoc,
   isClipLongLoc,
   isOverflowLoc,
@@ -1216,19 +1217,25 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
     syncFitButtonUI(applyWrapFit(wrap));
   }
   if (!isMenuOp) {
-    syncScreenAudio(screen, { isInitial });
     const fxList = extractScreenEffects(curGame, screen);
-    const fxSig = fxList.length
-      ? `${fxList.map((e) => e.name).join(",")}@${primaryScreenLoc(screen).toLowerCase()}#${curTurn}`
+    const hookSfx = extractScreenHookSfx(curGame, screen);
+    const fxSig = (fxList.length || hookSfx.length)
+      ? `${fxList.map((e) => e.name).join(",")}|${hookSfx.map((s) => s.file).join(",")}@${primaryScreenLoc(screen).toLowerCase()}#${curTurn}`
       : "";
+    let playHookSfx = false;
     if (isInitial) {
       lastFxSig = fxSig;
     } else if (fxSig && fxSig !== lastFxSig) {
       lastFxSig = fxSig;
-      triggerScreenFx(fxList);
+      if (fxList.length) triggerScreenFx(fxList);
+      if (hookSfx.length) playHookSfx = true;
     } else if (!fxSig) {
       lastFxSig = "";
     }
+    const audioScreen = playHookSfx
+      ? { ...screen, audio: [...(Array.isArray(screen?.audio) ? screen.audio : []), ...hookSfx] }
+      : screen;
+    syncScreenAudio(audioScreen, { isInitial });
   }
   if (!libraryOpen) {
     syncScreenDecors(screen);
