@@ -289,6 +289,7 @@ html.show-topbar .stage {
   width: 100%;
   max-width: var(--col-max);
   margin: 0 auto;
+  color: var(--fg);
   font-family: var(--font-text);
   font-size: calc(1.0625rem * var(--font-scale));
   line-height: var(--line-h);
@@ -2105,6 +2106,10 @@ html.in-library .stage {
   padding: 0.25rem 0;
 }
 
+.tag-cloud.is-centered {
+  justify-content: center;
+}
+
 .cloud-tag {
   display: inline-flex;
   align-items: center;
@@ -2122,11 +2127,41 @@ html.in-library .stage {
   transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
+.tag-cloud.is-scaled .cloud-tag {
+  font-size: calc(0.82rem * var(--tag-scale, 1));
+  padding: 0.3em 0.68em;
+}
+
+.cloud-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.42;
+  cursor: pointer;
+  transition: opacity 0.12s ease, color 0.12s ease, background-color 0.12s ease;
+}
+
+.cloud-mode-btn:hover,
+.cloud-mode-btn:focus-visible {
+  opacity: 1;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  outline: none;
+}
+
 @media (min-width: 900px) {
   .library { max-width: 48rem; gap: 1.3rem; }
   .lib-title { font-size: 1.6rem; }
   .lib-desc { font-size: 0.92rem; }
   .cloud-tag { font-size: 0.9rem; padding: 0.38rem 0.82rem; }
+  .tag-cloud.is-scaled .cloud-tag { font-size: calc(0.9rem * var(--tag-scale, 1)); padding: 0.32em 0.72em; }
   .lib-tab { font-size: 0.98rem; }
   .game-title-btn { font-size: 1.06rem; }
   .game-row-sub { font-size: 0.88rem; }

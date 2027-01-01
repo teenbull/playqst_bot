@@ -3,7 +3,7 @@
  * Зависимости от localStorage и fetch инжектируются по умолчанию — модуль тестируется в Node.
  */
 
-import { THEMES, b64ToBytes, bytesToB64, clamp } from "./logic.mjs";
+import { TAG_CLOUD_MODES, THEMES, b64ToBytes, bytesToB64, clamp } from "./logic.mjs";
 
 export const PREFS_KEY = "playqst_web_prefs_v1";
 export const SAVE_PREFIX = "playqst_web_save_v1:";
@@ -25,9 +25,10 @@ export function loadPrefs(storage = globalThis.localStorage) {
       indent: typeof raw.indent === "boolean" ? raw.indent : false,
       showTopBar: typeof raw.showTopBar === "boolean" ? raw.showTopBar : true,
       muted: typeof raw.muted === "boolean" ? raw.muted : false,
+      cloudMode: TAG_CLOUD_MODES.some((m) => m.id === raw.cloudMode) ? raw.cloudMode : "hill",
     };
   } catch {
-    return { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, muted: false };
+    return { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, muted: false, cloudMode: "hill" };
   }
 }
 

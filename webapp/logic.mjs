@@ -130,6 +130,13 @@ export function shortCatLabel(c) {
   return String(c?.title || c?.id || "").replace(/^Цикл:\s*/i, "");
 }
 
+export const TAG_CLOUD_MODES = Object.freeze([
+  { id: "hill", label: "Горкой" },
+  { id: "scale", label: "Облаком" },
+  { id: "count", label: "По количеству" },
+  { id: "alpha", label: "По алфавиту" },
+]);
+
 export function buildOrganicCloudOrder(items) {
   const sorted = [...items].sort((a, b) => b.count - a.count);
   const out = [];
@@ -138,6 +145,30 @@ export function buildOrganicCloudOrder(items) {
     else out.unshift(sorted[i]);
   }
   return out;
+}
+
+export function buildTagCloudOrder(items, mode = "hill") {
+  if (!Array.isArray(items) || !items.length) return [];
+  if (mode === "count") {
+    return [...items].sort(
+      (a, b) => (b.count - a.count) || shortCatLabel(a.cat).localeCompare(shortCatLabel(b.cat), "ru")
+    );
+  }
+  if (mode === "alpha") {
+    return [...items].sort(
+      (a, b) => shortCatLabel(a.cat).localeCompare(shortCatLabel(b.cat), "ru")
+    );
+  }
+  return buildOrganicCloudOrder(items);
+}
+
+export function calcCloudTagScale(count, minCount, maxCount) {
+  const lo = Math.max(1, Number(minCount) || 1);
+  const hi = Math.max(lo, Number(maxCount) || lo);
+  if (hi <= lo) return 1;
+  const c = clamp(Number(count) || lo, lo, hi);
+  const t = Math.log(c / lo) / Math.log(hi / lo);
+  return Math.round((0.84 + t * 0.34) * 100) / 100;
 }
 
 export const VALID_FX_NAMES = Object.freeze(["firework", "blast", "boom", "earthquake", "flash"]);
@@ -305,7 +336,7 @@ export function shouldShowEcho(game, screen, actionKind = "btn") {
 export function shouldSkipParagraphIndent(lineText) {
   const s = String(lineText || "");
   if (!s || !s.trim()) return true;
-  if (/^[ \t\u00A0]/.test(s)) return true;
+  if (/^(?: {2,}|\t|\u00A0)/.test(s)) return true;
   if (/^[-=*_~─═·•.\s]{3,}$/.test(s.trim())) return true;
   return false;
 }
@@ -317,10 +348,27 @@ const RE_LIST_START = /^(?:[*•·]\s|\d+[.)]\s|[-–—]\s+[A-ZА-ЯЁ«"])/;
 const RE_LABEL_PREFIX = /^[A-ZА-ЯЁ][A-Za-zА-Яа-яЁё0-9 _()-]{0,28}:(?:\s|$)/;
 const RE_STAGE_DIR = /^\*[^*\s]/;
 
+function countLeadingSpaces(raw) {
+  let n = 0;
+  while (n < raw.length && raw[n] === " ") n++;
+  return n;
+}
+
+function isAsciiArtIndentedLine(raw) {
+  const lead = countLeadingSpaces(raw);
+  if (lead < 2) return false;
+  if (lead > 4) return true;
+  const t = raw.trim();
+  const letters = (t.match(/[A-Za-zА-Яа-яЁё]/g) || []).length;
+  const nonSpace = t.replace(/\s+/g, "").length;
+  return letters < 3 || (nonSpace > 0 && letters / nonSpace < 0.5);
+}
+
 function isStructuredNoJoinLine(raw) {
   const t = raw.trim();
   if (!t) return true;
-  if (/^(?: {2,}|\t)/.test(raw)) return true;
+  if (raw.startsWith("\t")) return true;
+  if (isAsciiArtIndentedLine(raw)) return true;
   if (RE_DIVIDER_LINE.test(t)) return true;
   if (t.includes("|")) return true;
   if (RE_ALL_CAPS_LINE.test(t) && !RE_HAS_LOWER.test(t)) return true;
@@ -336,6 +384,9 @@ function shouldJoinWrappedLines(prevLine, nextLine, wrapCols) {
   const pTrim = pRaw.trim();
   const nTrim = nRaw.trim();
   if (!pTrim || !nTrim) return false;
+  const pLead = countLeadingSpaces(pRaw);
+  const nLead = countLeadingSpaces(nRaw);
+  if (nLead > 0 && nLead !== pLead) return false;
   if (isStructuredNoJoinLine(pRaw) || isStructuredNoJoinLine(nRaw)) return false;
   if (RE_LIST_START.test(nTrim) || RE_STAGE_DIR.test(nTrim) || RE_LABEL_PREFIX.test(nTrim)) return false;
 

@@ -5,6 +5,7 @@
 
 import {
   FMT,
+  TAG_CLOUD_MODES,
   THEMES,
   b64ToBytes,
   clamp,
@@ -258,10 +259,15 @@ function syncTelegramChromeColor(bgHex) {
   }
 }
 
+function urqlVarTarget(vname) {
+  return vname === "--bg" ? document.documentElement : (elLog || document.documentElement);
+}
+
 function clearUrqlStyleDelta() {
   const root = document.documentElement;
   for (const vname of appliedUrqlCssVars) {
     root.style.removeProperty(vname);
+    elLog?.style.removeProperty(vname);
   }
   appliedUrqlCssVars.clear();
   for (const attr of appliedUrqlAttrs) {
@@ -281,11 +287,12 @@ function applyUrqlStyleDelta(styleObj) {
   for (const prev of Array.from(appliedUrqlCssVars)) {
     if (!Object.prototype.hasOwnProperty.call(vars, prev)) {
       root.style.removeProperty(prev);
+      elLog?.style.removeProperty(prev);
       appliedUrqlCssVars.delete(prev);
     }
   }
   for (const [k, v] of Object.entries(vars)) {
-    root.style.setProperty(k, v);
+    urqlVarTarget(k).style.setProperty(k, v);
     appliedUrqlCssVars.add(k);
   }
 
@@ -1854,6 +1861,13 @@ const libraryCtrl = createLibraryController({
   onHideLibrary: () => hideLibrary(),
   onStartGame: (g) => launchGameFromLibrary(g),
   onOpenImport: () => openImportSheet(),
+  getCloudMode: () => prefs.cloudMode || "hill",
+  onCycleCloudMode: () => {
+    const idx = TAG_CLOUD_MODES.findIndex((m) => m.id === prefs.cloudMode);
+    prefs.cloudMode = TAG_CLOUD_MODES[(idx + 1) % TAG_CLOUD_MODES.length].id;
+    savePrefs();
+    renderLibrary();
+  },
 });
 const renderLibrary = () => libraryCtrl.render();
 

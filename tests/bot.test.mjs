@@ -503,11 +503,11 @@ describe("webapp/storage.mjs (prefs, marks, local/remote saves)", () => {
     st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "high_contrast", fontScale: 1.2 }));
     assert.equal(webappStorage.loadPrefs(st).theme, "high_contrast");
 
-    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true, autofit: true, indent: true, showTopBar: false, muted: true }));
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true, autofit: true, indent: true, showTopBar: false, muted: true });
+    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true, autofit: true, indent: true, showTopBar: false, muted: true, cloudMode: "alpha" }));
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true, autofit: true, indent: true, showTopBar: false, muted: true, cloudMode: "alpha" });
 
     st.setItem(webappStorage.PREFS_KEY, "{broken");
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, muted: false });
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, muted: false, cloudMode: "hill" });
 
     const marks = webappStorage.createMarksStore(st);
     const game = { id: "hamster1", completed: true };
@@ -1507,6 +1507,7 @@ describe("Stage C (GAME_SETTING_RULES, URQL style delta CSS mapping & FontFace r
 
   it("skips paragraph indent on lines with leading spaces, tabs, blank lines or dividers, and protects high_contrast colors", () => {
     assert.equal(webappLogic.shouldSkipParagraphIndent("Обычный абзац."), false);
+    assert.equal(webappLogic.shouldSkipParagraphIndent(" Один случайный пробел."), false);
     assert.equal(webappLogic.shouldSkipParagraphIndent("   Уже с пробелами"), true);
     assert.equal(webappLogic.shouldSkipParagraphIndent("\tС табом"), true);
     assert.equal(webappLogic.shouldSkipParagraphIndent("\u00A0Неразрывный"), true);
@@ -2169,6 +2170,48 @@ it("reflows hard-wrapped murq_team prose via reflowSegments(joinLines) while pre
       inLibrary: false,
     });
     assert.equal(effMurqPicked.indent, true, "explicit user toggle must override game.indent=false");
+
+    /* 5. Блочный диалог с равным отступом <=4 пробелов склеивается, а смена отступа и ASCII-арт — нет */
+    const indentedDialogue = webappLogic.reflowSegments([{
+      text:
+        " ЧУБЗИК:\n" +
+        "   Ты?! …Мне Мурка сказала, что есть работёнка и надо \n" +
+        "   тебя подождать. Но тебя… *потягивается* не очень-то дождёшься...\n" +
+        "   *подаёт руку* Я ПЛН, оператор вывода *хмык*.\n" +
+        "   Выведу любого, но на работе — только текст. Хочешь посмотреть?\n" +
+        " Я киваю.\n" +
+        "  ( o.o )(m * '\n" +
+        "  > ^ <  ))   *\n",
+      fmt: 0,
+    }], 65);
+    const idTxt = flatText(indentedDialogue);
+    assert.ok(idTxt.includes(" ЧУБЗИК:\n   Ты?!"), "indent jump 1->3 must not join speaker with speech");
+    assert.ok(idTxt.includes("работёнка и надо тебя подождать. Но тебя…"), "uniformly 3-space indented mid-sentence dialogue must join");
+    assert.ok(idTxt.includes("дождёшься...\n   *подаёт руку*"), "stage direction keeps new line");
+    assert.ok(idTxt.includes("Хочешь посмотреть?\n Я киваю."), "indent drop 3->1 must not join speech with narration");
+    assert.ok(idTxt.includes("  ( o.o )(m * '\n  > ^ <  ))   *"), "2-space ASCII art must never join");
+
+    /* 6. Изоляция URQL style_* внутри #log, настройки vinnypuh и 4 режима облака тегов */
+    assert.ok(appSrc.includes("function urqlVarTarget(vname)") && appSrc.includes('vname === "--bg"'), "URQL style vars except --bg must target elLog so ≡ menu never tints");
+    assert.match(css, /\.log\s*\{[^}]*color:\s*var\(--fg\);/, ".log must declare color: var(--fg) for scoped URQL textcolor");
+
+    const vinny = cat.games.find((g) => g.id === "vinnypuh");
+    assert.equal(vinny?.theme, "urq_dos");
+    assert.deepEqual(vinny?.overflow, ["0"]);
+    assert.deepEqual(vinny?.autofit, ["0"]);
+
+    const tagItems = [
+      { cat: { id: "a", title: "Классика" }, count: 20 },
+      { cat: { id: "b", title: "2000-е" }, count: 24 },
+      { cat: { id: "c", title: "Цикл: Лифт" }, count: 4 },
+      { cat: { id: "d", title: "Переводы" }, count: 1 },
+    ];
+    assert.deepEqual(webappLogic.buildTagCloudOrder(tagItems, "count").map((x) => x.cat.id), ["b", "a", "c", "d"]);
+    assert.deepEqual(webappLogic.buildTagCloudOrder(tagItems, "alpha").map((x) => x.cat.id), ["b", "a", "c", "d"]);
+    assert.deepEqual(webappLogic.buildTagCloudOrder(tagItems, "hill").map((x) => x.cat.id), ["d", "a", "b", "c"]);
+    assert.equal(webappLogic.calcCloudTagScale(1, 1, 24), 0.84);
+    assert.equal(webappLogic.calcCloudTagScale(24, 1, 24), 1.18);
+    assert.ok(libSrc.includes("cloud-mode-btn") && libSrc.includes("buildTagCloudOrder"), "library.mjs must support 4-mode tag cloud switcher");
 });
 
 it("wires Stage E2.2 pointer events (draggable, drag scaling, touch hover skip, click suppression & cancel on clear) in webapp/decor.mjs", async () => {

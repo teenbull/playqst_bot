@@ -3,7 +3,7 @@
  * поиск, органичное облако тегов с галочками пройденных разделов и карточки игр.
  */
 
-import { buildOrganicCloudOrder, shortCatLabel } from "./logic.mjs";
+import { TAG_CLOUD_MODES, buildTagCloudOrder, calcCloudTagScale, shortCatLabel } from "./logic.mjs";
 import { SAVE_PREFIX } from "./storage.mjs";
 
 
@@ -38,6 +38,12 @@ const ICON_TG = ["M21 5L2 12.5l7 2.5M21 5l-2.5 15L9 15M21 5L9 15m0 0v5l3.5-3.5"]
 const ICON_USER = ["M20 21a8 8 0 0 0-16 0", "M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"];
 const ICON_STAR = ["M6 0.8L7.45 4.55L11.2 6L7.45 7.45L6 11.2L4.55 7.45L0.8 6L4.55 4.55Z"];
 const ICON_DOWNLOAD = ["M12 3v12", "M7 10l5 5 5-5", "M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"];
+const CLOUD_MODE_ICONS = Object.freeze({
+  hill: ["M7 7h10", "M3 12h18", "M7 17h10"],
+  scale: ["M5 7h14", "M2 12h20", "M8 17h8"],
+  count: ["M3 7h18", "M3 12h12", "M3 17h6"],
+  alpha: ["M4 7h16", "M4 12h16", "M4 17h16"],
+});
 
 export function createLibraryController({
   elLibrary,
@@ -56,6 +62,8 @@ export function createLibraryController({
   onHideLibrary,
   onStartGame,
   onOpenImport = null,
+  getCloudMode = () => "hill",
+  onCycleCloudMode = null,
 }) {
   let libTab = "catalog";
   let libCat = "all";
@@ -403,13 +411,25 @@ export function createLibraryController({
         .filter((x) => x.count > 0 || x.cat.id === libCat);
 
       if (counts.length) {
+        const cloudMode = String(getCloudMode?.() || "hill");
+        const isCentered = cloudMode === "hill" || cloudMode === "scale";
+        const isScaled = cloudMode === "scale";
+        let minCnt = Infinity;
+        let maxCnt = 0;
+        for (const x of counts) {
+          if (x.count < minCnt) minCnt = x.count;
+          if (x.count > maxCnt) maxCnt = x.count;
+        }
         const cloud = document.createElement("div");
-        cloud.className = "tag-cloud";
-        for (const item of buildOrganicCloudOrder(counts)) {
+        cloud.className = "tag-cloud" + (isCentered ? " is-centered" : "") + (isScaled ? " is-scaled" : "");
+        for (const item of buildTagCloudOrder(counts, cloudMode)) {
           const c = item.cat;
           const p = document.createElement("button");
           p.type = "button";
           p.className = "cloud-tag" + (c.cycle ? " is-cycle" : "") + (libTab === "catalog" && libCat === c.id ? " active" : "");
+          if (isScaled) {
+            p.style.setProperty("--tag-scale", String(calcCloudTagScale(item.count, minCnt, maxCnt)));
+          }
           if (c.cycle) {
             const star = makeSvgIcon(ICON_STAR, { size: 10, filled: true, viewBox: "0 0 12 12", strokeWidth: "0" });
             star.classList.add("cycle-star");
@@ -435,6 +455,17 @@ export function createLibraryController({
             render();
           });
           cloud.appendChild(p);
+        }
+        if (onCycleCloudMode) {
+          const modeInfo = TAG_CLOUD_MODES.find((m) => m.id === cloudMode) || TAG_CLOUD_MODES[0];
+          const mBtn = document.createElement("button");
+          mBtn.type = "button";
+          mBtn.className = "cloud-mode-btn";
+          mBtn.title = `Вид тегов: ${modeInfo.label}`;
+          mBtn.setAttribute("aria-label", `Вид тегов: ${modeInfo.label}. Нажмите, чтобы переключить`);
+          mBtn.appendChild(makeSvgIcon(CLOUD_MODE_ICONS[modeInfo.id] || CLOUD_MODE_ICONS.hill, { size: 14 }));
+          mBtn.addEventListener("click", () => onCycleCloudMode());
+          cloud.appendChild(mBtn);
         }
         frag.appendChild(cloud);
       }

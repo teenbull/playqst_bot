@@ -298,7 +298,12 @@
       "description": "Ироничная сказка по мотивам историй о Винни-Пухе.",
       "url": "http://rilarhiv.ru/urq/VinnyPuh.rar",
       "entry": "VinnyPuh.qst",
-      "categories": ["classic", "2000s"]
+      "categories": ["classic", "2000s"],
+      "theme": "urq_dos",
+      "monospace": true,
+      "overflow": ["0"],
+      "autofit": ["0"],
+      "features": ["ascii"]
     },
     {
       "id": "surrealizm",
