@@ -2503,7 +2503,7 @@ it("clamps overflowing skin textpane to canvas bounds and skips duplicate auto m
 
     const appSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "app.mjs"), "utf8");
     const css = fs.readFileSync(path.join(ROOT_DIR, "webapp", "style.css"), "utf8");
-    assert.ok(appSrc.includes('.filter((m) => !m || m !== autoMode)'), "onCycleDecorMode must skip duplicate autoMode step");
+    assert.ok(appSrc.includes('.filter((c) => !c || c !== autoCat)'), "onCycleDecorMode must skip duplicate autoCat step");
     assert.ok(appSrc.includes('.filter((m) => !m || m !== autoLayout)'), "onCycleBtnLayout must skip duplicate autoLayout step");
     assert.match(css, /\.log\.u-canvas-textpane\s*\{[^}]*line-height:\s*1\.32;/, "canvas textpane must use compact desktop-faithful line-height");
 });
@@ -2877,6 +2877,17 @@ it("supports fit/fit-w/fit-h skin modes, resetView on transitions and perceptual
     const appSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "app.mjs"), "utf8");
     const ovSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "overlays.mjs"), "utf8");
     assert.ok(html.includes('id="mi-reset-view"') && html.includes('data-act="reset-view"'), "≡ menu must expose Сброс вида toggle");
-    assert.ok(ovSrc.includes('act === "reset-view"') && appSrc.includes("decorCtrl.resetView()") && appSrc.includes("refreshInlineTextColors()"), "app/overlays must wire resetView on transitions and live inline text auto-contrast");
+    assert.ok(html.includes('id="mi-font-reset"') && html.includes('data-act="font-reset"'), "≡ menu must expose 100% font reset button");
+    assert.ok(
+      html.includes('id="mi-scale-row"') &&
+      html.includes('data-act="scale-fit"') &&
+      html.includes('data-act="scale-fit-w"') &&
+      html.includes('data-act="scale-fit-h"') &&
+      html.includes('data-act="scale-canvas"'),
+      "≡ menu must expose 4 direct Вписывание icon buttons (whole/width/height/1:1)"
+    );
+    assert.equal(html.includes("Холст"), false, "≡ menu must use clear user-facing labels instead of 'Холст'");
+    assert.ok(ovSrc.includes('act === "reset-view"') && ovSrc.includes('act === "font-reset"') && ovSrc.includes('act === "scale-fit-h"'), "overlays.mjs must dispatch reset-view, font-reset and scale icons");
+    assert.ok(appSrc.includes("decorCtrl.resetView()") && appSrc.includes("refreshInlineTextColors()") && appSrc.includes("const showToggle = available && !canvasFitState.active;"), "app.mjs must wire resetView, inline auto-contrast and avoid duplicate 1:1 toggle in skin mode");
 });
 });

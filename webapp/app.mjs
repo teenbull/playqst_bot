@@ -74,6 +74,7 @@ const elEndBtn = document.getElementById("end-btn");
 const elInvBtn = document.getElementById("inv-btn");
 const elInvCnt = document.getElementById("inv-cnt");
 const elMiTheme = document.getElementById("mi-theme");
+const elMiFontReset = document.getElementById("mi-font-reset");
 const elMiTopBar = document.getElementById("mi-topbar");
 const elMiAutofit = document.getElementById("mi-autofit");
 const elMiFit = document.getElementById("mi-fit");
@@ -83,6 +84,11 @@ const elMiHotkeys = document.getElementById("mi-hotkeys");
 const elMiJoin = document.getElementById("mi-join");
 const elMiDecorBtn = document.getElementById("mi-decor-btn");
 const elMiDecor = document.getElementById("mi-decor");
+const elMiScaleRow = document.getElementById("mi-scale-row");
+const elMiScFit = document.getElementById("mi-sc-fit");
+const elMiScFitW = document.getElementById("mi-sc-fitw");
+const elMiScFitH = document.getElementById("mi-sc-fith");
+const elMiSc11 = document.getElementById("mi-sc-11");
 const elMiBtnLayoutBtn = document.getElementById("mi-btnlayout-btn");
 const elMiBtnLayout = document.getElementById("mi-btnlayout");
 const elMiClip = document.getElementById("mi-clip");
@@ -165,7 +171,8 @@ function syncFitButtonUI(overflows) {
     }
   }
   if (elMiFit) {
-    elMiFit.classList.toggle("hidden", !available);
+    const showToggle = available && !canvasFitState.active;
+    elMiFit.classList.toggle("hidden", !showToggle);
     setToggleUi(elMiFit, isOneToOne);
   }
   if (elMiResetView) {
@@ -210,7 +217,8 @@ let curGame = null;
 let curBytes = null;
 let curEnding = null;
 let manualOverflow = false;
-let manualDecorMode = ""; // "" | "fit" | "canvas" | "adaptive" | "off"
+let manualDecorMode = ""; // "" | "fit" | "fit-w" | "fit-h" | "canvas" | "adaptive" | "off"
+let lastSkinScaleMode = "fit"; // "fit" | "fit-w" | "fit-h" | "canvas"
 let manualBtnLayout = ""; // "" | "column" | "tiles" | "grid3" | "list"
 let gameHasDecorOrScene = false;
 let gameHasBtnLayout = false;
@@ -218,11 +226,16 @@ let userPickedHotkeys = false;
 let canvasFitState = { active: false, fitted: false, needsFitBtn: false };
 const undoStack = createUndoStack(40);
 
+function isFixedSkinMode(m) {
+  return m === "fit" || m === "fit-w" || m === "fit-h" || m === "canvas";
+}
+
 function toggleFitScale() {
   if (libraryOpen || !sess) return;
   if (decorCtrl?.isCanvasActive?.()) {
     decorCtrl.toggleFit();
     manualDecorMode = decorCtrl.getMode();
+    if (isFixedSkinMode(manualDecorMode)) lastSkinScaleMode = manualDecorMode;
     syncDecorMenuUI(curScreen);
     return;
   }
@@ -458,19 +471,25 @@ function syncDecorMenuUI(screen = curScreen) {
   if (!elMiDecorBtn || !elMiDecor) return;
   const show = !libraryOpen && Boolean(sess) && gameHasDecorOrScene;
   elMiDecorBtn.classList.toggle("hidden", !show);
-  if (!show) return;
+  if (!show) {
+    elMiScaleRow?.classList.add("hidden");
+    return;
+  }
   const eff = getEffectiveDecorMode(screen);
-  const effLbl = eff === "fit"
-    ? "Целиком"
-    : (eff === "fit-w"
-      ? "По ширине"
-      : (eff === "fit-h"
-        ? "По высоте"
-        : (eff === "canvas" ? getSceneDimsLabel(screen) : (eff === "adaptive" ? "Адаптивный" : "Без скина"))));
-  if (!manualDecorMode) {
-    elMiDecor.textContent = `Авто (${effLbl})`;
-  } else {
-    elMiDecor.textContent = effLbl;
+  const fixedSkin = isFixedSkinMode(eff);
+  const baseLbl = fixedSkin
+    ? getSceneDimsLabel(screen)
+    : (eff === "adaptive" ? "Адаптивный" : "Без скина");
+  elMiDecor.textContent = !manualDecorMode ? `Авто (${baseLbl})` : baseLbl;
+
+  if (elMiScaleRow) {
+    elMiScaleRow.classList.toggle("hidden", !fixedSkin);
+    if (fixedSkin) {
+      setToggleUi(elMiScFit, eff === "fit");
+      setToggleUi(elMiScFitW, eff === "fit-w");
+      setToggleUi(elMiScFitH, eff === "fit-h");
+      setToggleUi(elMiSc11, eff === "canvas");
+    }
   }
 }
 
@@ -804,6 +823,11 @@ function applyPrefs(themeOverride = "") {
   elTopBar?.setAttribute("aria-hidden", prefs.showTopBar ? "false" : "true");
   const info = THEMES.find((t) => t.id === th) || THEMES[0];
   elMiTheme.textContent = info.label;
+  if (elMiFontReset) {
+    const pct = Math.round((prefs.fontScale || 1) * 100);
+    elMiFontReset.textContent = `${pct}%`;
+    elMiFontReset.classList.toggle("is-default", pct === 100);
+  }
   setToggleUi(elMiTopBar, prefs.showTopBar);
   setToggleUi(elMiAutofit, prefs.autofit);
   setToggleUi(elMiResetView, prefs.resetView);
@@ -2049,6 +2073,11 @@ const overlays = createOverlaysController({
     savePrefs();
     applyPrefs(document.documentElement.dataset.theme);
   },
+  onFontReset: () => {
+    prefs.fontScale = 1;
+    savePrefs();
+    applyPrefs(document.documentElement.dataset.theme);
+  },
   onToggleTopBar: () => {
     prefs.showTopBar = !prefs.showTopBar;
     savePrefs();
@@ -2125,10 +2154,12 @@ const overlays = createOverlaysController({
       manualDecorMode: "",
       screen: curScreen,
     });
-    const order = ["", "fit", "fit-w", "fit-h", "canvas", "adaptive", "off"].filter((m) => !m || m !== autoMode);
-    const cur = order.includes(manualDecorMode) ? manualDecorMode : "";
-    const idx = order.indexOf(cur);
-    manualDecorMode = order[(idx + 1) % order.length];
+    const autoCat = isFixedSkinMode(autoMode) ? "fixed" : (autoMode === "adaptive" ? "adaptive" : "off");
+    const order = ["", "fixed", "adaptive", "off"].filter((c) => !c || c !== autoCat);
+    const curCat = !manualDecorMode ? "" : (isFixedSkinMode(manualDecorMode) ? "fixed" : manualDecorMode);
+    const idx = curCat === autoCat ? 0 : Math.max(0, order.indexOf(curCat));
+    const nextCat = order[(idx + 1) % order.length];
+    manualDecorMode = nextCat === "fixed" ? lastSkinScaleMode : nextCat;
     if (curScreen && !libraryOpen) {
       lastStableViewW = 0;
       lastStableViewH = 0;
@@ -2136,6 +2167,17 @@ const overlays = createOverlaysController({
       if (getEffectiveDecorMode(curScreen) === "adaptive") {
         syncAdaptiveViewport(true, curScreen);
       }
+      scheduleOverflowFitCheck();
+    } else {
+      syncDecorMenuUI();
+    }
+  },
+  onSetSkinScale: (nextMode) => {
+    if (!isFixedSkinMode(nextMode)) return;
+    lastSkinScaleMode = nextMode;
+    manualDecorMode = nextMode;
+    if (curScreen && !libraryOpen) {
+      syncScreenDecors(curScreen);
       scheduleOverflowFitCheck();
     } else {
       syncDecorMenuUI();
@@ -2265,6 +2307,7 @@ function prepareGameSwitch() {
   userJoinLines = null;
   manualOverflow = false;
   manualDecorMode = "";
+  lastSkinScaleMode = "fit";
   manualBtnLayout = "";
   gameHasDecorOrScene = false;
   gameHasBtnLayout = false;
@@ -2287,6 +2330,7 @@ function prepareGameSwitch() {
   elFitBtn?.classList.add("hidden");
   elMiFit?.classList.add("hidden");
   elMiResetView?.classList.add("hidden");
+  elMiScaleRow?.classList.add("hidden");
   syncToolsUI();
   elStage.scrollTop = 0;
   syncBackButton();
@@ -2444,6 +2488,7 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
   userJoinLines = null;
   manualOverflow = false;
   manualDecorMode = "";
+  lastSkinScaleMode = "fit";
   manualBtnLayout = "";
   gameHasDecorOrScene = false;
   gameHasBtnLayout = false;

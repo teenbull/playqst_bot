@@ -1805,6 +1805,38 @@ html:not([data-theme="high_contrast"]) .sheet:not(.is-game-sheet) {
   font-weight: 600;
 }
 
+.fab-mini-pct {
+  min-width: 2.8rem;
+  padding: 0.22rem 0.42rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fab-mini.is-default {
+  color: var(--muted);
+}
+
+.fab-mini-ico {
+  min-width: 1.95rem;
+  height: 1.62rem;
+  padding: 0.2rem 0.34rem;
+  font-size: 0.72rem;
+}
+
+.fab-mini.is-on {
+  background: var(--tgl-on-bg, var(--accent));
+  border-color: var(--tgl-on-bg, var(--accent));
+  color: var(--tgl-on-fg, var(--accent-fg));
+}
+
+.fab-mini.is-on:hover,
+.fab-mini.is-on:focus-visible {
+  background: var(--tgl-on-bg, var(--accent));
+  border-color: var(--tgl-on-bg, var(--accent));
+  color: var(--tgl-on-fg, var(--accent-fg));
+  filter: brightness(1.14);
+  outline: none;
+}
+
 .fab-toggles {
   display: flex;
   flex-wrap: wrap;

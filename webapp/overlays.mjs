@@ -43,6 +43,7 @@ export function createOverlaysController({
   getPrefs,
   onThemeCycle,
   onFontDelta,
+  onFontReset = null,
   onToggleTopBar,
   onToggleAutofit,
   onToggleFitScale = null,
@@ -51,6 +52,7 @@ export function createOverlaysController({
   onToggleHotkeys = null,
   onToggleJoin = null,
   onCycleDecorMode,
+  onSetSkinScale = null,
   onCycleBtnLayout = null,
   onToggleClip,
   onToggleFullscreen = null,
@@ -1007,6 +1009,8 @@ export function createOverlaysController({
       onThemeCycle?.();
     } else if (act === "font-dec") {
       onFontDelta?.(-0.1);
+    } else if (act === "font-reset") {
+      onFontReset?.();
     } else if (act === "font-inc") {
       onFontDelta?.(0.1);
     } else if (act === "topbar") {
@@ -1025,6 +1029,14 @@ export function createOverlaysController({
       onToggleJoin?.();
     } else if (act === "decor") {
       onCycleDecorMode?.();
+    } else if (act === "scale-fit") {
+      onSetSkinScale?.("fit");
+    } else if (act === "scale-fit-w") {
+      onSetSkinScale?.("fit-w");
+    } else if (act === "scale-fit-h") {
+      onSetSkinScale?.("fit-h");
+    } else if (act === "scale-canvas") {
+      onSetSkinScale?.("canvas");
     } else if (act === "btnlayout") {
       onCycleBtnLayout?.();
     } else if (act === "clip") {

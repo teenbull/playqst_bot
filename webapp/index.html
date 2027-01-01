@@ -38,12 +38,39 @@
             <span>Шрифт</span>
             <div class="fab-row-btns" role="group" aria-label="Размер шрифта">
               <button type="button" class="fab-mini" data-act="font-dec" title="Уменьшить шрифт" aria-label="Уменьшить шрифт">A−</button>
+              <button type="button" id="mi-font-reset" class="fab-mini fab-mini-pct is-default" data-act="font-reset" title="Сбросить размер шрифта (100%)" aria-label="Сбросить размер шрифта">100%</button>
               <button type="button" class="fab-mini" data-act="font-inc" title="Увеличить шрифт" aria-label="Увеличить шрифт">A+</button>
             </div>
           </div>
           <div id="mi-decor-btn" class="fab-row hidden">
             <span>Размер экрана</span>
             <button type="button" id="mi-decor" class="fab-chip" data-act="decor" aria-label="Сменить режим размера экрана"></button>
+          </div>
+          <div id="mi-scale-row" class="fab-row hidden">
+            <span>Вписывание</span>
+            <div class="fab-row-btns" role="group" aria-label="Вписывание и масштаб">
+              <button type="button" id="mi-sc-fit" class="fab-mini fab-mini-ico" data-act="scale-fit" title="Вписать целиком" aria-label="Вписать целиком" aria-pressed="false">
+                <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="11 3 15 3 15 7"/><line x1="15" y1="3" x2="10.5" y2="7.5"/>
+                  <polyline points="7 15 3 15 3 11"/><line x1="3" y1="15" x2="7.5" y2="10.5"/>
+                </svg>
+              </button>
+              <button type="button" id="mi-sc-fitw" class="fab-mini fab-mini-ico" data-act="scale-fit-w" title="По ширине" aria-label="Вписать по ширине" aria-pressed="false">
+                <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="2.5" y1="4" x2="2.5" y2="14"/><line x1="15.5" y1="4" x2="15.5" y2="14"/>
+                  <polyline points="7 6.5 4.5 9 7 11.5"/><polyline points="11 6.5 13.5 9 11 11.5"/>
+                  <line x1="4.5" y1="9" x2="13.5" y2="9"/>
+                </svg>
+              </button>
+              <button type="button" id="mi-sc-fith" class="fab-mini fab-mini-ico" data-act="scale-fit-h" title="По высоте" aria-label="Вписать по высоте" aria-pressed="false">
+                <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="4" y1="2.5" x2="14" y2="2.5"/><line x1="4" y1="15.5" x2="14" y2="15.5"/>
+                  <polyline points="6.5 7 9 4.5 11.5 7"/><polyline points="6.5 11 9 13.5 11.5 11"/>
+                  <line x1="9" y1="4.5" x2="9" y2="13.5"/>
+                </svg>
+              </button>
+              <button type="button" id="mi-sc-11" class="fab-mini fab-mini-ico" data-act="scale-canvas" title="Масштаб 1:1 (оригинал)" aria-label="Масштаб 1:1" aria-pressed="false">1:1</button>
+            </div>
           </div>
           <div id="mi-btnlayout-btn" class="fab-row hidden">
             <span>Кнопки</span>
