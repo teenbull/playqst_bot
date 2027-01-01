@@ -559,9 +559,11 @@ export const STYLE_VAR_CSS_MAP = Object.freeze({
   style_buttons_bg_normal: { kind: "color", vars: ["--btn-bg"] },
   style_buttons_border_normal: { kind: "color", vars: ["--btn-border"] },
   style_buttons_text_normal: { kind: "color", vars: ["--btn-fg"] },
+  style_buttons_text_disabled: { kind: "color", vars: ["--btn-d-fg"] },
   style_buttons_bg_focused: { kind: "color", vars: ["--btn-f-bg", "--btn-h-bg"] },
   style_buttons_border_focused: { kind: "color", vars: ["--btn-f-border", "--btn-h-border"] },
   style_buttons_text_focused: { kind: "color", vars: ["--btn-h-fg"] },
+  style_buttons_text_pressed: { kind: "color", vars: ["--btn-p-fg"] },
   style_buttons_radius: { kind: "radius", vars: ["--radius"] },
   style_menu_bgcolor: { kind: "color", vars: ["--panel-bg"] },
   style_menu_bordercolor: { kind: "color", vars: ["--panel-border"] },
@@ -620,13 +622,14 @@ const UNPAIRED_TEXT_BG_CHECK = Object.freeze({
   style_buttons_text_focused: { pairKey: "style_buttons_bg_focused", surface: "btnFocusBg" },
 });
 
-export function mapUrqlStyleToCss(styleObj, activeTheme = "urq_dos") {
+export function mapUrqlStyleToCss(styleObj, activeTheme = "urq_dos", opts = {}) {
   const vars = {};
   const attrs = {};
   let bg = "";
   if (!styleObj || typeof styleObj !== "object" || Array.isArray(styleObj)) {
     return { vars, attrs, bg };
   }
+  const hasButtonFrame = Boolean(opts?.hasButtonFrame);
   const surfaces = THEME_SURFACES[activeTheme] || THEME_SURFACES.urq_dos;
   for (const [key, rawVal] of Object.entries(styleObj)) {
     const spec = STYLE_VAR_CSS_MAP[key];
@@ -638,7 +641,8 @@ export function mapUrqlStyleToCss(styleObj, activeTheme = "urq_dos") {
       if (!isValidCssHexColor(rawVal)) continue;
       const hex = rawVal.trim();
       const check = UNPAIRED_TEXT_BG_CHECK[key];
-      if (check && !isValidCssHexColor(styleObj[check.pairKey])) {
+      const skipBtnContrast = hasButtonFrame && check && (check.surface === "btnBg" || check.surface === "btnFocusBg");
+      if (check && !skipBtnContrast && !isValidCssHexColor(styleObj[check.pairKey])) {
         const effBg = (check.surface === "bg" && isValidCssHexColor(styleObj.style_colors_bgcolor))
           ? styleObj.style_colors_bgcolor.trim()
           : surfaces[check.surface];
@@ -676,7 +680,7 @@ export function mapUrqlStyleToCss(styleObj, activeTheme = "urq_dos") {
 }
 
 export function resolveFontFamilyCss(rawFont) {
-  const s = String(rawFont || "").trim();
+  const s = String(rawFont || "").replace(/\s*\[[^\]]*\]\s*$/, "").trim();
   if (!s) return { cssFamily: "", loadFile: "", familyId: "" };
   const low = s.toLowerCase();
   if (low === "serif" || low === "pt serif" || low === "ptserif" || low === "georgia") {
@@ -690,7 +694,11 @@ export function resolveFontFamilyCss(rawFont) {
   }
   if (/\.(?:ttf|otf|woff2?)$/i.test(s)) {
     const cleanId = "urq-font-" + low.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
-    return { cssFamily: `"${cleanId}", var(--font-text)`, loadFile: s, familyId: cleanId };
+    const base = low.replace(/^.*[\\/]/, "");
+    const fb = base.startsWith("georgia")
+      ? 'Georgia, "Times New Roman", serif'
+      : (base.startsWith("arial") ? '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' : "var(--font-text)");
+    return { cssFamily: `"${cleanId}", ${fb}`, loadFile: s, familyId: cleanId };
   }
   const safeName = s.replace(/["\\;\r\n]/g, "").trim().slice(0, 64);
   if (!safeName) return { cssFamily: "", loadFile: "", familyId: "" };

@@ -2503,4 +2503,229 @@ it("clamps overflowing skin textpane to canvas bounds and skips duplicate auto m
     assert.ok(appSrc.includes('.filter((m) => !m || m !== autoLayout)'), "onCycleBtnLayout must skip duplicate autoLayout step");
     assert.match(css, /\.log\.u-canvas-textpane\s*\{[^}]*line-height:\s*1\.32;/, "canvas textpane must use compact desktop-faithful line-height");
 });
+
+it("slices 3-slice skin.xml <buttonframe> states in webapp/decor.mjs, unlocks button text contrast and respects high_contrast", async () => {
+    const bfStyle = {
+      style_buttons_text_normal: "#bbbbbb",
+      style_buttons_text_focused: "#ffffff",
+      style_buttons_text_disabled: "#606060",
+      style_buttons_text_pressed: "#ffeeaa",
+    };
+    const onJurqWithBf = webappLogic.mapUrqlStyleToCss(bfStyle, "jurq", { hasButtonFrame: true });
+    assert.equal(onJurqWithBf.vars["--btn-fg"], "#bbbbbb");
+    assert.equal(onJurqWithBf.vars["--btn-h-fg"], "#ffffff");
+    assert.equal(onJurqWithBf.vars["--btn-d-fg"], "#606060");
+    assert.equal(onJurqWithBf.vars["--btn-p-fg"], "#ffeeaa");
+    const onHcWithBf = webappLogic.mapUrqlStyleToCss(bfStyle, "high_contrast", { hasButtonFrame: true });
+    assert.equal(onHcWithBf.vars["--btn-fg"], undefined);
+
+    assert.match(webappLogic.resolveFontFamilyCss("PT Serif[20]").cssFamily, /Georgia/);
+    const georgia = webappLogic.resolveFontFamilyCss("georgia.ttf[17]");
+    assert.equal(georgia.loadFile, "georgia.ttf");
+    assert.match(georgia.cssFamily, /Georgia/);
+
+    const decorMod = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "decor.mjs")).href);
+    function makeMockNode(tag) {
+      const classes = new Set();
+      const cssVars = new Map();
+      const styleObj = {
+        setProperty: (k, v) => cssVars.set(k, String(v)),
+        removeProperty: (k) => cssVars.delete(k),
+        getPropertyValue: (k) => cssVars.get(k) || "",
+      };
+      return {
+        tagName: String(tag).toUpperCase(),
+        style: styleObj,
+        _vars: cssVars,
+        dataset: {},
+        children: [],
+        parentNode: null,
+        clientWidth: 1000,
+        clientHeight: 700,
+        get className() { return Array.from(classes).join(" "); },
+        set className(v) {
+          classes.clear();
+          for (const c of String(v || "").split(/\s+/).filter(Boolean)) classes.add(c);
+        },
+        classList: {
+          add: (...xs) => xs.forEach((x) => classes.add(x)),
+          remove: (...xs) => xs.forEach((x) => classes.delete(x)),
+          contains: (x) => classes.has(x),
+          toggle: (x, f) => { const on = f === undefined ? !classes.has(x) : Boolean(f); if (on) classes.add(x); else classes.delete(x); return on; },
+        },
+        setAttribute() {},
+        removeAttribute() {},
+        addEventListener() {},
+        appendChild(ch) { if (ch.parentNode) ch.remove(); ch.parentNode = this; this.children.push(ch); return ch; },
+        append(...list) { for (const c of list) this.appendChild(c); },
+        insertBefore(ch, ref) { if (ch.parentNode) ch.remove(); ch.parentNode = this; const i = ref ? this.children.indexOf(ref) : -1; if (i >= 0) this.children.splice(i, 0, ch); else this.children.push(ch); return ch; },
+        remove() { if (!this.parentNode) return; const i = this.parentNode.children.indexOf(this); if (i >= 0) this.parentNode.children.splice(i, 1); this.parentNode = null; },
+      };
+    }
+
+    const slices = [];
+    const docEl = makeMockNode("html");
+    docEl.dataset.theme = "fireurq";
+    const mockDoc = {
+      body: makeMockNode("body"),
+      documentElement: docEl,
+      createElement: (t) => {
+        if (t === "canvas") {
+          const c = {
+            width: 0,
+            height: 0,
+            _lastDraw: null,
+            getContext() {
+              return {
+                clearRect() {},
+                drawImage(_img, sx, sy, sw, sh) {
+                  c._lastDraw = { sx, sy, sw, sh };
+                  slices.push({ sx, sy, sw, sh });
+                },
+              };
+            },
+            toDataURL() {
+              return `data:image/png;base64,MOCK_${c._lastDraw?.sx}_${c._lastDraw?.sy}`;
+            },
+          };
+          return c;
+        }
+        return makeMockNode(t);
+      },
+      createTextNode: (t) => ({ nodeType: 3, textContent: String(t || ""), remove() {} }),
+    };
+
+    class MockImage {
+      constructor() {
+        this.naturalWidth = 800;
+        this.naturalHeight = 200;
+        this.onload = null;
+        this.onerror = null;
+      }
+      set src(v) {
+        this._src = v;
+        if (this.onload) this.onload();
+      }
+    }
+
+    const stage = makeMockNode("main");
+    const log = makeMockNode("div");
+    stage.appendChild(log);
+    const bfEvents = [];
+    const fontLoads = [];
+
+    const ctrl = decorMod.createDecorController({
+      elStage: stage,
+      elLog: log,
+      elLibrary: null,
+      assetResolver: { resolveUrl: (f) => `blob:${f}` },
+      onEnsureCustomFont: (id, file) => fontLoads.push({ id, file }),
+      onButtonFrameChange: (on) => bfEvents.push(on),
+      doc: mockDoc,
+      win: { Image: MockImage },
+    });
+
+    ctrl.render({
+      scene: {
+        w: 1000,
+        h: 700,
+        textpane: [520, 90, 480, 600],
+        buttonframe: { file: "furq_texture3.png", tx: 566, ty: 49, w: 45, h: 40, lw: 17, mw: 8, font: "georgia.ttf[17]" },
+      },
+      decors: [],
+    }, "fit");
+
+    assert.equal(ctrl.hasButtonFrame(), true);
+    assert.equal(log.classList.contains("u-has-bframe"), true);
+    assert.deepEqual(slices.map((s) => s.sx), [566, 611, 656, 701]);
+    assert.equal(log._vars.get("--u-bf-lw"), "17px");
+    assert.equal(log._vars.get("--u-bf-rw"), "20px");
+    assert.equal(log._vars.get("--u-bf-h"), "40px");
+    assert.match(log._vars.get("--u-bf-img-focused"), /MOCK_656_49/);
+    assert.equal(fontLoads[0]?.file, "georgia.ttf");
+    assert.deepEqual(bfEvents, [true]);
+
+    docEl.dataset.theme = "high_contrast";
+    ctrl.syncTheme();
+    assert.equal(ctrl.hasButtonFrame(), false);
+    assert.equal(log.classList.contains("u-has-bframe"), false);
+    assert.deepEqual(bfEvents, [true, false]);
+
+    docEl.dataset.theme = "fireurq";
+    ctrl.syncTheme();
+    assert.equal(ctrl.hasButtonFrame(), true);
+    ctrl.clear();
+    assert.equal(ctrl.hasButtonFrame(), false);
+    assert.equal(log.classList.contains("u-has-bframe"), false);
+
+    const css = fs.readFileSync(path.join(ROOT_DIR, "webapp", "style.css"), "utf8");
+    assert.ok(css.includes(".log.u-has-bframe") && css.includes("border-image-slice:"), "style.css must style 3-slice .u-has-bframe buttons");
+});
+
+it("enforces P1 audit fixes (resetScriptSlots symmetry, single preSaved, assertSameOrigin on import, zero JSON.stringify in decor.mjs & config parity)", async () => {
+    /* 1. resetScriptSlots удаляет скриптовые слоты (0, 12), но сохраняет ручные (1..7) */
+    const cid = 777055;
+    const stB64 = Buffer.from("STATE_SLOTS_SYM", "utf8").toString("base64");
+    const blob0 = Buffer.from("SLOT_0", "utf8").toString("base64");
+    const blob3 = Buffer.from("SLOT_3", "utf8").toString("base64");
+    const blob12 = Buffer.from("SLOT_12", "utf8").toString("base64");
+    botApp.putMiniAppSave(cid, "hamster1", {
+      state_b64: stB64,
+      turn: 2,
+      slots: { "0": blob0, "3": blob3, "12": blob12 },
+    });
+    botApp.putMiniAppSave(cid, "hamster1", {
+      state_b64: stB64,
+      turn: 1,
+      resetScriptSlots: true,
+    });
+    const afterReset = botApp.getMiniAppSave(cid, "hamster1");
+    assert.deepEqual(Object.keys(afterReset.slots), ["3"]);
+    assert.equal(afterReset.slots["3"], blob3);
+
+    /* 2. preSaved позволяет избежать повторного вызова saveState()/saveGss() */
+    let saveCalls = 0;
+    const mockStMap = new Map();
+    const mockSt = {
+      getItem: (k) => (mockStMap.has(k) ? mockStMap.get(k) : null),
+      setItem: (k, v) => mockStMap.set(k, String(v)),
+      removeItem: (k) => mockStMap.delete(k),
+    };
+    const mockSess = {
+      saveState() { saveCalls++; return new Uint8Array([1, 2, 3]); },
+      saveGss() { saveCalls++; return new Uint8Array([4]); },
+      getDirtySlots: () => [],
+      clearDirtySlots() {},
+    };
+    const pre = { state: new Uint8Array([9, 8]), gss: new Uint8Array([7]) };
+    webappStorage.persistLocalSave("hamster1", mockSess, mockSt, pre);
+    const remotePayloads = [];
+    const saver = webappStorage.createRemoteSaver({
+      isApiMode: () => true,
+      getInitData: () => "ok",
+      getTurn: () => 2,
+      getQuestSha: () => "sha",
+      apiHeaders: (x) => x,
+      fetchFn: async (_u, init) => { remotePayloads.push(JSON.parse(init.body)); return { ok: true }; },
+    });
+    saver.schedule({ id: "hamster1" }, mockSess, { state: "end" }, null, {
+      immediate: true,
+      resetScriptSlots: true,
+      preSaved: pre,
+    });
+    await saver.flush();
+    assert.equal(saveCalls, 0, "preSaved must avoid extra saveState/saveGss calls");
+    assert.equal(remotePayloads[0]?.resetScriptSlots, true);
+
+    /* 3. Паритет ключей config.json и DEFAULT_CONFIG + assertSameOrigin + отсутствие JSON.stringify в decor.mjs */
+    const cfgDisk = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "config.json"), "utf8"));
+    assert.deepEqual(Object.keys(cfgDisk).sort(), Object.keys(botUploads.DEFAULT_CONFIG).sort());
+    assert.deepEqual(Object.keys(cfgDisk.texts).sort(), Object.keys(botUploads.DEFAULT_CONFIG.texts).sort());
+
+    const srvSrc = fs.readFileSync(path.join(ROOT_DIR, "server.mjs"), "utf8");
+    const decorSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "decor.mjs"), "utf8");
+    assert.match(srvSrc, /subPath === "api\/import-url"[\s\S]{0,80}assertSameOrigin\(req\)/);
+    assert.match(srvSrc, /subPath === "api\/import-file"[\s\S]{0,80}assertSameOrigin\(req\)/);
+    assert.equal(decorSrc.includes("JSON.stringify("), false, "decor.mjs must not call JSON.stringify inside 60 FPS render loop");
+});
 });

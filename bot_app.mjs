@@ -209,6 +209,9 @@ const stUpsertSlot = db.prepare(
 const stDeleteSlots = db.prepare(
   "DELETE FROM user_slots WHERE chat_id = ? AND quest_id = ?"
 );
+const stDeleteScriptSlots = db.prepare(
+  "DELETE FROM user_slots WHERE chat_id = ? AND quest_id = ? AND (slot < 1 OR slot > 7)"
+);
 const stListPlayedSaves = db.prepare(
   "SELECT quest_id, turn, updated_at, screen_json, audit_run_id, quest_sha256, completed, created_at, completed_at, play_ms FROM user_saves WHERE chat_id = ? AND state_blob IS NOT NULL ORDER BY updated_at DESC"
 );
@@ -873,7 +876,9 @@ async function runQuestStep(api, chatId, game, op, user = null) {
   const prevSavedScreen = parseScreenJson(saveRow?.screen_json);
   const locFrom = primaryScreenLoc(prevSavedScreen);
   let runId = Number(saveRow?.audit_run_id) || 0;
-  const slots = op.kind === "restart" ? [] : stGetSlots.all(chatId, game.id);
+  const slots = op.kind === "restart"
+    ? stGetSlots.all(chatId, game.id).filter((s) => s.slot >= 1 && s.slot <= 7)
+    : stGetSlots.all(chatId, game.id);
 
   const stepSeed = (Date.now() ^ (chatId & 0x7fffffff)) >>> 0;
   const wantLivePause = Boolean(cfg.pause.enabled && !cfg.engine.autoSkipPause);
@@ -932,7 +937,7 @@ async function runQuestStep(api, chatId, game, op, user = null) {
       isFreshStart = true;
       evType = op.kind === "restart" ? "restart" : "start";
       if (op.kind === "restart") {
-        stDeleteSlots.run(chatId, game.id);
+        stDeleteScriptSlots.run(chatId, game.id);
       }
       const startRes = sess.start();
       if (!startRes.ok) throw new Error("Не удалось запустить квест");
@@ -1945,6 +1950,7 @@ const miniAppApi = createMiniAppApi({
   stGetSlots,
   stUpsertSlot,
   stDeleteSlots,
+  stDeleteScriptSlots,
   stSetActive,
   stClearActive,
   stGetMark,

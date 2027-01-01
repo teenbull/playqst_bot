@@ -337,6 +337,12 @@ export function createAudioController({
   }
 
   function pauseAll() {
+    stopMusicFade();
+    for (const item of fadingOut) {
+      if (item.timer) clearInterval(item.timer);
+      disposeEl(item.el);
+    }
+    fadingOut.clear();
     if (musicEl && !musicEl.paused) {
       try {
         musicEl.pause();

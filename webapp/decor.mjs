@@ -1,5 +1,5 @@
 /**
- * Ленивый контроллер декораторов и фиксированного холста skin.xml для playqst webapp (Этап E1).
+ * Ленивый контроллер декораторов, 3-slice <buttonframe> и холста skin.xml для playqst webapp (Этап E).
  * Загружается динамически через import("./decor.mjs") только когда в экране есть decors[] или scene.
  *
  * Режимы отображения сцены:
@@ -38,16 +38,26 @@ function buildDecorTransform(d, left = 0, top = 0) {
   return parts.join(" ");
 }
 
-function applyCommonDecorStyles(el, d) {
+function buildTextSegsSig(segs) {
+  let sig = `S:${segs.length}`;
+  for (let i = 0; i < segs.length; ++i) {
+    const sg = segs[i];
+    if (!sg) continue;
+    sig += `|${sg.text || ""}\x1f${sg.fmt || 0}\x1f${sg.color || sg.color_token || ""}\x1f${sg.bg || ""}\x1f${sg.action_id || ""}\x1f${sg.url || ""}\x1f${sg.font || ""}`;
+  }
+  return sig;
+}
+
+function applyCommonDecorStyles(el, d, entry = null) {
   const hotx = Number(d.hotx) || 0;
   const hoty = Number(d.hoty) || 0;
   const left = (Number(d.x) || 0) - hotx;
   const top = (Number(d.y) || 0) - hoty;
-  el.style.width = (typeof d.w === "number" && d.w > 0) ? `${d.w}px` : "";
-  el.style.height = (typeof d.h === "number" && d.h > 0) ? `${d.h}px` : "";
-  el.style.transformOrigin = (hotx || hoty) ? `${hotx}px ${hoty}px` : "0 0";
-  el.style.transform = buildDecorTransform(d, left, top);
-  el.style.opacity = (typeof d.alpha === "number" && d.alpha >= 0 && d.alpha < 255)
+  const wCss = (typeof d.w === "number" && d.w > 0) ? `${d.w}px` : "";
+  const hCss = (typeof d.h === "number" && d.h > 0) ? `${d.h}px` : "";
+  const originCss = (hotx || hoty) ? `${hotx}px ${hoty}px` : "0 0";
+  const tfCss = buildDecorTransform(d, left, top);
+  const opCss = (typeof d.alpha === "number" && d.alpha >= 0 && d.alpha < 255)
     ? (d.alpha / 255).toFixed(3)
     : "";
 
@@ -64,10 +74,20 @@ function applyCommonDecorStyles(el, d) {
       clipCss = `inset(${topInset}px ${rightInset}px ${bottomInset}px ${leftInset}px)`;
     }
   }
+  const altStr = d.alt ? String(d.alt) : "";
+  const geomSig = `${wCss}|${hCss}|${originCss}|${tfCss}|${opCss}|${clipCss}|${altStr}`;
+  if (entry && entry.geomSig === geomSig) return;
+  if (entry) entry.geomSig = geomSig;
+
+  el.style.width = wCss;
+  el.style.height = hCss;
+  el.style.transformOrigin = originCss;
+  el.style.transform = tfCss;
+  el.style.opacity = opCss;
   el.style.clipPath = clipCss;
 
-  if (d.alt) {
-    el.setAttribute("aria-label", String(d.alt));
+  if (altStr) {
+    el.setAttribute("aria-label", altStr);
   } else if (typeof el.removeAttribute === "function") {
     el.removeAttribute("aria-label");
   }
@@ -96,6 +116,7 @@ export function createDecorController({
   onPointerEvent = null,
   isVisible = () => (typeof document === "undefined" || document.visibilityState === "visible"),
   onFitStateChange,
+  onButtonFrameChange = null,
   doc = globalThis.document,
   win = globalThis.window,
   raf = typeof globalThis.requestAnimationFrame === "function" ? globalThis.requestAnimationFrame.bind(globalThis) : null,
@@ -124,6 +145,10 @@ export function createDecorController({
   let bgStaticCount = 0;
   let fgStaticCount = 0;
   let lastTextpaneSig = "";
+  let lastScene = null;
+  let lastBframeSig = "";
+  let bframeLoadSeq = 0;
+  let bframeActive = false;
   let wantsAnim = false;
   let animPaused = false;
   let rafId = 0;
@@ -515,6 +540,7 @@ export function createDecorController({
       isMenu: Boolean(d.is_menu),
       imgEl: null,
       texUrl: "",
+      geomSig: "",
       textSig: null,
       btnSig: null,
     };
@@ -541,7 +567,7 @@ export function createDecorController({
     entry.caption = d.text || "";
     entry.isMenu = Boolean(d.is_menu);
 
-    applyCommonDecorStyles(el, d);
+    applyCommonDecorStyles(el, d, entry);
     el.classList.toggle("is-draggable", Boolean(d.draggable && d.enabled !== false));
     el.classList.toggle("is-dragging", Boolean(d.dragging));
 
@@ -614,7 +640,7 @@ export function createDecorController({
         el.style.fontFamily = "";
       }
       const hasSegs = Array.isArray(d.text_segs) && d.text_segs.length > 0 && typeof renderTextSegments === "function";
-      const nextSig = hasSegs ? `S:${JSON.stringify(d.text_segs)}` : `T:${String(d.text || "")}`;
+      const nextSig = hasSegs ? buildTextSegsSig(d.text_segs) : `T:${String(d.text || "")}`;
       if (nextSig !== entry.textSig) {
         entry.textSig = nextSig;
         if (hasSegs) {
@@ -661,6 +687,139 @@ export function createDecorController({
     }
   }
 
+  const BF_CSS_VARS = [
+    "--u-bf-img-normal",
+    "--u-bf-img-disabled",
+    "--u-bf-img-focused",
+    "--u-bf-img-pressed",
+    "--u-bf-lw",
+    "--u-bf-rw",
+    "--u-bf-slice-l",
+    "--u-bf-slice-r",
+    "--u-bf-h",
+    "--u-bf-min-w",
+    "--u-bf-font",
+  ];
+
+  function clearButtonFrame(notify = false) {
+    const wasActive = bframeActive;
+    bframeLoadSeq++;
+    lastBframeSig = "";
+    bframeActive = false;
+    if (elLog) {
+      elLog.classList?.remove("u-has-bframe");
+      if (typeof elLog.style?.removeProperty === "function") {
+        for (const v of BF_CSS_VARS) elLog.style.removeProperty(v);
+      }
+    }
+    if (notify && wasActive) onButtonFrameChange?.(false);
+  }
+
+  function syncButtonFrame(scene) {
+    const bf = scene?.buttonframe || null;
+    const isHighContrast = doc?.documentElement?.dataset?.theme === "high_contrast";
+    const valid = Boolean(
+      activeMode !== "off" &&
+      !isHighContrast &&
+      elLog &&
+      bf &&
+      bf.file &&
+      Number(bf.w) > 0 &&
+      Number(bf.h) > 0 &&
+      Number(bf.lw) > 0 &&
+      Number(bf.mw) > 0
+    );
+    if (!valid) {
+      if (bframeActive || lastBframeSig) clearButtonFrame(true);
+      return;
+    }
+
+    const sig = `${bf.file}|${bf.tx}|${bf.ty}|${bf.w}|${bf.h}|${bf.lw}|${bf.mw}|${bf.font || ""}`;
+    if (sig === lastBframeSig) return;
+    lastBframeSig = sig;
+    const seq = ++bframeLoadSeq;
+
+    const ImgCtor = win?.Image || globalThis.Image;
+    if (typeof ImgCtor !== "function" || typeof doc?.createElement !== "function" || typeof elLog.style?.setProperty !== "function") {
+      return;
+    }
+    const url = resolveDecorAssetUrl(assetResolver, bf.file);
+    if (!url) {
+      clearButtonFrame(true);
+      return;
+    }
+
+    const img = new ImgCtor();
+    img.decoding = "async";
+    img.onload = () => {
+      if (seq !== bframeLoadSeq || activeMode === "off" || doc?.documentElement?.dataset?.theme === "high_contrast") {
+        return;
+      }
+      const iw = Number(img.naturalWidth || img.width) || 0;
+      const ih = Number(img.naturalHeight || img.height) || 0;
+      const fw = Math.round(Number(bf.w) || 0);
+      const fh = Math.round(Number(bf.h) || 0);
+      const tx = Math.round(Number(bf.tx) || 0);
+      const ty = Math.round(Number(bf.ty) || 0);
+      const lw = clamp(Math.round(Number(bf.lw) || 0), 0, fw);
+      const mw = Math.max(1, Math.round(Number(bf.mw) || 1));
+      const rw = Math.max(0, fw - lw - mw);
+      if (fw <= 0 || fh <= 0 || tx < 0 || ty < 0 || tx + fw > iw || ty + fh > ih) {
+        clearButtonFrame(true);
+        return;
+      }
+
+      const sliceState = (stIdx) => {
+        const sx = tx + stIdx * fw;
+        if (sx < 0 || sx + fw > iw) return "";
+        const c = doc.createElement("canvas");
+        c.width = fw;
+        c.height = fh;
+        const ctx = c.getContext?.("2d");
+        if (!ctx) return "";
+        ctx.clearRect?.(0, 0, fw, fh);
+        ctx.drawImage(img, sx, ty, fw, fh, 0, 0, fw, fh);
+        return typeof c.toDataURL === "function" ? c.toDataURL("image/png") : "";
+      };
+
+      const uNorm = sliceState(0);
+      if (!uNorm) {
+        clearButtonFrame(true);
+        return;
+      }
+      const uDis = sliceState(1) || uNorm;
+      const uFoc = sliceState(2) || uNorm;
+      const uPrs = sliceState(3) || uFoc;
+
+      elLog.style.setProperty("--u-bf-img-normal", `url("${uNorm}")`);
+      elLog.style.setProperty("--u-bf-img-disabled", `url("${uDis}")`);
+      elLog.style.setProperty("--u-bf-img-focused", `url("${uFoc}")`);
+      elLog.style.setProperty("--u-bf-img-pressed", `url("${uPrs}")`);
+      elLog.style.setProperty("--u-bf-lw", `${lw}px`);
+      elLog.style.setProperty("--u-bf-rw", `${rw}px`);
+      elLog.style.setProperty("--u-bf-slice-l", String(lw));
+      elLog.style.setProperty("--u-bf-slice-r", String(rw));
+      elLog.style.setProperty("--u-bf-h", `${fh}px`);
+      elLog.style.setProperty("--u-bf-min-w", `${fw}px`);
+      if (bf.font) {
+        const rf = resolveFontFamilyCss(bf.font);
+        if (rf.cssFamily) elLog.style.setProperty("--u-bf-font", rf.cssFamily);
+        else elLog.style.removeProperty("--u-bf-font");
+        if (rf.loadFile && rf.familyId) onEnsureCustomFont?.(rf.familyId, rf.loadFile);
+      } else {
+        elLog.style.removeProperty("--u-bf-font");
+      }
+      elLog.classList.add("u-has-bframe");
+      const wasActive = bframeActive;
+      bframeActive = true;
+      if (!wasActive) onButtonFrameChange?.(true);
+    };
+    img.onerror = () => {
+      if (seq === bframeLoadSeq) clearButtonFrame(true);
+    };
+    img.src = url;
+  }
+
   function applyCanvasTextpane(scene) {
     if (!elLog) return;
     const tp = scene?.textpane;
@@ -700,7 +859,14 @@ export function createDecorController({
 
   function syncStaticSkinDecors(scene, tpZ, bgTarget, fgTarget) {
     const skinDecors = (isWorldMode() && Array.isArray(scene?.decors)) ? scene.decors : [];
-    const skinKey = skinDecors.length ? `${tpZ}:${JSON.stringify(skinDecors)}` : "";
+    let skinKey = "";
+    if (skinDecors.length) {
+      skinKey = String(tpZ);
+      for (let i = 0; i < skinDecors.length; ++i) {
+        const sd = skinDecors[i];
+        skinKey += `|${sd.tex || sd.file || ""},${sd.x || 0},${sd.y || 0},${sd.z ?? ""},${sd.tx || 0},${sd.ty || 0},${sd.w || 0},${sd.h || 0},${sd.flipx ? 1 : 0}${sd.flipy ? 1 : 0}`;
+      }
+    }
     if (skinKey === lastStaticSkinKey) return;
     lastStaticSkinKey = skinKey;
 
@@ -736,6 +902,7 @@ export function createDecorController({
     }
 
     const scene = screen?.scene || null;
+    lastScene = scene;
     const decors = Array.isArray(screen?.decors) ? screen.decors : [];
     const tpZ = typeof scene?.textpane_z === "number" ? scene.textpane_z : 0;
 
@@ -817,12 +984,19 @@ export function createDecorController({
     hasDraggable = nextHasDraggable;
     hasHoverable = nextHasHoverable;
     if (!hasDraggable && dragPointerId !== null) {
-      dragPointerId = null;
+      cancelActiveDrag();
     }
     syncPointerListeners(true);
+    syncButtonFrame(scene);
 
     wantsAnim = Boolean(screen?.decor_anim);
     syncAnimLoop();
+  }
+
+  function syncTheme() {
+    if (activeMode !== "off" && lastScene) {
+      syncButtonFrame(lastScene);
+    }
   }
 
   function setPaused(paused) {
@@ -857,6 +1031,8 @@ export function createDecorController({
     hasDraggable = false;
     hasHoverable = false;
     activeMode = "off";
+    lastScene = null;
+    clearButtonFrame(true);
     syncPointerListeners(false);
     pinchScale = 0;
     fitted = true;
@@ -869,11 +1045,13 @@ export function createDecorController({
   return {
     render,
     clear,
+    syncTheme,
     setPaused,
     toggleFit,
     onResize,
     getMode: () => activeMode,
     isCanvasActive: () => isWorldMode(),
     isAnimating: () => Boolean(rafId),
+    hasButtonFrame: () => bframeActive,
   };
 }

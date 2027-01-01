@@ -770,6 +770,7 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (req.method === "POST" && subPath === "api/import-url") {
+          assertSameOrigin(req);
           checkImportRateLimit(req);
           const body = await readJsonBody(req, MAX_BODY_BYTES);
           const allowScan = body?.allowPageScan !== false;
@@ -791,6 +792,7 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (req.method === "POST" && subPath === "api/import-file") {
+          assertSameOrigin(req);
           checkImportRateLimit(req);
           const rawName = decodeUriSegment(String(req.headers["x-filename"] || "archive.zip"));
           const rawBytes = await readRawBody(req, MAX_IMPORT_BODY_BYTES);

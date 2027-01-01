@@ -395,6 +395,7 @@ export function createMiniAppApi({
   stGetSlots,
   stUpsertSlot,
   stDeleteSlots,
+  stDeleteScriptSlots = null,
   stSetActive,
   stClearActive,
   stGetMark,
@@ -597,6 +598,8 @@ export function createMiniAppApi({
     audit.ensurePlayer(chatId, user);
     if (body?.resetSlots) {
       stDeleteSlots.run(chatId, questId);
+    } else if (body?.resetScriptSlots && stDeleteScriptSlots) {
+      stDeleteScriptSlots.run(chatId, questId);
     }
     if (finished) {
       stClearActive.run(chatId, questId);

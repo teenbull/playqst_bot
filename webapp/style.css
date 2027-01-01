@@ -647,8 +647,10 @@ html[data-theme="fireurq"] .u-choices {
 }
 html[data-theme="fireurq"] .u-choices[data-align="center"] { margin-inline: auto; }
 html[data-theme="fireurq"] .u-choices[data-align="right"] { margin-left: auto; }
-html[data-theme="fireurq"] .u-choices:not([data-txt-align]) .u-btn {
+html[data-theme="fireurq"] .u-choices .u-btn {
   width: 100%;
+}
+html[data-theme="fireurq"] .u-choices:not([data-txt-align]) .u-btn {
   justify-content: center;
   text-align: center;
 }
@@ -2833,6 +2835,61 @@ html.show-topbar .stage.is-decor-canvas {
 .log.u-canvas-textpane .u-btn {
   padding: 0.42rem 0.95rem;
   line-height: 1.25;
+}
+
+/* 3-slice текстурированные кнопки <buttonframe> из skin.xml */
+html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-choices .u-btn,
+html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-anykey .u-btn,
+html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-pause .u-btn,
+html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-input-row .u-btn {
+  min-width: var(--u-bf-min-w, 45px);
+  min-height: var(--u-bf-h, 40px);
+  padding: 4px 2px;
+  background: transparent;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 0 var(--u-bf-rw, 16px) 0 var(--u-bf-lw, 16px);
+  border-radius: 0;
+  border-image-source: var(--u-bf-img-normal);
+  border-image-slice: 0 var(--u-bf-slice-r, 16) 0 var(--u-bf-slice-l, 16) fill;
+  border-image-width: 0 var(--u-bf-rw, 16px) 0 var(--u-bf-lw, 16px);
+  border-image-repeat: stretch;
+  box-shadow: none;
+  filter: none;
+  font-family: var(--u-bf-font, var(--font-text));
+  font-weight: 400;
+  color: var(--btn-fg);
+  transition: color 0.1s ease;
+}
+
+html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-choices .u-btn.is-focused,
+html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-choices .u-btn:hover:not(:disabled),
+html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-choices .u-btn:focus-visible:not(:disabled),
+html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-anykey .u-btn:hover:not(:disabled),
+html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-pause .u-btn:hover:not(:disabled),
+html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-input-row .u-btn:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  border-image-source: var(--u-bf-img-focused);
+  color: var(--btn-h-fg);
+  box-shadow: none;
+  filter: none;
+  transform: none;
+}
+
+html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-choices .u-btn:active:not(:disabled),
+html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-anykey .u-btn:active:not(:disabled),
+html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-pause .u-btn:active:not(:disabled),
+html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-input-row .u-btn:active:not(:disabled) {
+  border-image-source: var(--u-bf-img-pressed);
+  color: var(--btn-p-fg, var(--btn-h-fg));
+  transform: none;
+}
+
+html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-has-bframe .u-choices .u-btn:disabled {
+  border-image-source: var(--u-bf-img-disabled);
+  color: var(--btn-d-fg, var(--btn-fg));
+  opacity: 1;
 }
 
 .log.u-canvas-textpane.u-textpane-hidden {

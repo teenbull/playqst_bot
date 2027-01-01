@@ -1,6 +1,6 @@
 /**
- * playqst webapp v0.1 — быстрый zero-deps веб-плеер на FireURQ-SDL WASM.
- * Работает автономно в XAMPP (C:\xampp\htdocs\playqst\webapp\) и готов к подключению API VPS.
+ * playqst webapp — zero-deps веб-плеер и Telegram Mini App на FireURQ-SDL WASM.
+ * Работает с VPS API (textgames.top / /playqst/) и автономно в локальном XAMPP.
  */
 
 import {
@@ -294,7 +294,8 @@ function clearUrqlStyleDelta() {
 function applyUrqlStyleDelta(styleObj) {
   const root = document.documentElement;
   const activeTheme = root.dataset.theme || prefs.theme;
-  const { vars, attrs, bg } = mapUrqlStyleToCss(styleObj, activeTheme);
+  const hasButtonFrame = Boolean(decorCtrl?.hasButtonFrame?.());
+  const { vars, attrs, bg } = mapUrqlStyleToCss(styleObj, activeTheme, { hasButtonFrame });
 
   for (const prev of Array.from(appliedUrqlCssVars)) {
     if (!Object.prototype.hasOwnProperty.call(vars, prev)) {
@@ -603,6 +604,11 @@ function ensureDecorController() {
             canvasFitState = st || { active: false, fitted: false, needsFitBtn: false };
             syncFitButtonUI(false);
           },
+          onButtonFrameChange: () => {
+            if (!libraryOpen && curScreen?.style) {
+              applyUrqlStyleDelta(curScreen.style);
+            }
+          },
         });
         return decorCtrl;
       })
@@ -789,11 +795,14 @@ function applyPrefs(themeOverride = "") {
   syncFullscreenMenuUI();
   if (libraryOpen) {
     syncTelegramChromeColor("#1a1c1f");
-  } else if (curScreen?.style) {
-    applyUrqlStyleDelta(curScreen.style);
-    syncBtnLayoutUI(curScreen, eff);
-  } else if (info?.bg) {
-    syncTelegramChromeColor(info.bg);
+  } else {
+    decorCtrl?.syncTheme?.();
+    if (curScreen?.style) {
+      applyUrqlStyleDelta(curScreen.style);
+      syncBtnLayoutUI(curScreen, eff);
+    } else if (info?.bg) {
+      syncTelegramChromeColor(info.bg);
+    }
   }
   if (!libraryOpen && sess) {
     scheduleOverflowFitCheck();
@@ -1903,11 +1912,13 @@ function doStep(fn, optsOrEcho = "") {
   if (shouldSave) {
     curTurn = nextTurn;
     if (ending && curGame) curGame.completed = true;
-    persistLocalSave(curGame?.id, sess);
+    const postSaved = { state: sess.saveState(""), gss: sess.saveGss() };
+    persistLocalSave(curGame?.id, sess, undefined, postSaved);
     if (!curGame?.isLocal) {
       scheduleRemoteSave(curGame, sess, res.screen, ending, {
         immediate: Boolean(ending || hasDirtySlots),
         deltaPlayMs: thinkMs,
+        preSaved: postSaved,
       });
     }
   }
@@ -2130,7 +2141,6 @@ elMuteBtn?.addEventListener("click", () => {
   prefs.muted = !prefs.muted;
   savePrefs();
   audioCtrl?.setMuted?.(prefs.muted);
-  applyPrefs(document.documentElement.dataset.theme);
   syncToolsUI();
 });
 
@@ -2176,7 +2186,9 @@ function prepareGameSwitch() {
   closeFabMenu();
   importModalRefs = null;
   closeSheet();
+  playlog.pauseRun({ keepalive: false });
   undoStack.clear();
+  userPickedTheme = false;
   userPickedIndent = false;
   userPickedHotkeys = false;
   userJoinLines = null;
@@ -2214,6 +2226,7 @@ function launchGameFromLibrary(g) {
   prepareGameSwitch();
   startGame(g).catch((err) => {
     console.error("[playqst-web] startGame error:", err);
+    if (!sess) curGame = null;
     elLog.innerHTML = "";
     const box = document.createElement("div");
     box.className = "u-error";
@@ -2344,11 +2357,13 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
   if (Array.isArray(game.features) && (game.features.includes("music") || game.features.includes("audio"))) {
     void ensureAudioController();
   }
+  const switchingGame = !curGame || curGame.id !== game.id;
   curGame = game;
   curScreen = null;
   curQuestSha = "";
   curTurn = 0;
   undoStack.clear();
+  if (switchingGame) userPickedTheme = false;
   userPickedIndent = false;
   userPickedHotkeys = false;
   userJoinLines = null;
@@ -2507,12 +2522,20 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
   } else {
     playlog.pauseRun({ keepalive: false });
   }
-  persistLocalSave(game.id, sess);
+  const initSaved = { state: sess.saveState(""), gss: sess.saveGss() };
+  persistLocalSave(game.id, sess, undefined, initSaved);
   if (!game.isLocal) {
     if (fresh) {
-      scheduleRemoteSave(curGame, sess, screen, ending, { immediate: true });
+      scheduleRemoteSave(curGame, sess, screen, ending, {
+        immediate: true,
+        resetScriptSlots: true,
+        preSaved: initSaved,
+      });
     } else if (!saved?.state) {
-      scheduleRemoteSave(curGame, sess, screen, ending, { immediate: Boolean(ending) });
+      scheduleRemoteSave(curGame, sess, screen, ending, {
+        immediate: Boolean(ending),
+        preSaved: initSaved,
+      });
     }
   }
   syncTopBarTitle();

@@ -167,11 +167,11 @@ export function createMarksStore(storage = globalThis.localStorage, remoteOpts =
   return { data, save, syncFromCatalog, getDoneState, isFav, toggleDone, toggleFav, flush };
 }
 
-export function persistLocalSave(gameId, session, storage = globalThis.localStorage) {
+export function persistLocalSave(gameId, session, storage = globalThis.localStorage, preSaved = null) {
   if (!gameId || !session) return;
   try {
-    const st = session.saveState("");
-    const gss = session.saveGss();
+    const st = preSaved?.state !== undefined ? preSaved.state : session.saveState("");
+    const gss = preSaved?.gss !== undefined ? preSaved.gss : session.saveGss();
     const slots = {};
     if (typeof session.getSlot === "function") {
       for (let i = 1; i <= 7; ++i) {
@@ -260,13 +260,13 @@ export function createRemoteSaver({
     session,
     screen,
     ending,
-    { resetSlots = false, immediate = false, deltaPlayMs = 0, extraSlots = null } = {}
+    { resetSlots = false, resetScriptSlots = false, immediate = false, deltaPlayMs = 0, extraSlots = null, preSaved = null } = {}
   ) {
     const authed = typeof isAuthed === "function" ? Boolean(isAuthed()) : Boolean(getInitData?.());
     if (!isApiMode() || !authed || !game || !session) return;
-    const st = session.saveState("");
+    const st = preSaved?.state !== undefined ? preSaved.state : session.saveState("");
     if (!st || !st.length) return;
-    const gss = session.saveGss();
+    const gss = preSaved?.gss !== undefined ? preSaved.gss : session.saveGss();
     const dirty = session.getDirtySlots();
     const sameGame = Boolean(pending && pending.gameId === game.id);
     const mergedSlots = sameGame && !resetSlots ? { ...(pending.payload.slots || {}) } : {};
@@ -295,6 +295,7 @@ export function createRemoteSaver({
     const prevDelta = sameGame ? (Number(pending.payload.delta_play_ms) || 0) : 0;
     const addDelta = Math.max(0, Math.round(Number(deltaPlayMs) || 0));
     const keepReset = Boolean(resetSlots || (sameGame && pending.payload.resetSlots));
+    const keepResetScript = Boolean(resetScriptSlots || (sameGame && pending.payload.resetScriptSlots));
     const runId = typeof getAuditRunId === "function" ? (Number(getAuditRunId()) || 0) : 0;
     const runKey = typeof getClientRunKey === "function" ? String(getClientRunKey() || "") : "";
 
@@ -312,11 +313,12 @@ export function createRemoteSaver({
         audit_run_id: runId,
         client_run_key: runKey,
         resetSlots: keepReset,
+        resetScriptSlots: keepResetScript,
         slots: mergedSlots,
       },
     };
 
-    if (immediate || ending || resetSlots || hasDirtySlots) {
+    if (immediate || ending || resetSlots || resetScriptSlots || hasDirtySlots) {
       flush();
       return;
     }
