@@ -503,11 +503,11 @@ describe("webapp/storage.mjs (prefs, marks, local/remote saves)", () => {
     st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "high_contrast", fontScale: 1.2 }));
     assert.equal(webappStorage.loadPrefs(st).theme, "high_contrast");
 
-    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true, autofit: true, indent: true, showTopBar: false, muted: true, hotkeys: true, cloudMode: "alpha" }));
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true, autofit: true, indent: true, showTopBar: false, muted: true, hotkeys: true, cloudMode: "alpha" });
+    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true, autofit: true, indent: true, showTopBar: false, muted: true, hotkeys: true, resetView: false, cloudMode: "alpha" }));
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true, autofit: true, indent: true, showTopBar: false, muted: true, hotkeys: true, resetView: false, cloudMode: "alpha" });
 
     st.setItem(webappStorage.PREFS_KEY, "{broken");
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, muted: false, hotkeys: false, cloudMode: "hill" });
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, muted: false, hotkeys: false, resetView: true, cloudMode: "hill" });
 
     const marks = webappStorage.createMarksStore(st);
     const game = { id: "hamster1", completed: true };
@@ -2747,5 +2747,136 @@ it("enforces P1 audit fixes (resetScriptSlots symmetry, single preSaved, assertS
     assert.match(srvSrc, /subPath === "api\/import-url"[\s\S]{0,80}assertSameOrigin\(req\)/);
     assert.match(srvSrc, /subPath === "api\/import-file"[\s\S]{0,80}assertSameOrigin\(req\)/);
     assert.equal(decorSrc.includes("JSON.stringify("), false, "decor.mjs must not call JSON.stringify inside 60 FPS render loop");
+});
+
+it("supports fit/fit-w/fit-h skin modes, resetView on transitions and perceptual WCAG auto-contrast for inline colors", async () => {
+    /* 1. Автоконтраст инлайн-цветов (Команда MURQ синий на urq_dos и светлые цвета на jURQ) */
+    const adjBlueDos = webappLogic.adjustTextColorForBg("#0000ff", "#22252a", 4.8);
+    assert.notEqual(adjBlueDos.toLowerCase(), "#0000ff", "pure blue on urq_dos must be lightened for readability");
+    const parseRgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+    const relLum = (rgb) => {
+      const lin = rgb.map((c) => {
+        const v = c / 255;
+        return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+    };
+    const ratio = (a, b) => {
+      const l1 = relLum(parseRgb(a));
+      const l2 = relLum(parseRgb(b));
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
+    const blueRgb = parseRgb(adjBlueDos);
+    assert.ok(ratio(adjBlueDos, "#22252a") >= 4.75, `expected readable contrast >= 4.75, got ${ratio(adjBlueDos, "#22252a")}`);
+    assert.ok(blueRgb[2] > blueRgb[1] && blueRgb[1] > blueRgb[0], `adjusted blue must stay sky-blue, got ${adjBlueDos}`);
+
+    /* Уже читаемые цвета не трогаем */
+    assert.equal(webappLogic.adjustTextColorForBg("#00ffff", "#22252a", 4.8), "#00ffff");
+    assert.equal(webappLogic.adjustTextColorForBg("#0000ff", "#ffffff", 4.8), "#0000ff");
+
+    /* Светлая тема (jURQ): жёлтый и циан затемняются до читаемого контраста */
+    const adjYellowLight = webappLogic.adjustTextColorForBg("#ffff00", "#ffffff", 4.8);
+    const adjCyanLight = webappLogic.adjustTextColorForBg("#00ffff", "#ffffff", 4.8);
+    assert.ok(ratio(adjYellowLight, "#ffffff") >= 4.75);
+    assert.ok(ratio(adjCyanLight, "#ffffff") >= 4.75);
+
+    /* high_contrast (AAA 7.0) */
+    const adjBlueHc = webappLogic.adjustTextColorForBg("#0000ff", "#000000", 7.0);
+    assert.ok(ratio(adjBlueHc, "#000000") >= 6.95);
+
+    /* 2. Режимы fit / fit-w / fit-h в logic.mjs и decor.mjs + resetView() */
+    assert.equal(
+      webappLogic.resolveDecorRenderMode({ manualDecorMode: "fit-w", screen: { scene: { w: 1000, h: 700 } } }),
+      "fit-w"
+    );
+    assert.equal(
+      webappLogic.resolveDecorRenderMode({ manualDecorMode: "fit-h", screen: { scene: { w: 1000, h: 700 } } }),
+      "fit-h"
+    );
+
+    const decorMod = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "decor.mjs")).href);
+    function makeMockNode(tag, cw = 400, ch = 800) {
+      const classes = new Set();
+      return {
+        tagName: String(tag).toUpperCase(),
+        style: {},
+        dataset: {},
+        children: [],
+        parentNode: null,
+        clientWidth: cw,
+        clientHeight: ch,
+        scrollLeft: 0,
+        scrollTop: 0,
+        get className() { return Array.from(classes).join(" "); },
+        set className(v) {
+          classes.clear();
+          for (const c of String(v || "").split(/\s+/).filter(Boolean)) classes.add(c);
+        },
+        classList: {
+          add: (...xs) => xs.forEach((x) => classes.add(x)),
+          remove: (...xs) => xs.forEach((x) => classes.delete(x)),
+          contains: (x) => classes.has(x),
+          toggle: (x, f) => { const on = f === undefined ? !classes.has(x) : Boolean(f); if (on) classes.add(x); else classes.delete(x); return on; },
+        },
+        setAttribute() {},
+        removeAttribute() {},
+        addEventListener() {},
+        appendChild(chNode) { if (chNode.parentNode) chNode.remove(); chNode.parentNode = this; this.children.push(chNode); return chNode; },
+        append(...list) { for (const c of list) this.appendChild(c); },
+        insertBefore(chNode, ref) { if (chNode.parentNode) chNode.remove(); chNode.parentNode = this; const i = ref ? this.children.indexOf(ref) : -1; if (i >= 0) this.children.splice(i, 0, chNode); else this.children.push(chNode); return chNode; },
+        remove() { if (!this.parentNode) return; const i = this.parentNode.children.indexOf(this); if (i >= 0) this.parentNode.children.splice(i, 1); this.parentNode = null; },
+      };
+    }
+    const mockDoc = {
+      body: makeMockNode("body"),
+      createElement: (t) => makeMockNode(t),
+      createTextNode: (t) => ({ nodeType: 3, textContent: String(t || ""), remove() {} }),
+    };
+    /* Портретный экран 400×800 и альбомный скин 1000×700 */
+    const stage = makeMockNode("main", 400, 800);
+    const log = makeMockNode("div");
+    stage.appendChild(log);
+    const ctrl = decorMod.createDecorController({
+      elStage: stage,
+      elLog: log,
+      elLibrary: null,
+      assetResolver: { resolveUrl: () => "" },
+      doc: mockDoc,
+    });
+    const scr = { scene: { w: 1000, h: 700, textpane: [20, 55, 760, 525] }, decors: [] };
+
+    ctrl.render(scr, "fit");
+    const scrollEl = stage.children[0];
+    const worldEl = scrollEl.children[0].children[0];
+    assert.equal(worldEl.style.transform, "scale(0.4)", "fit on 400x800 for 1000x700 must scale to 0.4");
+
+    ctrl.render(scr, "fit-h");
+    assert.equal(worldEl.style.transform, `scale(${800 / 700})`, "fit-h must fill viewport height");
+
+    ctrl.render(scr, "fit-w");
+    assert.equal(worldEl.style.transform, "scale(0.4)", "fit-w must fill viewport width");
+
+    /* toggleFit в fit-h переключает 1:1 и возвращает обратно в fit-h */
+    ctrl.render(scr, "fit-h");
+    ctrl.toggleFit();
+    assert.equal(ctrl.getMode(), "canvas");
+    assert.equal(worldEl.style.transform, "scale(1)");
+    ctrl.toggleFit();
+    assert.equal(ctrl.getMode(), "fit-h");
+
+    /* resetView() сбрасывает прокрутку и заново вписывает активный режим */
+    scrollEl.scrollLeft = 240;
+    scrollEl.scrollTop = 180;
+    ctrl.resetView();
+    assert.equal(scrollEl.scrollLeft, 0);
+    assert.equal(scrollEl.scrollTop, 0);
+    assert.equal(worldEl.style.transform, `scale(${800 / 700})`);
+    ctrl.clear();
+
+    const html = fs.readFileSync(path.join(ROOT_DIR, "webapp", "index.html"), "utf8");
+    const appSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "app.mjs"), "utf8");
+    const ovSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "overlays.mjs"), "utf8");
+    assert.ok(html.includes('id="mi-reset-view"') && html.includes('data-act="reset-view"'), "≡ menu must expose Сброс вида toggle");
+    assert.ok(ovSrc.includes('act === "reset-view"') && appSrc.includes("decorCtrl.resetView()") && appSrc.includes("refreshInlineTextColors()"), "app/overlays must wire resetView on transitions and live inline text auto-contrast");
 });
 });

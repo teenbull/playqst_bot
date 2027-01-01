@@ -46,6 +46,7 @@ export function createOverlaysController({
   onToggleTopBar,
   onToggleAutofit,
   onToggleFitScale = null,
+  onToggleResetView = null,
   onToggleIndent,
   onToggleHotkeys = null,
   onToggleJoin = null,
@@ -1014,6 +1015,8 @@ export function createOverlaysController({
       onToggleAutofit?.();
     } else if (act === "fit11") {
       onToggleFitScale?.();
+    } else if (act === "reset-view") {
+      onToggleResetView?.();
     } else if (act === "indent") {
       onToggleIndent?.();
     } else if (act === "hotkeys") {

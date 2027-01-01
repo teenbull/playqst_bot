@@ -3,7 +3,9 @@
  * Загружается динамически через import("./decor.mjs") только когда в экране есть decors[] или scene.
  *
  * Режимы отображения сцены:
- * - "fit": фиксированный холст W×H (skin.xml или 800×600), пропорционально вписанный по минимальной стороне экрана.
+ * - "fit": фиксированный холст W×H (skin.xml или 800×600), вписанный целиком по минимальной стороне экрана.
+ * - "fit-w": фиксированный холст W×H, вписанный по ширине экрана (вертикальный скролл).
+ * - "fit-h": фиксированный холст W×H, вписанный по высоте экрана (горизонтальный скролл).
  * - "canvas": фиксированный холст W×H в оригинальном размере 1:1 со скроллом и 2-пальцевым pinch-zoom.
  * - "adaptive": слои декораторов над/под #log в реальных CSS-размерах экрана.
  * - "off": скин и декораторы отключены, обычный текстовый режим.
@@ -123,7 +125,8 @@ export function createDecorController({
   caf = typeof globalThis.cancelAnimationFrame === "function" ? globalThis.cancelAnimationFrame.bind(globalThis) : null,
   nowFn = () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
 }) {
-  let activeMode = "off"; // "off" | "canvas" | "adaptive"
+  let activeMode = "off"; // "off" | "fit" | "fit-w" | "fit-h" | "canvas" | "adaptive"
+  let lastFitMode = "fit"; // "fit" | "fit-w" | "fit-h"
   let canvasW = 800;
   let canvasH = 600;
   let fitted = true;
@@ -167,8 +170,12 @@ export function createDecorController({
   let suppressNextClickUntil = 0;
   let ptrBound = false;
 
+  function isFitMode(m = activeMode) {
+    return m === "fit" || m === "fit-w" || m === "fit-h";
+  }
+
   function isWorldMode(m = activeMode) {
-    return m === "canvas" || m === "fit";
+    return m === "canvas" || isFitMode(m);
   }
 
   function clientToWorld(clientX, clientY) {
@@ -321,13 +328,17 @@ export function createDecorController({
     syncLayerAnimClass(Boolean(rafId));
   }
 
-  function computeFitScale() {
+  function computeFitScale(mode = activeMode) {
     if (!elStage || canvasW <= 0 || canvasH <= 0) return 1;
     const winW = typeof window !== "undefined" ? window.innerWidth : 360;
     const winH = typeof window !== "undefined" ? window.innerHeight : 500;
     const availW = Math.max(160, elStage.clientWidth || winW || 360);
     const availH = Math.max(160, elStage.clientHeight || winH || 500);
-    const s = Math.min(availW / canvasW, availH / canvasH);
+    const m = isFitMode(mode) ? mode : lastFitMode;
+    let s;
+    if (m === "fit-w") s = availW / canvasW;
+    else if (m === "fit-h") s = availH / canvasH;
+    else s = Math.min(availW / canvasW, availH / canvasH);
     return clamp(s, 0.2, 3);
   }
 
@@ -420,11 +431,13 @@ export function createDecorController({
       if (ev.touches.length === 2 && pinchStartDist > 10) {
         ev.preventDefault();
         const dist = touchDist(ev.touches[0], ev.touches[1]);
-        const fitS = computeFitScale();
-        const maxS = Math.max(1.5, fitS * 3);
-        const nextS = clamp(pinchStartScale * (dist / pinchStartDist), fitS, maxS);
-        pinchScale = Math.abs(nextS - fitS) < 0.02 ? 0 : nextS;
-        if (pinchScale === 0) fitted = true;
+        const baseFitS = computeFitScale("fit");
+        const modeFitS = computeFitScale();
+        const minS = Math.min(baseFitS, modeFitS);
+        const maxS = Math.max(1.5, Math.max(baseFitS, modeFitS) * 3);
+        const nextS = clamp(pinchStartScale * (dist / pinchStartDist), minS, maxS);
+        pinchScale = Math.abs(nextS - modeFitS) < 0.02 ? 0 : nextS;
+        if (pinchScale === 0) fitted = isFitMode();
         else fitted = false;
         applyCanvasScale();
         const rect = scrollEl.getBoundingClientRect();
@@ -914,7 +927,7 @@ export function createDecorController({
   }
 
   function render(screen, mode = "off") {
-    const nextMode = (mode === "fit" || mode === "canvas" || mode === "adaptive") ? mode : "off";
+    const nextMode = (mode === "fit" || mode === "fit-w" || mode === "fit-h" || mode === "canvas" || mode === "adaptive") ? mode : "off";
     if (nextMode === "off") {
       clear();
       return;
@@ -928,12 +941,13 @@ export function createDecorController({
     if (isWorldMode(nextMode)) {
       const nextW = (scene && Number(scene.w) > 0) ? Math.round(scene.w) : 800;
       const nextH = (scene && Number(scene.h) > 0) ? Math.round(scene.h) : 600;
+      if (isFitMode(nextMode)) lastFitMode = nextMode;
       const modeChanged = activeMode !== nextMode;
       const dimsChanged = modeChanged || nextW !== canvasW || nextH !== canvasH;
       canvasW = nextW;
       canvasH = nextH;
       if (dimsChanged) {
-        fitted = (nextMode === "fit");
+        fitted = isFitMode(nextMode);
         pinchScale = 0;
       }
       activeMode = nextMode;
@@ -1028,9 +1042,21 @@ export function createDecorController({
     if (!isWorldMode()) return false;
     pinchScale = 0;
     fitted = !fitted;
-    activeMode = fitted ? "fit" : "canvas";
+    activeMode = fitted ? lastFitMode : "canvas";
     applyCanvasScale();
     if (fitted && canvasScrollEl) {
+      canvasScrollEl.scrollLeft = 0;
+      canvasScrollEl.scrollTop = 0;
+    }
+    return true;
+  }
+
+  function resetView() {
+    if (!isWorldMode()) return false;
+    pinchScale = 0;
+    fitted = isFitMode();
+    applyCanvasScale();
+    if (canvasScrollEl) {
       canvasScrollEl.scrollLeft = 0;
       canvasScrollEl.scrollTop = 0;
     }
@@ -1050,6 +1076,7 @@ export function createDecorController({
     hasDraggable = false;
     hasHoverable = false;
     activeMode = "off";
+    lastFitMode = "fit";
     lastScene = null;
     clearButtonFrame(true);
     syncPointerListeners(false);
@@ -1067,6 +1094,7 @@ export function createDecorController({
     syncTheme,
     setPaused,
     toggleFit,
+    resetView,
     onResize,
     getMode: () => activeMode,
     isCanvasActive: () => isWorldMode(),

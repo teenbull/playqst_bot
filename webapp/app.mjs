@@ -15,6 +15,7 @@ import {
   detectEnding,
   extractScreenEffects,
   extractScreenHookSfx,
+  adjustTextColorForBg,
   isValidCssHexColor,
   isValidQuestUrl,
   mapUrqlStyleToCss,
@@ -76,6 +77,7 @@ const elMiTheme = document.getElementById("mi-theme");
 const elMiTopBar = document.getElementById("mi-topbar");
 const elMiAutofit = document.getElementById("mi-autofit");
 const elMiFit = document.getElementById("mi-fit");
+const elMiResetView = document.getElementById("mi-reset-view");
 const elMiIndent = document.getElementById("mi-indent");
 const elMiHotkeys = document.getElementById("mi-hotkeys");
 const elMiJoin = document.getElementById("mi-join");
@@ -165,6 +167,11 @@ function syncFitButtonUI(overflows) {
   if (elMiFit) {
     elMiFit.classList.toggle("hidden", !available);
     setToggleUi(elMiFit, isOneToOne);
+  }
+  if (elMiResetView) {
+    const showReset = inGame && canvasFitState.active;
+    elMiResetView.classList.toggle("hidden", !showReset);
+    setToggleUi(elMiResetView, prefs.resetView);
   }
   if (!elFitBtn) return;
   const showBtn = available && overlays.isToolsOpen();
@@ -454,8 +461,12 @@ function syncDecorMenuUI(screen = curScreen) {
   if (!show) return;
   const eff = getEffectiveDecorMode(screen);
   const effLbl = eff === "fit"
-    ? "Вписать"
-    : (eff === "canvas" ? getSceneDimsLabel(screen) : (eff === "adaptive" ? "Адаптивный" : "Без скина"));
+    ? "Целиком"
+    : (eff === "fit-w"
+      ? "По ширине"
+      : (eff === "fit-h"
+        ? "По высоте"
+        : (eff === "canvas" ? getSceneDimsLabel(screen) : (eff === "adaptive" ? "Адаптивный" : "Без скина"))));
   if (!manualDecorMode) {
     elMiDecor.textContent = `Авто (${effLbl})`;
   } else {
@@ -528,7 +539,7 @@ function syncAdaptiveViewport(triggerOnResize = false, screenHint = curScreen) {
   if (!sess || libraryOpen) return;
   syncSessionSafeArea();
   const mode = getEffectiveDecorMode(screenHint);
-  if (mode === "canvas" || mode === "fit") return;
+  if (mode === "canvas" || mode === "fit" || mode === "fit-w" || mode === "fit-h") return;
   const w = Math.max(160, Math.round(elStage?.clientWidth || window.innerWidth || 800));
   const h = Math.max(160, Math.round(elStage?.clientHeight || window.innerHeight || 600));
   if (document.body.classList.contains("kb-open") && w === lastStableViewW) {
@@ -557,7 +568,7 @@ function ensureDecorController() {
           elLibrary,
           assetResolver,
           renderTextSegments: (targetEl, segs) => {
-            renderSegmentsInto(targetEl, { segments: segs }, { allowFallback: false });
+            renderSegmentsInto(targetEl, { segments: segs }, { allowFallback: false, autoContrast: false });
           },
           onEnsureCustomFont: ensureCustomFont,
           onAction: (actionId, caption, isMenu) => {
@@ -795,6 +806,7 @@ function applyPrefs(themeOverride = "") {
   elMiTheme.textContent = info.label;
   setToggleUi(elMiTopBar, prefs.showTopBar);
   setToggleUi(elMiAutofit, prefs.autofit);
+  setToggleUi(elMiResetView, prefs.resetView);
   setToggleUi(elMiIndent, eff.indent);
   setToggleUi(elMiClip, prefs.clipLong);
   syncFullscreenMenuUI();
@@ -808,6 +820,7 @@ function applyPrefs(themeOverride = "") {
     } else if (info?.bg) {
       syncTelegramChromeColor(info.bg);
     }
+    refreshInlineTextColors();
   }
   if (!libraryOpen && sess) {
     scheduleOverflowFitCheck();
@@ -867,7 +880,32 @@ function clearTimers() {
   }
 }
 
-function buildStyledSpan(text, fmt, url, sg = null) {
+function getEffectiveLogContrastContext() {
+  const th = document.documentElement.dataset.theme || prefs.theme || "urq_dos";
+  if (th === "high_contrast") return { bg: "#000000", minContrast: 7.0 };
+  if (decorCtrl?.isCanvasActive?.() && isValidCssHexColor(curScreen?.scene?.textpane_bgcolor)) {
+    return { bg: curScreen.scene.textpane_bgcolor.trim(), minContrast: 4.8 };
+  }
+  if (appliedUrqlCssVars.has("--bg") && isValidCssHexColor(curScreen?.style?.style_colors_bgcolor)) {
+    return { bg: curScreen.style.style_colors_bgcolor.trim(), minContrast: 4.8 };
+  }
+  const info = THEMES.find((t) => t.id === th) || THEMES[0];
+  return { bg: info?.bg || "#22252a", minContrast: 4.8 };
+}
+
+function refreshInlineTextColors() {
+  if (!elLog) return;
+  const { bg, minContrast } = getEffectiveLogContrastContext();
+  for (const el of elLog.querySelectorAll("[data-raw-color]")) {
+    const rawFg = el.dataset.rawColor;
+    if (!rawFg) continue;
+    const rawBg = el.dataset.rawBg;
+    const effBg = (rawBg && isValidCssHexColor(rawBg)) ? rawBg : bg;
+    el.style.color = adjustTextColorForBg(rawFg, effBg, minContrast);
+  }
+}
+
+function buildStyledSpan(text, fmt, url, sg = null, { autoContrast = true } = {}) {
   let node = document.createTextNode(text);
   if (fmt & FMT.CODE) {
     const el = document.createElement("code");
@@ -906,12 +944,21 @@ function buildStyledSpan(text, fmt, url, sg = null) {
   }
   if (sg && (sg.color || sg.color_token || sg.bg || sg.size || sg.size_rel || sg.font || sg.outline || sg.shadow)) {
     const span = document.createElement("span");
+    const hasBg = Boolean(sg.bg && isValidCssHexColor(sg.bg));
     if (sg.color && isValidCssHexColor(sg.color)) {
-      span.style.color = sg.color;
+      if (autoContrast) {
+        const { bg, minContrast } = getEffectiveLogContrastContext();
+        const effBg = hasBg ? sg.bg.trim() : bg;
+        span.dataset.rawColor = sg.color.trim();
+        if (hasBg) span.dataset.rawBg = sg.bg.trim();
+        span.style.color = adjustTextColorForBg(sg.color.trim(), effBg, minContrast);
+      } else {
+        span.style.color = sg.color;
+      }
     } else if (sg.color_token === "accent" || sg.color_token === "muted" || sg.color_token === "error") {
       span.classList.add(`u-tok-${sg.color_token}`);
     }
-    if (sg.bg && isValidCssHexColor(sg.bg)) {
+    if (hasBg) {
       span.classList.add("u-has-bg");
       span.style.backgroundColor = sg.bg;
     }
@@ -982,7 +1029,7 @@ function createImageEl(rel, imgRect = null, { align = "", alpha = 0 } = {}) {
   return outEl;
 }
 
-function renderSegmentsInto(container, screen, { allowFallback = true, joinLines = 0 } = {}) {
+function renderSegmentsInto(container, screen, { allowFallback = true, joinLines = 0, autoContrast = true } = {}) {
   const hasSegs = Array.isArray(screen?.segments) && screen.segments.length > 0;
   let segs = null;
   if (hasSegs) {
@@ -1070,7 +1117,7 @@ function renderSegmentsInto(container, screen, { allowFallback = true, joinLines
         if (restChunk) lineEl.dataset.hasContent = "1";
       }
       if (!restChunk) continue;
-      const styled = buildStyledSpan(restChunk, Number(sg.fmt) || 0, isLink ? "" : sg.url, sg);
+      const styled = buildStyledSpan(restChunk, Number(sg.fmt) || 0, isLink ? "" : sg.url, sg, { autoContrast });
       if (isLink) {
         lineEl.classList.add("u-has-links");
         if (!curLinkEl || curLinkIdx !== lidx || curLinkEl.parentNode !== lineEl) {
@@ -1463,11 +1510,23 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
   syncInventoryUI({ skipFitCheck: true });
 
   if (!libraryOpen) {
-    const scrollTarget = decorCtrl?.isCanvasActive?.() ? elLog : elStage;
+    const inCanvas = Boolean(decorCtrl?.isCanvasActive?.());
+    if (inCanvas && !isInitial && !isPauseTick && !isMenuOp && prefs.resetView) {
+      decorCtrl.resetView();
+    }
+    const scrollTarget = inCanvas ? elLog : elStage;
     if (cleared || isInitial) {
       if (!isPauseTick || !overlays.getSheetKind()) scrollTarget.scrollTop = 0;
     } else if (!sameFlow) {
-      turnEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (inCanvas) {
+        if (typeof elLog.scrollTo === "function") {
+          elLog.scrollTo({ top: turnEl.offsetTop, behavior: "smooth" });
+        } else {
+          elLog.scrollTop = turnEl.offsetTop;
+        }
+      } else {
+        turnEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
     }
   }
   requestAnimationFrame(() => overlays.syncGamePillUI());
@@ -2008,6 +2067,11 @@ const overlays = createOverlaysController({
     syncToolsUI();
   },
   onToggleFitScale: () => toggleFitScale(),
+  onToggleResetView: () => {
+    prefs.resetView = !prefs.resetView;
+    savePrefs();
+    setToggleUi(elMiResetView, prefs.resetView);
+  },
   onToggleIndent: () => {
     const curEff = resolveEffectiveGameSettings({
       game: curGame,
@@ -2061,7 +2125,7 @@ const overlays = createOverlaysController({
       manualDecorMode: "",
       screen: curScreen,
     });
-    const order = ["", "fit", "canvas", "adaptive", "off"].filter((m) => !m || m !== autoMode);
+    const order = ["", "fit", "fit-w", "fit-h", "canvas", "adaptive", "off"].filter((m) => !m || m !== autoMode);
     const cur = order.includes(manualDecorMode) ? manualDecorMode : "";
     const idx = order.indexOf(cur);
     manualDecorMode = order[(idx + 1) % order.length];
@@ -2222,6 +2286,7 @@ function prepareGameSwitch() {
   elInvBtn?.classList.add("hidden");
   elFitBtn?.classList.add("hidden");
   elMiFit?.classList.add("hidden");
+  elMiResetView?.classList.add("hidden");
   syncToolsUI();
   elStage.scrollTop = 0;
   syncBackButton();

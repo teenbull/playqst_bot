@@ -384,7 +384,7 @@ export function resolveEffectiveGameSettings({
   const rawDm = String((!inLibrary && game ? resolveSettingRule(game.decorMode, screen, "auto") : "auto") || "auto")
     .trim()
     .toLowerCase();
-  const decorMode = (rawDm === "fit" || rawDm === "adaptive" || rawDm === "canvas" || rawDm === "off") ? rawDm : "auto";
+  const decorMode = (rawDm === "fit" || rawDm === "fit-w" || rawDm === "fit-h" || rawDm === "adaptive" || rawDm === "canvas" || rawDm === "off") ? rawDm : "auto";
 
   const btnLayout = !inLibrary && game ? normalizeBtnLayout(resolveSettingRule(game.btnLayout, screen, "")) : "";
   const sanAl = (v) => {
@@ -616,6 +616,94 @@ function contrastRatioHex(fgHex, bgHex) {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
+function rgbToHsl(r, g, b) {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h;
+  if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
+  else if (max === gn) h = (bn - rn) / d + 2;
+  else h = (rn - gn) / d + 4;
+  return [h * 60, s, l];
+}
+
+function hslToRgb(h, s, l) {
+  const hn = ((h % 360) + 360) % 360;
+  if (s <= 0) {
+    const v = Math.round(clamp(l, 0, 1) * 255);
+    return [v, v, v];
+  }
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((hn / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r1 = 0;
+  let g1 = 0;
+  let b1 = 0;
+  if (hn < 60) [r1, g1, b1] = [c, x, 0];
+  else if (hn < 120) [r1, g1, b1] = [x, c, 0];
+  else if (hn < 180) [r1, g1, b1] = [0, c, x];
+  else if (hn < 240) [r1, g1, b1] = [0, x, c];
+  else if (hn < 300) [r1, g1, b1] = [x, 0, c];
+  else [r1, g1, b1] = [c, 0, x];
+  return [
+    Math.round(clamp(r1 + m, 0, 1) * 255),
+    Math.round(clamp(g1 + m, 0, 1) * 255),
+    Math.round(clamp(b1 + m, 0, 1) * 255),
+  ];
+}
+
+function rgbToHex(rgb) {
+  return "#" + rgb.map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0")).join("");
+}
+
+export function adjustTextColorForBg(fgHex, bgHex, minContrast = 4.8) {
+  if (!isValidCssHexColor(fgHex) || !isValidCssHexColor(bgHex)) return fgHex;
+  const fg = parseHexRgb(fgHex);
+  const bg = parseHexRgb(bgHex);
+  if (!fg || !bg) return fgHex;
+  const bgLum = relativeLuminance(bg);
+  const fgLum = relativeLuminance(fg);
+  const curRatio = (Math.max(fgLum, bgLum) + 0.05) / (Math.min(fgLum, bgLum) + 0.05);
+  if (curRatio >= minContrast) return fgHex;
+
+  const darkBg = bgLum < 0.35;
+  let [h, s, l] = rgbToHsl(fg[0], fg[1], fg[2]);
+
+  // Чистый синий на тёмном фоне при простом высветлении уходит в сиреневый — смещаем к терминальному синему
+  if (darkBg && s > 0.35 && h >= 220 && h <= 260) {
+    h = 212;
+    s = Math.min(s, 0.92);
+  } else if (!darkBg && s > 0.45 && h >= 48 && h <= 72) {
+    // Чистый жёлтый на светлом фоне при затемнении уходит в грязно-оливковый — уводим в читаемую охру
+    h = 40;
+  }
+
+  let lo = darkBg ? l : 0.04;
+  let hi = darkBg ? 0.96 : l;
+  let bestRgb = hslToRgb(h, s, darkBg ? hi : lo);
+  for (let i = 0; i < 12; ++i) {
+    const mid = (lo + hi) * 0.5;
+    const cand = hslToRgb(h, s, mid);
+    const cLum = relativeLuminance(cand);
+    const ratio = (Math.max(cLum, bgLum) + 0.05) / (Math.min(cLum, bgLum) + 0.05);
+    if (ratio >= minContrast) {
+      bestRgb = cand;
+      if (darkBg) hi = mid;
+      else lo = mid;
+    } else {
+      if (darkBg) lo = mid;
+      else hi = mid;
+    }
+  }
+  return rgbToHex(bestRgb);
+}
+
 const UNPAIRED_TEXT_BG_CHECK = Object.freeze({
   style_colors_textcolor: { pairKey: "style_colors_bgcolor", surface: "bg" },
   style_buttons_text_normal: { pairKey: "style_buttons_bg_normal", surface: "btnBg" },
@@ -718,7 +806,7 @@ export function resolveDecorRenderMode({
   const gameDef = String(gameDecorMode || "auto").trim().toLowerCase();
   const chosen = (manual && manual !== "auto") ? manual : (gameDef || "auto");
   if (!hasAny || chosen === "off") return "off";
-  if (chosen === "fit") return "fit";
+  if (chosen === "fit" || chosen === "fit-w" || chosen === "fit-h") return chosen;
   if (chosen === "canvas") return "canvas";
   if (chosen === "adaptive") return "adaptive";
   return hasSkinCanvas ? "fit" : "adaptive";
