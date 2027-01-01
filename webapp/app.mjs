@@ -4,7 +4,6 @@
  */
 
 import {
-  BAR_STYLES,
   BTN_LAYOUTS,
   FMT,
   TAG_CLOUD_MODES,
@@ -78,7 +77,6 @@ const elMiTheme = document.getElementById("mi-theme");
 const elMiFontReset = document.getElementById("mi-font-reset");
 const elMiTopBar = document.getElementById("mi-topbar");
 const elMiBar = document.getElementById("mi-bar");
-const elMiBarStyle = document.getElementById("mi-barstyle");
 const elMiAutofit = document.getElementById("mi-autofit");
 const elMiFit = document.getElementById("mi-fit");
 const elMiResetView = document.getElementById("mi-reset-view");
@@ -261,7 +259,6 @@ let curInv = { items: [], global_actions: [] };
 let activeTimer = null;
 let userPickedTheme = false;
 let userPickedIndent = false;
-let userPickedBarStyle = false;
 let userPickedBottomBar = false;
 let userJoinLines = null; // null = follow game/loc rule, true/false = manual toggle
 let curTurnEl = null;
@@ -810,7 +807,6 @@ function syncLocSettings(screen = curScreen) {
     prefs,
     userPickedTheme,
     userPickedIndent,
-    userPickedBarStyle,
     userPickedBottomBar,
     manualOverflow,
     inLibrary: libraryOpen,
@@ -819,8 +815,18 @@ function syncLocSettings(screen = curScreen) {
     if (eff.cols) elLog.style.setProperty("--col-max", `${eff.cols}ch`);
     else elLog.style.removeProperty("--col-max");
   }
-  document.documentElement.classList.toggle("clip-long", Boolean(eff.clipLong));
-  document.documentElement.classList.toggle("text-indent", Boolean(eff.indent));
+  const root = document.documentElement;
+  root.classList.toggle("clip-long", Boolean(eff.clipLong));
+  root.classList.toggle("text-indent", Boolean(eff.indent));
+  root.classList.toggle("hide-bottombar", !libraryOpen && Boolean(eff.barHide));
+  if (!libraryOpen && eff.barColor) {
+    root.style.setProperty("--bar-color", eff.barColor);
+    root.classList.add("has-bar-color");
+  } else {
+    root.style.removeProperty("--bar-color");
+    root.classList.remove("has-bar-color");
+  }
+  setToggleUi(elMiBar, !eff.barHide);
   setToggleUi(elMiIndent, eff.indent);
   setToggleUi(elMiHotkeys, getEffectiveHotkeyPos(screen, eff) !== "off");
   syncBtnLayoutUI(screen, eff);
@@ -832,24 +838,17 @@ function applyPrefs(themeOverride = "") {
   const eff = syncLocSettings(curScreen);
   const th = themeOverride && THEMES.some((t) => t.id === themeOverride) ? themeOverride : eff.theme;
   document.documentElement.dataset.theme = th;
-  document.documentElement.dataset.barStyle = libraryOpen ? "auto" : (eff.barStyle || "auto");
   document.documentElement.style.setProperty("--font-scale", String(eff.fontScale));
   document.documentElement.classList.toggle("show-topbar", Boolean(prefs.showTopBar));
-  document.documentElement.classList.toggle("hide-bottombar", !libraryOpen && !eff.showBottomBar);
   elTopBar?.setAttribute("aria-hidden", prefs.showTopBar ? "false" : "true");
   const info = THEMES.find((t) => t.id === th) || THEMES[0];
   elMiTheme.textContent = info.label;
-  if (elMiBarStyle) {
-    const binfo = BAR_STYLES.find((b) => b.id === eff.barStyle) || BAR_STYLES[0];
-    elMiBarStyle.textContent = binfo.label;
-  }
   if (elMiFontReset) {
     const pct = Math.round((prefs.fontScale || 1) * 100);
     elMiFontReset.textContent = `${pct}%`;
     elMiFontReset.classList.toggle("is-default", pct === 100);
   }
   setToggleUi(elMiTopBar, prefs.showTopBar);
-  setToggleUi(elMiBar, eff.showBottomBar);
   setToggleUi(elMiAutofit, prefs.autofit);
   setToggleUi(elMiResetView, prefs.resetView);
   setToggleUi(elMiIndent, eff.indent);
@@ -2129,21 +2128,12 @@ const overlays = createOverlaysController({
       prefs,
       userPickedTheme,
       userPickedIndent,
-      userPickedBarStyle,
       userPickedBottomBar,
       manualOverflow,
       inLibrary: libraryOpen,
     });
     userPickedBottomBar = true;
-    prefs.showBottomBar = !curEff.showBottomBar;
-    savePrefs();
-    applyPrefs(document.documentElement.dataset.theme);
-  },
-  onCycleBarStyle: () => {
-    const cur = document.documentElement.dataset.barStyle || prefs.barStyle || "auto";
-    const idx = BAR_STYLES.findIndex((b) => b.id === cur);
-    userPickedBarStyle = true;
-    prefs.barStyle = BAR_STYLES[(idx + 1) % BAR_STYLES.length].id;
+    prefs.showBottomBar = Boolean(curEff.barHide);
     savePrefs();
     applyPrefs(document.documentElement.dataset.theme);
   },
@@ -2366,7 +2356,6 @@ function prepareGameSwitch() {
   undoStack.clear();
   userPickedTheme = false;
   userPickedIndent = false;
-  userPickedBarStyle = false;
   userPickedBottomBar = false;
   userPickedHotkeys = false;
   userJoinLines = null;
@@ -2549,10 +2538,7 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
   undoStack.clear();
   if (switchingGame) userPickedTheme = false;
   userPickedIndent = false;
-  if (switchingGame) {
-    userPickedBarStyle = false;
-    userPickedBottomBar = false;
-  }
+  if (switchingGame) userPickedBottomBar = false;
   userPickedHotkeys = false;
   userJoinLines = null;
   manualOverflow = false;

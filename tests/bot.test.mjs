@@ -503,11 +503,11 @@ describe("webapp/storage.mjs (prefs, marks, local/remote saves)", () => {
     st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "high_contrast", fontScale: 1.2 }));
     assert.equal(webappStorage.loadPrefs(st).theme, "high_contrast");
 
-    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true, autofit: true, indent: true, showTopBar: false, showBottomBar: false, barStyle: "bare_dark", muted: true, hotkeys: true, resetView: false, cloudMode: "alpha" }));
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true, autofit: true, indent: true, showTopBar: false, showBottomBar: false, barStyle: "bare_dark", muted: true, hotkeys: true, resetView: false, cloudMode: "alpha" });
+    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true, autofit: true, indent: true, showTopBar: false, showBottomBar: false, muted: true, hotkeys: true, resetView: false, cloudMode: "alpha" }));
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true, autofit: true, indent: true, showTopBar: false, showBottomBar: false, muted: true, hotkeys: true, resetView: false, cloudMode: "alpha" });
 
     st.setItem(webappStorage.PREFS_KEY, "{broken");
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, showBottomBar: true, barStyle: "auto", muted: false, hotkeys: false, resetView: true, cloudMode: "hill" });
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, showBottomBar: true, muted: false, hotkeys: false, resetView: true, cloudMode: "hill" });
 
     const marks = webappStorage.createMarksStore(st);
     const game = { id: "hamster1", completed: true };
@@ -2971,7 +2971,8 @@ it("supports fit/fit-w/fit-h skin modes, resetView on transitions and perceptual
     ctrl2.clear();
 
     assert.match(css, /\.u-canvas-world\s*\{[^}]*--font-scale:\s*1;/, "fixed skin canvas must lock --font-scale to 1 so user font % does not break skin layout");
-    assert.ok(css.includes("rgba(18, 20, 24, 0.34)") && css.includes("border-radius: 8px;") && css.includes("backdrop-filter: blur(6px)"), "skin canvas floating controls must use subtle rounded-square (8px) smoked-glass chrome");
+    assert.ok(!css.includes("top: -2px;"), "jurq .u-link must not shift top:-2px on hover (causes hover jitter and missed clicks)");
+  assert.ok(css.includes("html[data-theme] .log.u-canvas-textpane .u-link:hover") && css.includes("background: transparent;"), "skin canvas links must stay clean without hover highlight box");
     assert.ok(css.includes(".log.u-canvas-textpane.u-tp-passthrough") && css.includes("var(--u-ib-x2,") && css.includes("var(--u-ib-x3,"), "CSS must support textpane passthrough and 4-state IMGBUTTON hover/active/disabled sprites");
     assert.ok(appSrc.includes('ws.appendChild(buildStyledSpan(wsMatch[0], Number(sg.fmt) || 0, "", sg, { autoContrast: false }))'), "leading whitespace must inherit segment font/size for accurate drop-cap alignment");
 
@@ -3060,31 +3061,32 @@ it("supports fit/fit-w/fit-h skin modes, resetView on transitions and perceptual
     assert.equal(log3.classList.contains("u-tp-passthrough"), false, "scrollable textpane must keep pointer events for scrolling");
     ctrl3.clear();
 
-    /* 6. Центрирование пилюли, 5 стилей панели (barStyle) и скрытие панели с рабочим Esc */
-    assert.deepEqual(
-      webappLogic.BAR_STYLES.map((b) => b.id),
-      ["auto", "dark", "light", "bare_dark", "bare_light"]
-    );
+    /* 6. Центрирование пилюли, простой bar_color = 0xAARRGGBB и bar_hide = 1 с рабочим Esc */
+    assert.equal(webappLogic.parseUrqColorCss("0x602a1b10"), "#2a1b1060");
+    assert.equal(webappLogic.parseUrqColorCss("0x00000000"), "#00000000");
+    assert.equal(webappLogic.parseUrqColorCss(0), "#00000000");
+    assert.equal(webappLogic.parseUrqColorCss("0xff2a1b10"), "#2a1b10");
+    assert.equal(webappLogic.parseUrqColorCss("#2a1b1060"), "#2a1b1060");
     const effBar = webappLogic.resolveEffectiveGameSettings({
-      game: { id: "g", barStyle: "bare_dark", bottomBar: false },
-      prefs: { barStyle: "auto", showBottomBar: true },
+      game: { id: "g", bar_color: "0x552a1b10", bar_hide: true },
+      screen: { ui: { bar_color: "#ffffff40", bar_hide: false } },
+      prefs: { showBottomBar: true },
     });
-    assert.equal(effBar.barStyle, "bare_dark");
-    assert.equal(effBar.showBottomBar, false);
-    const effBarUser = webappLogic.resolveEffectiveGameSettings({
-      game: { id: "g", barStyle: "bare_dark", bottomBar: false },
-      prefs: { barStyle: "light", showBottomBar: true },
-      userPickedBarStyle: true,
-      userPickedBottomBar: true,
+    assert.equal(effBar.barColor, "#ffffff40", "URQL screen.ui.bar_color overrides catalog bar_color");
+    assert.equal(effBar.barHide, false, "URQL screen.ui.bar_hide overrides catalog bar_hide");
+    const effBarCat = webappLogic.resolveEffectiveGameSettings({
+      game: { id: "g", bar_color: "0x552a1b10", bar_hide: true },
+      prefs: { showBottomBar: true },
     });
-    assert.equal(effBarUser.barStyle, "light");
-    assert.equal(effBarUser.showBottomBar, true);
-    assert.ok("barStyle" in botApp.getMiniAppCatalog(0).games[0] && "bottomBar" in botApp.getMiniAppCatalog(0).games[0]);
+    assert.equal(effBarCat.barColor, "#2a1b1055");
+    assert.equal(effBarCat.barHide, true);
+    assert.ok("bar_color" in botApp.getMiniAppCatalog(0).games[0] && "bar_hide" in botApp.getMiniAppCatalog(0).games[0]);
 
     assert.ok(css.includes("grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);"), "bottombar must use symmetric 1fr auto 1fr grid so pill is dead-centered");
     assert.ok(css.includes("grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);"), "landscape bottombar must center pill symmetrically");
-    assert.ok(css.includes("html.hide-bottombar:not(.in-library) .fab-menu") && css.includes('html[data-bar-style="light"]') && css.includes('html[data-bar-style="bare_dark"]') && css.includes('html[data-bar-style="bare_light"]'), "style.css must define hide-bottombar (keeping #fab-menu usable via Esc) and all barStyle themes");
-    assert.ok(html.includes('id="mi-barstyle"') && html.includes('data-act="barstyle"') && html.includes('id="mi-bar"') && html.includes('data-act="bar"'), "index.html must expose Вид панели selector and Панель toggle");
-    assert.ok(ovSrc.includes('act === "bar"') && ovSrc.includes('act === "barstyle"'), "overlays.mjs must dispatch bar and barstyle actions");
+    assert.ok(css.includes("html.has-bar-color") && css.includes("html.hide-bottombar:not(.in-library) .fab-menu"), "style.css must support --bar-color and hide-bottombar with Esc menu");
+    assert.ok(!css.includes("data-bar-style") && !css.includes("pointer: coarse"), "no overengineered barStyle presets or mobile touch hacks");
+    assert.ok(!html.includes("mi-barstyle") && html.includes('id="mi-bar"') && html.includes('data-act="bar"'), "index.html keeps only simple Панель toggle");
+    assert.ok(ovSrc.includes('act === "bar"') && !ovSrc.includes("barstyle"), "overlays.mjs dispatches only simple bar toggle");
 });
 });

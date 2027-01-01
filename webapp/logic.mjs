@@ -318,17 +318,32 @@ export function normalizeHotkeyPos(raw) {
   return "";
 }
 
-export const BAR_STYLES = Object.freeze([
-  { id: "auto", label: "Авто" },
-  { id: "dark", label: "Тёмная" },
-  { id: "light", label: "Светлая" },
-  { id: "bare_dark", label: "Тёмные значки" },
-  { id: "bare_light", label: "Светлые значки" },
-]);
-
-export function normalizeBarStyle(raw) {
-  const s = String(raw || "").trim().toLowerCase();
-  return BAR_STYLES.some((b) => b.id === s) ? s : "";
+export function parseUrqColorCss(raw) {
+  if (raw === null || raw === undefined || raw === "") return "";
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    const n = Math.trunc(raw) >>> 0;
+    if (n === 0) return "#00000000";
+    const a = (n >>> 24) & 0xff;
+    const effA = a === 0 ? 0xff : a;
+    const r = (n >>> 16) & 0xff;
+    const g = (n >>> 8) & 0xff;
+    const b = n & 0xff;
+    const h = (x) => x.toString(16).padStart(2, "0");
+    return effA === 0xff ? `#${h(r)}${h(g)}${h(b)}` : `#${h(r)}${h(g)}${h(b)}${h(effA)}`;
+  }
+  const s = String(raw).trim();
+  if (!s) return "";
+  if (isValidCssHexColor(s)) return s;
+  if (s === "0") return "#00000000";
+  const m = /^(?:0x|\$)?([0-9a-f]{6}|[0-9a-f]{8})$/i.exec(s);
+  if (!m) return "";
+  const hex = m[1].toLowerCase();
+  if (hex.length === 8) {
+    const aa = hex.slice(0, 2);
+    const rgb = hex.slice(2);
+    return aa === "ff" ? `#${rgb}` : `#${rgb}${aa}`;
+  }
+  return `#${hex}`;
 }
 
 export const GAME_SETTING_RULES = Object.freeze([
@@ -347,8 +362,8 @@ export const GAME_SETTING_RULES = Object.freeze([
   { key: "btnAlign", scope: "loc", defaultValue: "" },
   { key: "btnTxtAlign", scope: "loc", defaultValue: "" },
   { key: "hotkeys", scope: "loc", defaultValue: null },
-  { key: "barStyle", scope: "game", defaultValue: "auto" },
-  { key: "bottomBar", scope: "game", defaultValue: true },
+  { key: "bar_color", scope: "loc", defaultValue: "" },
+  { key: "bar_hide", scope: "loc", defaultValue: false },
 ]);
 
 export function resolveEffectiveGameSettings({
@@ -357,7 +372,6 @@ export function resolveEffectiveGameSettings({
   prefs = {},
   userPickedTheme = false,
   userPickedIndent = false,
-  userPickedBarStyle = false,
   userPickedBottomBar = false,
   manualOverflow = false,
   inLibrary = false,
@@ -419,16 +433,23 @@ export function resolveEffectiveGameSettings({
   const rawHk = !inLibrary && game ? resolveSettingRule(game.hotkeys, screen, null) : null;
   const hotkeys = rawHk === true ? true : (normalizeHotkeyPos(rawHk) || null);
 
-  const prefBarStyle = normalizeBarStyle(prefs?.barStyle) || "auto";
-  const gameBarStyle = !inLibrary && game ? normalizeBarStyle(resolveSettingRule(game.barStyle, screen, "")) : "";
-  const barStyle = (!inLibrary && !userPickedBarStyle && gameBarStyle) ? gameBarStyle : prefBarStyle;
+  const urqlBarColor = !inLibrary ? parseUrqColorCss(screen?.ui?.bar_color) : "";
+  const catBarColorRaw = !inLibrary && game
+    ? resolveSettingRule(game.bar_color ?? game.barColor, screen, "")
+    : "";
+  const barColor = urqlBarColor || parseUrqColorCss(catBarColorRaw);
 
-  const prefBottomBar = prefs?.showBottomBar !== false;
-  const rawBottomBar = !inLibrary && game ? resolveSettingRule(game.bottomBar, screen, undefined) : undefined;
-  const gameBottomBar = typeof rawBottomBar === "boolean" ? rawBottomBar : null;
-  const showBottomBar = inLibrary
-    ? true
-    : (userPickedBottomBar ? prefBottomBar : (gameBottomBar !== null ? gameBottomBar : prefBottomBar));
+  const prefHide = prefs?.showBottomBar === false;
+  const urqlBarHide = !inLibrary && typeof screen?.ui?.bar_hide === "boolean" ? screen.ui.bar_hide : null;
+  const rawCatHide = !inLibrary && game
+    ? resolveSettingRule(game.bar_hide ?? game.barHide, screen, undefined)
+    : undefined;
+  const catBarHide = typeof rawCatHide === "boolean" ? rawCatHide : null;
+  const barHide = inLibrary
+    ? false
+    : (userPickedBottomBar
+      ? prefHide
+      : (urqlBarHide !== null ? urqlBarHide : (catBarHide !== null ? catBarHide : prefHide)));
 
   return {
     theme,
@@ -447,8 +468,8 @@ export function resolveEffectiveGameSettings({
     btnAlign,
     btnTxtAlign,
     hotkeys,
-    barStyle,
-    showBottomBar,
+    barColor,
+    barHide,
   };
 }
 

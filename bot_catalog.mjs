@@ -336,9 +336,10 @@ export function createCatalogManager({
         const s = typeof v === "string" ? v.trim().toLowerCase() : "";
         return (s === "auto" || s === "fit" || s === "fit-w" || s === "fit-h" || s === "adaptive" || s === "canvas" || s === "off") ? s : undefined;
       };
-      const sanBarStyle = (v) => {
-        const s = typeof v === "string" ? v.trim().toLowerCase() : "";
-        return (s === "auto" || s === "dark" || s === "light" || s === "bare_dark" || s === "bare_light") ? s : undefined;
+      const sanBarColor = (v) => {
+        if (typeof v === "number" && Number.isFinite(v)) return Math.trunc(v) >>> 0;
+        const s = typeof v === "string" ? v.trim() : "";
+        return s ? s : undefined;
       };
       const sanTheme = (v) => {
         const s = typeof v === "string" ? v.trim() : "";
@@ -369,8 +370,8 @@ export function createCatalogManager({
       const btnAlign = normalizeSettingRule(g.btnAlign, sanAlign, "");
       const btnTxtAlign = normalizeSettingRule(g.btnTxtAlign, sanAlign, "");
       const hotkeys = normalizeSettingRule(g.hotkeys, sanHotkeys, null);
-      const barStyle = normalizeSettingRule(g.barStyle, sanBarStyle, "");
-      const bottomBar = normalizeSettingRule(g.bottomBar, sanBool, null);
+      const bar_color = normalizeSettingRule(g.bar_color ?? g.barColor, sanBarColor, "");
+      const bar_hide = normalizeSettingRule(g.bar_hide ?? g.barHide, sanBool, null);
       const noecho = normalizeSettingRule(g.noecho, sanBool, false);
       const indent = normalizeSettingRule(g.indent, sanBool, null);
       const overflow = normalizeSettingRule(g.overflow, sanBool, false);
@@ -399,8 +400,8 @@ export function createCatalogManager({
         btnAlign,
         btnTxtAlign,
         hotkeys,
-        barStyle,
-        bottomBar,
+        bar_color,
+        bar_hide,
         noecho,
         indent,
         overflow,

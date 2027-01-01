@@ -536,23 +536,18 @@ html[data-theme="urq_dos"] .u-link {
 
 /* Оригинальный дизайн кнопок, хоткеев и ссылок из jurq/styles/_buttons.css + _elements.css */
 html[data-theme="jurq"] .u-link {
-  position: relative;
-  top: 0;
-  padding: 0.15rem 0;
+  padding: 0.08rem 0;
   color: inherit;
   text-decoration: none;
   border-bottom: 1px dotted #9ca3af;
-  border-radius: 0.25rem;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0));
-  transition: top 0.2s ease-out, filter 0.2s ease-out, background-color 0.2s ease-out, color 0.2s ease-out, border-bottom-color 0.2s ease-out;
+  border-radius: 0.2rem;
+  transition: background-color 0.15s ease-out, color 0.15s ease-out, border-bottom-color 0.15s ease-out;
 }
 
 html[data-theme="jurq"] .u-link:hover {
   border-bottom-color: transparent;
   background: var(--link-h-bg);
   color: var(--link-h);
-  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.1));
-  top: -2px;
 }
 
 html[data-theme="jurq"] .u-link:focus-visible {
@@ -1641,246 +1636,32 @@ body.kb-open .bottombar {
   pointer-events: auto;
 }
 
-/* Настраиваемые стили плавающей панели иконок, ≡ и пилюли (auto / dark / light / bare_dark / bare_light) */
-html[data-bar-style="dark"]:not([data-theme="high_contrast"]),
-html:not([data-bar-style]):not([data-theme="high_contrast"]):has(.stage.is-decor-canvas),
-html[data-bar-style="auto"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) {
-  --bar-bg: rgba(18, 20, 24, 0.34);
-  --bar-border: rgba(255, 255, 255, 0.16);
-  --bar-fg: rgba(255, 255, 255, 0.88);
-  --bar-h-bg: rgba(18, 20, 24, 0.72);
-  --bar-h-border: rgba(255, 255, 255, 0.3);
-  --bar-h-fg: #ffffff;
-  --bar-op: 0.68;
-  --bar-pill-bg: rgba(18, 20, 24, 0.36);
-  --bar-pill-border: rgba(255, 255, 255, 0.22);
-  --bar-pill-op: 0.56;
-  --bar-pill-h-bg: rgba(18, 20, 24, 0.72);
-  --bar-pill-h-border: rgba(255, 255, 255, 0.34);
-}
-
-html[data-bar-style="light"]:not([data-theme="high_contrast"]) {
-  --bar-bg: rgba(250, 247, 240, 0.56);
-  --bar-border: rgba(24, 28, 34, 0.16);
-  --bar-fg: rgba(24, 28, 34, 0.88);
-  --bar-h-bg: rgba(255, 253, 248, 0.88);
-  --bar-h-border: rgba(24, 28, 34, 0.3);
-  --bar-h-fg: #111418;
-  --bar-op: 0.74;
-  --bar-pill-bg: rgba(250, 247, 240, 0.58);
-  --bar-pill-border: rgba(24, 28, 34, 0.2);
-  --bar-pill-op: 0.62;
-  --bar-pill-h-bg: rgba(255, 253, 248, 0.9);
-  --bar-pill-h-border: rgba(24, 28, 34, 0.34);
-}
-
-html[data-bar-style="dark"]:not([data-theme="high_contrast"]) .bottombar-right,
-html[data-bar-style="light"]:not([data-theme="high_contrast"]) .bottombar-right,
-body:has(.stage.is-decor-canvas) .bottombar-right {
-  gap: 0.28rem;
-}
-
-html[data-bar-style="dark"]:not([data-theme="high_contrast"]) .fab,
-html[data-bar-style="dark"]:not([data-theme="high_contrast"]) .fit-btn,
-html[data-bar-style="dark"]:not([data-theme="high_contrast"]) .inv-btn,
-html[data-bar-style="dark"]:not([data-theme="high_contrast"]) .tool-btn,
-html[data-bar-style="light"]:not([data-theme="high_contrast"]) .fab,
-html[data-bar-style="light"]:not([data-theme="high_contrast"]) .fit-btn,
-html[data-bar-style="light"]:not([data-theme="high_contrast"]) .inv-btn,
-html[data-bar-style="light"]:not([data-theme="high_contrast"]) .tool-btn,
-html:not([data-bar-style]):not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .fab,
-html:not([data-bar-style]):not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .fit-btn,
-html:not([data-bar-style]):not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .inv-btn,
-html:not([data-bar-style]):not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .tool-btn,
-html[data-bar-style="auto"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .fab,
-html[data-bar-style="auto"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .fit-btn,
-html[data-bar-style="auto"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .inv-btn,
-html[data-bar-style="auto"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .tool-btn {
-  min-width: 2.1rem;
-  height: 2.1rem;
-  padding: 0 0.45rem;
-  border-radius: 8px;
-  background: var(--bar-bg);
-  border: 1px solid var(--bar-border);
-  color: var(--bar-fg);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  opacity: var(--bar-op);
-}
-
-html[data-bar-style="dark"]:not([data-theme="high_contrast"]) .bottombar button:is(.fab, .fit-btn, .inv-btn, .tool-btn):hover:not(:disabled),
-html[data-bar-style="dark"]:not([data-theme="high_contrast"]) .bottombar button:is(.fab, .fit-btn, .inv-btn, .tool-btn):focus-visible:not(:disabled),
-html[data-bar-style="dark"]:not([data-theme="high_contrast"]) .fit-btn.is-active,
-html[data-bar-style="light"]:not([data-theme="high_contrast"]) .bottombar button:is(.fab, .fit-btn, .inv-btn, .tool-btn):hover:not(:disabled),
-html[data-bar-style="light"]:not([data-theme="high_contrast"]) .bottombar button:is(.fab, .fit-btn, .inv-btn, .tool-btn):focus-visible:not(:disabled),
-html[data-bar-style="light"]:not([data-theme="high_contrast"]) .fit-btn.is-active,
-html:not([data-bar-style]):not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .bottombar button:is(.fab, .fit-btn, .inv-btn, .tool-btn):hover:not(:disabled),
-html:not([data-bar-style]):not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .bottombar button:is(.fab, .fit-btn, .inv-btn, .tool-btn):focus-visible:not(:disabled),
-html[data-bar-style="auto"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .bottombar button:is(.fab, .fit-btn, .inv-btn, .tool-btn):hover:not(:disabled),
-html[data-bar-style="auto"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .bottombar button:is(.fab, .fit-btn, .inv-btn, .tool-btn):focus-visible:not(:disabled),
-html[data-bar-style="auto"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .fit-btn.is-active {
-  background: var(--bar-h-bg);
-  border-color: var(--bar-h-border);
-  color: var(--bar-h-fg);
+/* Цвет и прозрачность плавающих иконок, пилюли и шапки из bar_color = 0xAARRGGBB */
+html.has-bar-color:not(.in-library):not([data-theme="high_contrast"]) .fab,
+html.has-bar-color:not(.in-library):not([data-theme="high_contrast"]) .fit-btn,
+html.has-bar-color:not(.in-library):not([data-theme="high_contrast"]) .inv-btn,
+html.has-bar-color:not(.in-library):not([data-theme="high_contrast"]) .tool-btn,
+html.has-bar-color:not(.in-library):not([data-theme="high_contrast"]) .top-title {
+  color: var(--bar-color);
   opacity: 1;
 }
 
-html[data-bar-style="dark"]:not([data-theme="high_contrast"]) .center-pill.is-shown,
-html[data-bar-style="light"]:not([data-theme="high_contrast"]) .center-pill.is-shown,
-html:not([data-bar-style]):not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .center-pill.is-shown,
-html[data-bar-style="auto"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .center-pill.is-shown {
-  opacity: var(--bar-pill-op);
-  color: var(--bar-fg);
-}
-
-html[data-bar-style="dark"]:not([data-theme="high_contrast"]) .center-pill.is-shown .pill-body,
-html[data-bar-style="light"]:not([data-theme="high_contrast"]) .center-pill.is-shown .pill-body,
-html:not([data-bar-style]):not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .center-pill.is-shown .pill-body,
-html[data-bar-style="auto"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .center-pill.is-shown .pill-body {
-  background: var(--bar-pill-bg);
-  border-color: var(--bar-pill-border);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-}
-
-html[data-bar-style="dark"]:not([data-theme="high_contrast"]) .center-pill.is-shown:is(:hover, :focus-visible, :active, .is-tapped, .is-ending-awake, .is-tools-open),
-html[data-bar-style="light"]:not([data-theme="high_contrast"]) .center-pill.is-shown:is(:hover, :focus-visible, :active, .is-tapped, .is-ending-awake, .is-tools-open),
-html:not([data-bar-style]):not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .center-pill.is-shown:is(:hover, :focus-visible, :active, .is-tapped, .is-ending-awake, .is-tools-open),
-html[data-bar-style="auto"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .center-pill.is-shown:is(:hover, :focus-visible, :active, .is-tapped, .is-ending-awake, .is-tools-open) {
-  opacity: 0.96;
-  color: var(--bar-h-fg);
-}
-
-html[data-bar-style="dark"]:not([data-theme="high_contrast"]) .center-pill.is-shown:is(:hover, :active, .is-tapped, .is-ending-awake, .is-tools-open) .pill-body,
-html[data-bar-style="light"]:not([data-theme="high_contrast"]) .center-pill.is-shown:is(:hover, :active, .is-tapped, .is-ending-awake, .is-tools-open) .pill-body,
-html:not([data-bar-style]):not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .center-pill.is-shown:is(:hover, :active, .is-tapped, .is-ending-awake, .is-tools-open) .pill-body,
-html[data-bar-style="auto"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .center-pill.is-shown:is(:hover, :active, .is-tapped, .is-ending-awake, .is-tools-open) .pill-body {
-  background: var(--bar-pill-h-bg);
-  border-color: var(--bar-pill-h-border);
-}
-
-html[data-bar-style="dark"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .top-title,
-html[data-bar-style="light"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .top-title,
-html:not([data-bar-style]):not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .top-title,
-html[data-bar-style="auto"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .top-title {
-  color: var(--bar-fg);
-  background: var(--bar-bg);
-  border: 1px solid var(--bar-border);
-  border-radius: 8px;
-  padding: 0.2rem 0.65rem;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  text-shadow: none;
-}
-
-@media (hover: hover) {
-  html.in-game.show-topbar[data-bar-style="dark"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .top-title:hover,
-  html.in-game.show-topbar[data-bar-style="light"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .top-title:hover,
-  html.in-game.show-topbar:not([data-bar-style]):not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .top-title:hover,
-  html.in-game.show-topbar[data-bar-style="auto"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .top-title:hover {
-    color: var(--bar-h-fg);
-    background: var(--bar-h-bg);
-    border-color: var(--bar-h-border);
-  }
-}
-
-/* Режимы без подложки: чистые полупрозрачные тёмные или светлые значки и пилюля */
-html[data-bar-style="bare_dark"]:not([data-theme="high_contrast"]) .bottombar button:is(.fab, .fit-btn, .inv-btn, .tool-btn) {
-  background: transparent;
-  border: 0;
-  color: rgba(28, 22, 16, 0.72);
-  opacity: 0.7;
-}
-html[data-bar-style="bare_dark"]:not([data-theme="high_contrast"]) .bottombar button:is(.fab, .fit-btn, .inv-btn, .tool-btn):hover:not(:disabled),
-html[data-bar-style="bare_dark"]:not([data-theme="high_contrast"]) .bottombar button:is(.fab, .fit-btn, .inv-btn, .tool-btn):focus-visible:not(:disabled),
-html[data-bar-style="bare_dark"]:not([data-theme="high_contrast"]) .fit-btn.is-active {
-  color: #14100c;
-  opacity: 1;
-}
-html[data-bar-style="bare_dark"]:not([data-theme="high_contrast"]) .center-pill.is-shown {
-  opacity: 0.42;
-  color: #1c1610;
-}
-html[data-bar-style="bare_dark"]:not([data-theme="high_contrast"]) .center-pill.is-shown .pill-body {
-  background: rgba(28, 22, 16, 0.16);
-  border-color: rgba(28, 22, 16, 0.28);
-}
-html[data-bar-style="bare_dark"]:not([data-theme="high_contrast"]) .center-pill.is-shown:is(:hover, :focus-visible, :active, .is-tapped, .is-ending-awake, .is-tools-open) {
-  opacity: 0.88;
-}
-html[data-bar-style="bare_dark"]:not([data-theme="high_contrast"]) .center-pill.is-shown:is(:hover, :active, .is-tapped, .is-ending-awake, .is-tools-open) .pill-body {
-  background: rgba(28, 22, 16, 0.24);
-  border-color: rgba(28, 22, 16, 0.42);
-}
-html[data-bar-style="bare_dark"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .top-title {
-  color: rgba(28, 22, 16, 0.72);
-  background: transparent;
-  border: 0;
-}
-html.in-game.show-topbar[data-bar-style="bare_dark"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .top-title:hover {
-  color: #14100c;
-}
-
-html[data-bar-style="bare_light"]:not([data-theme="high_contrast"]) .bottombar button:is(.fab, .fit-btn, .inv-btn, .tool-btn) {
-  background: transparent;
-  border: 0;
-  color: rgba(255, 255, 255, 0.76);
-  opacity: 0.7;
-}
-html[data-bar-style="bare_light"]:not([data-theme="high_contrast"]) .bottombar button:is(.fab, .fit-btn, .inv-btn, .tool-btn):hover:not(:disabled),
-html[data-bar-style="bare_light"]:not([data-theme="high_contrast"]) .bottombar button:is(.fab, .fit-btn, .inv-btn, .tool-btn):focus-visible:not(:disabled),
-html[data-bar-style="bare_light"]:not([data-theme="high_contrast"]) .fit-btn.is-active {
-  color: #ffffff;
-  opacity: 1;
-}
-html[data-bar-style="bare_light"]:not([data-theme="high_contrast"]) .center-pill.is-shown {
-  opacity: 0.44;
-  color: #ffffff;
-}
-html[data-bar-style="bare_light"]:not([data-theme="high_contrast"]) .center-pill.is-shown .pill-body {
-  background: rgba(255, 255, 255, 0.18);
-  border-color: rgba(255, 255, 255, 0.3);
-}
-html[data-bar-style="bare_light"]:not([data-theme="high_contrast"]) .center-pill.is-shown:is(:hover, :focus-visible, :active, .is-tapped, .is-ending-awake, .is-tools-open) {
-  opacity: 0.9;
-}
-html[data-bar-style="bare_light"]:not([data-theme="high_contrast"]) .center-pill.is-shown:is(:hover, :active, .is-tapped, .is-ending-awake, .is-tools-open) .pill-body {
-  background: rgba(255, 255, 255, 0.28);
-  border-color: rgba(255, 255, 255, 0.46);
-}
-html[data-bar-style="bare_light"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .top-title {
-  color: rgba(255, 255, 255, 0.78);
-  background: transparent;
-  border: 0;
-}
-html.in-game.show-topbar[data-bar-style="bare_light"]:not([data-theme="high_contrast"]):has(.stage.is-decor-canvas) .top-title:hover {
-  color: #ffffff;
-}
-
-/* Защита A11Y Контраста поверх скинов */
-html[data-theme="high_contrast"]:has(.stage.is-decor-canvas) .top-title {
-  color: #ffffff;
-  background: #000000;
-  border: 1px solid #ffee00;
-  border-radius: 8px;
-  padding: 0.2rem 0.65rem;
-  text-shadow: none;
-}
-
-html[data-theme="high_contrast"]:has(.stage.is-decor-canvas) .fab,
-html[data-theme="high_contrast"]:has(.stage.is-decor-canvas) .fit-btn,
-html[data-theme="high_contrast"]:has(.stage.is-decor-canvas) .inv-btn,
-html[data-theme="high_contrast"]:has(.stage.is-decor-canvas) .tool-btn {
-  min-width: 2.1rem;
-  height: 2.1rem;
-  border-radius: 8px;
-  background: #000000;
-  border: 1px solid #ffee00;
-  color: #ffffff;
+html.has-bar-color:not(.in-library):not([data-theme="high_contrast"]) .center-pill.is-shown {
+  color: var(--bar-color);
   opacity: 1;
 }
 
-/* Скрытие нижней панели и иконок (меню #fab-menu остаётся видимым и открывается по Esc) */
+html.has-bar-color:not(.in-library):not([data-theme="high_contrast"]) .center-pill.is-shown .pill-body {
+  background: var(--bar-color);
+  border-color: transparent;
+}
+
+html.has-bar-color:not(.in-library):not([data-theme="high_contrast"]) .center-pill.is-shown.is-ending-awake .pill-body {
+  background: color-mix(in srgb, var(--bar-color) 22%, transparent);
+  border-color: var(--bar-color);
+}
+
+/* Скрытие нижней панели и иконок (bar_hide = 1 или тоггл; меню открывается по Esc) */
 html.hide-bottombar:not(.in-library) .fab-wrap {
   pointer-events: none;
 }
@@ -1896,17 +1677,6 @@ html.hide-bottombar:not(.in-library) .bottombar-right {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
-}
-
-@media (hover: none) and (pointer: coarse) {
-  html.hide-bottombar:not(.in-library) .fab-wrap {
-    pointer-events: auto;
-  }
-  html.hide-bottombar:not(.in-library) .fab {
-    opacity: 0.08 !important;
-    visibility: visible !important;
-    pointer-events: auto !important;
-  }
 }
 
 .fab, .fit-btn, .inv-btn, .tool-btn {
@@ -3153,6 +2923,31 @@ html[data-theme] .log.u-canvas-textpane {
 
 .log.u-canvas-textpane .u-turn:last-child {
   padding-bottom: 2.2rem;
+}
+
+html[data-theme] .log.u-canvas-textpane .u-link,
+html[data-theme] .u-decor-text-box .u-link {
+  position: static;
+  top: auto;
+  padding: 0;
+  border-bottom: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--link);
+  filter: none;
+  transition: color 0.1s ease;
+}
+
+html[data-theme] .log.u-canvas-textpane .u-link:hover,
+html[data-theme] .log.u-canvas-textpane .u-link:focus-visible,
+html[data-theme] .log.u-canvas-textpane .u-link:active,
+html[data-theme] .u-decor-text-box .u-link:hover,
+html[data-theme] .u-decor-text-box .u-link:focus-visible,
+html[data-theme] .u-decor-text-box .u-link:active {
+  background: transparent;
+  color: var(--link-h);
+  filter: none;
+  top: auto;
 }
 
 /* 3-slice текстурированные кнопки <buttonframe> из skin.xml (3 слоя background-image с 1px перекрытием середины под крышками — без субпиксельного шва) */

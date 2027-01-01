@@ -46,7 +46,6 @@ export function createOverlaysController({
   onFontReset = null,
   onToggleTopBar,
   onToggleBottomBar = null,
-  onCycleBarStyle = null,
   onToggleAutofit,
   onToggleFitScale = null,
   onToggleResetView = null,
@@ -1019,8 +1018,6 @@ export function createOverlaysController({
       onToggleTopBar?.();
     } else if (act === "bar") {
       onToggleBottomBar?.();
-    } else if (act === "barstyle") {
-      onCycleBarStyle?.();
     } else if (act === "autofit") {
       onToggleAutofit?.();
     } else if (act === "fit11") {
