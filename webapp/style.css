@@ -2141,19 +2141,20 @@ html.in-library .stage {
   outline: none;
 }
 
-/* Спокойные текстовые вкладки без коробок */
+/* Спокойные текстовые вкладки на единой серой 2px базовой линии */
 .lib-tabs {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 0.25rem 1.05rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--panel-border) 65%, transparent);
-  padding-bottom: 0.1rem;
+  border-bottom: 2px solid var(--btn-h-border);
+  padding-bottom: 0;
 }
 
 .lib-tab {
   position: relative;
   padding: 0.4rem 0.1rem 0.55rem;
+  margin-bottom: -2px;
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;

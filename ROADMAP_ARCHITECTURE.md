@@ -1,8 +1,8 @@
 # Архитектурный роадмап: FireURQ-SDL (WASM) ↔ playqst_bot (Чат-бот + Mini App)
 
-> **Статус на 2026-12-31:**
-> - **Ядро `Z:\fireurq-sdl\`:** `v0.2.120` (Этапы A и D завершены: `f2_host_common`, `urq_img_probe_mem()`, 93 `style_*` из `f2_config`, `f2_font_spec`, `F2HL v7`, `F2DecorManager` без виджетов в WASM, 2 профиля `tgcloud`/`wasm`, `tick`, `setViewport`/`:on_resize`, `safe_top/bottom/left/right`).
-> - **Бот и Mini App `Z:\vps\playqst_bot\`:** Этапы B, C и E1 завершены (51/51 unit-тестов, 37/37 игр в `smokeTestAllGames()`, потоковый `/api/asset/` с `Range 206` и `.mid -> .mp3` fallback, `AssetResolver`, ленивые `audio.mjs`, `fx.mjs` и `decor.mjs` с режимами `canvas`/`adaptive`/`off`, `GAME_SETTING_RULES`, WCAG-защита контраста, `FontFace` и дельта `screen.style`).
+> **Статус на 2027-01-01:**
+> - **Ядро `Z:\fireurq-sdl\`:** `v0.2.120` + фикс `urq_loader.c` для `.qsz` (`bb39107`, Этапы A и D завершены: `f2_host_common`, `urq_img_probe_mem()`, 93 `style_*` из `f2_config`, `f2_font_spec`, `F2HL v7`, `F2DecorManager` без виджетов в WASM, 2 профиля `tgcloud`/`wasm`, `tick`, `setViewport`/`:on_resize`, `safe_top/bottom/left/right`).
+> - **Бот и Mini App `Z:\vps\playqst_bot\`:** Этапы B, C, E1 и E2.1 завершены (56/56 unit-тестов, 37/37 игр в `smokeTestAllGames()`, потоковый `/api/asset/` с `Range 206` и `.mid -> .mp3` fallback, `AssetResolver`, ленивые `audio.mjs`, `fx.mjs` и `decor.mjs` с keyed DOM, ленивым `rAF → sess.tick(dt)` и режимами `canvas`/`adaptive`/`off`, `GAME_SETTING_RULES`, WCAG-защита контраста, `FontFace` и дельта `screen.style`).
 > - **Главный принцип:** **0% дублирования логики (SSOT)** между десктопом (`fireurq-sdl.exe`), консолью (`fireurq_cli.exe`), чат-ботом (`fireurq_core_tgcloud.js`) и Mini App (`fireurq_core_wasm.wasm`). Все правила языка URQL, стилей `style_*`, `skin.xml` и декораторов живут ровно в одном месте — на чистом C11 в `Z:\fireurq-sdl\`, а браузерный JS отвечает только за DOM/CSS/Audio/Canvas-отображение.
 
 ---
@@ -108,8 +108,10 @@
 - [x] **D3 (`bbc3d35`, `v0.2.119`):** два профиля в `tools/build_wasm.py` (`tgcloud`/`wasm2js` с `-DF2_HL_NO_DECORS`, `wasm` с полным `F2DecorManager`), `host.on_find_action`, `F2Decor v9` внутри `F2HL v7`, `sess.tick(dtMs)`, `sess.setViewport(w, h, triggerOnResize)` и сквозные тесты `test_f2_headless.c` + `tools/test_wasm_smoke.mjs`.
 
 ### Этап E — Ленивый `webapp/decor.mjs` (`Z:\vps\playqst_bot\`)
-- [ ] **E1 — Базовый рендер сцены и декораторов (`adaptive` + `canvas`):**
-  - Адаптивный экран (`screen_width`/`screen_height` + `safe_*` с фильтром клавиатуры `kb-open`) и честный фиксированный холст `W×H` (`skin.xml` / `800×600`, `fit ↔ 1:1` со скроллом и pinch-zoom, обратный пересчёт координат тапа).
+- [x] **E1 — Базовый рендер сцены и декораторов (`adaptive` + `canvas`):**
+  - Адаптивный экран (`screen_width`/`screen_height` + `safe_*` с фильтром клавиатуры `kb-open` и престартовым `setViewport`) и честный фиксированный холст `W×H` (`skin.xml` / `800×600`, `fit ↔ 1:1` со скроллом и pinch-zoom).
   - Рендер `IMAGE`/`GIF`/`SVG` (XSS-safe `Blob URL`), `RECT` (+ градиент), `TEXT` (`text_segs[]`), `CLICKAREA`/`IMGBUTTON`/`TEXTBUTTON`, `parent`/`clip`.
-- [ ] **E2 — Анимации, Drag-and-Drop и `safe_*`:**
+- [x] **E2.1 — Keyed DOM и анимации:**
+  - Keyed DOM-реконсиляция по `d.name` (без пересборки `innerHTML` и сброса GIF) + ленивый `rAF → sess.tick(dt)` строго при `decor_anim === true` с симметричной паузой.
+- [ ] **E2.2 — Drag-and-Drop и hover через C11 WASM ABI:**
   - Ленивый `rAF` → `sess.tick(dt)` строго при `decor_anim === true`, `draggable`/`dropzone` (`touch-action: none` строго на перетаскиваемом элементе), переключатель режима (`Авто / Адаптивный / Холст / Выкл`) в меню `≡`.

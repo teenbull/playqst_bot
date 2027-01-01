@@ -78,6 +78,7 @@ const db = new DatabaseSync(DB_PATH);
 db.exec(`
   PRAGMA journal_mode = WAL;
   PRAGMA synchronous = NORMAL;
+  PRAGMA busy_timeout = 3000;
   CREATE TABLE IF NOT EXISTS user_active (
     chat_id INTEGER PRIMARY KEY,
     quest_id TEXT NOT NULL,

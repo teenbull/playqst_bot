@@ -429,11 +429,11 @@ function syncSessionSafeArea() {
   sess.setSafeArea(ins.top, ins.bottom, ins.left, ins.right);
 }
 
-function syncAdaptiveViewport(triggerOnResize = false) {
+function syncAdaptiveViewport(triggerOnResize = false, screenHint = curScreen) {
   if (!sess || libraryOpen) return;
   syncSessionSafeArea();
-  const mode = getEffectiveDecorMode(curScreen);
-  if (mode === "canvas") return;
+  const mode = getEffectiveDecorMode(screenHint);
+  if (mode === "canvas" || curGame?.decorMode === "canvas") return;
   const w = Math.max(160, Math.round(elStage?.clientWidth || window.innerWidth || 800));
   const h = Math.max(160, Math.round(elStage?.clientHeight || window.innerHeight || 600));
   if (document.body.classList.contains("kb-open") && w === lastStableViewW) {
@@ -1761,7 +1761,8 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
   });
   const ld = sess.loadQuest(vname, curBytes);
   if (!ld.ok) throw new Error(`Ошибка загрузки квеста: ${ld.error}`);
-  syncSessionSafeArea();
+  const preSnap = typeof sess.snapshot === "function" ? sess.snapshot() : null;
+  syncAdaptiveViewport(false, preSnap);
   perf.loadMs = performance.now() - tl0;
 
   let screen = null;

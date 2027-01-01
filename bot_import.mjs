@@ -447,6 +447,25 @@ export function needsArchiveConversion(ext) {
   return ARCHIVE_CONVERT_EXTS.has(String(ext || "").toLowerCase());
 }
 
+const DEFAULT_MAX_EXTRACTORS = 2;
+let activeExtractors = 0;
+const extractorWaiters = [];
+
+export async function withArchiveSlot(fn, maxConcurrent = DEFAULT_MAX_EXTRACTORS) {
+  const limit = Math.max(1, Number(maxConcurrent) || DEFAULT_MAX_EXTRACTORS);
+  if (activeExtractors >= limit) {
+    await new Promise((resolve) => extractorWaiters.push(resolve));
+  }
+  activeExtractors++;
+  try {
+    return await fn();
+  } finally {
+    activeExtractors--;
+    const next = extractorWaiters.shift();
+    if (next) next();
+  }
+}
+
 async function runExtractor(tool, archivePath, outDir, timeoutMs) {
   const opts = { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 };
   if (tool.kind === "unrar") {
@@ -598,17 +617,19 @@ export async function convertArchiveToQuestBytes(bytes, origName, ext, cfg, opts
 
     let extracted = false;
     let lastErr = null;
-    for (const tool of candidates) {
-      try {
-        await runExtractor(tool, arcFile, outDir, timeoutMs);
-        extracted = true;
-        break;
-      } catch (err) {
-        lastErr = err;
-        fs.rmSync(outDir, { recursive: true, force: true });
-        fs.mkdirSync(outDir);
+    await withArchiveSlot(async () => {
+      for (const tool of candidates) {
+        try {
+          await runExtractor(tool, arcFile, outDir, timeoutMs);
+          extracted = true;
+          break;
+        } catch (err) {
+          lastErr = err;
+          fs.rmSync(outDir, { recursive: true, force: true });
+          fs.mkdirSync(outDir);
+        }
       }
-    }
+    });
     if (!extracted) {
       const msg = String(lastErr?.stderr || lastErr?.message || "").slice(0, 180);
       throw Object.assign(

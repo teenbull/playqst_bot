@@ -639,6 +639,7 @@ export function createCatalogCache(cacheDir) {
   cdb.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA synchronous = NORMAL;
+    PRAGMA busy_timeout = 3000;
     CREATE TABLE IF NOT EXISTS catalog_cache (
       quest_id TEXT PRIMARY KEY,
       source_url TEXT NOT NULL,

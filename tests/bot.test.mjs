@@ -1891,4 +1891,29 @@ it("enforces Stage 4a hygiene (rightmost XFF, streaming statics, playlog local p
     assert.equal(css.includes("border-left: 3px solid var(--ok)"), false, "resume card must not have curved green side border");
     assert.ok(css.includes(".lib-search-bar.is-active"), "active search bar must have inverted-white highlight");
 });
+
+it("enforces P1 stability (archive extractor semaphore, SQLite busy_timeout, pre-start viewport & single 2px .lib-tabs baseline)", async () => {
+    let cur = 0;
+    let maxSeen = 0;
+    const job = () => botImport.withArchiveSlot(async () => {
+      cur++;
+      if (cur > maxSeen) maxSeen = cur;
+      await new Promise((r) => setTimeout(r, 15));
+      cur--;
+      return true;
+    }, 2);
+    const res = await Promise.all([job(), job(), job(), job(), job()]);
+    assert.equal(res.length, 5);
+    assert.equal(maxSeen, 2, "withArchiveSlot must cap concurrent extractors at 2");
+
+    const botAppSrc = fs.readFileSync(path.join(ROOT_DIR, "bot_app.mjs"), "utf8");
+    const botUpSrc = fs.readFileSync(path.join(ROOT_DIR, "bot_uploads.mjs"), "utf8");
+    const appSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "app.mjs"), "utf8");
+    const css = fs.readFileSync(path.join(ROOT_DIR, "webapp", "style.css"), "utf8");
+
+    assert.ok(botAppSrc.includes("PRAGMA busy_timeout = 3000;"), "sessions.sqlite must configure busy_timeout");
+    assert.ok(botUpSrc.includes("PRAGMA busy_timeout = 3000;"), "catalog_cache sqlite must configure busy_timeout");
+    assert.ok(appSrc.includes("syncAdaptiveViewport(false, preSnap)"), "startGame must sync adaptive viewport before sess.start()");
+    assert.ok(css.includes("border-bottom: 2px solid var(--btn-h-border);") && css.includes("margin-bottom: -2px;"), ".lib-tabs must use single 2px grey baseline overlaid by active white tab");
+});
 });
