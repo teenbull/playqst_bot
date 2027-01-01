@@ -43,7 +43,7 @@ export function sysBtnText(icon, text, cfg) {
   return cleanText ? `[${cleanText}]` : "";
 }
 
-const FMT_BITS = Object.freeze({
+export const FMT_BITS = Object.freeze({
   BOLD: 1,
   ITALIC: 2,
   UNDERLINE: 4,

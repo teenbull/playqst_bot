@@ -2019,11 +2019,11 @@ html.in-library .stage {
 
 .lib-resume {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.18rem;
   width: 100%;
-  padding: 0.72rem 0.75rem;
+  padding: 0.72rem 0.85rem;
   border: 1px solid var(--panel-border);
   border-radius: var(--radius);
   background: var(--panel-bg);
@@ -2034,15 +2034,16 @@ html.in-library .stage {
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
-.lib-resume-info {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.16rem;
+.lib-resume-lbl {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ok);
 }
 
 .lib-resume-title {
-  font-size: 0.95rem;
+  font-size: 0.96rem;
   font-weight: 600;
   line-height: 1.32;
   color: var(--fg);
@@ -2055,24 +2056,89 @@ html.in-library .stage {
   color: var(--muted);
 }
 
-.lib-resume-go {
-  flex-shrink: 0;
-  font-size: 0.82rem;
-  font-weight: 500;
-  color: var(--muted);
-  white-space: nowrap;
-  transition: color 0.12s ease;
-}
-
 .lib-resume:hover, .lib-resume:focus-visible {
   background: var(--btn-h-bg);
   border-color: var(--btn-h-border);
   outline: none;
 }
 
-.lib-resume:hover .lib-resume-go,
-.lib-resume:focus-visible .lib-resume-go {
+.lib-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.42rem 0.55rem 0.42rem 0.75rem;
+  border: 1px solid var(--btn-h-border);
+  border-radius: var(--radius);
+  background: var(--panel-bg);
   color: var(--fg);
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.lib-search-bar:focus-within {
+  border-color: var(--fg);
+}
+
+.lib-search-bar.is-active {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--bg);
+}
+
+.lib-search-ico {
+  flex-shrink: 0;
+  opacity: 0.65;
+}
+
+.lib-search-bar.is-active .lib-search-ico {
+  opacity: 0.8;
+}
+
+.lib-search {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0.15rem 0;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-ui);
+  font-size: 0.92rem;
+  font-weight: 500;
+  outline: none;
+}
+
+.lib-search-bar.is-active .lib-search {
+  font-weight: 600;
+  caret-color: var(--bg);
+}
+
+.lib-search-bar.is-active .lib-search::placeholder {
+  color: var(--bg);
+  opacity: 0.55;
+}
+
+.lib-search-clear {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius) * 0.6);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: inherit;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.lib-search-clear:hover,
+.lib-search-clear:focus-visible {
+  background: color-mix(in srgb, currentColor 24%, transparent);
+  outline: none;
 }
 
 /* Спокойные текстовые вкладки без коробок */

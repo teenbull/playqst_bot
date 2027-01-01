@@ -120,7 +120,12 @@ export function createLibraryController({
     libCat = "all";
     libQuery = String(q || "").trim();
     render();
-    elStage.scrollTop = 0;
+    const bar = elLibrary.querySelector(".lib-search-bar");
+    if (bar && typeof bar.scrollIntoView === "function") {
+      bar.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    } else {
+      elStage.scrollTop = 0;
+    }
   }
 
   function filterByCat(cid) {
@@ -133,7 +138,6 @@ export function createLibraryController({
   }
 
   function makeGameRow(g, extraSub = "", catMap = null) {
-    const curGame = getCurGame();
     const playable = isApiMode() || Boolean(g.file || g.hasFile);
     const row = document.createElement("div");
     row.className = "game-row" + (playable ? "" : " is-disabled");
@@ -156,7 +160,7 @@ export function createLibraryController({
     titleBtn.className = "game-title-btn";
     titleBtn.type = "button";
     titleBtn.disabled = !playable;
-    titleBtn.textContent = g.title + (curGame?.id === g.id ? " •" : "");
+    titleBtn.textContent = g.title;
     titleBtn.addEventListener("click", (ev) => {
       ev.stopPropagation();
       launch();
@@ -319,19 +323,18 @@ export function createLibraryController({
     searchBtn.setAttribute("aria-label", "Поиск по каталогу");
     searchBtn.appendChild(makeSvgIcon(ICON_SEARCH));
     searchBtn.addEventListener("click", () => {
-      if (drawerMode === "search") {
+      if (drawerMode === "search" || libQuery.trim()) {
         drawerMode = "";
-        if (libQuery) {
-          libQuery = "";
-          render();
-          return;
-        }
-      } else {
-        drawerMode = "search";
-        libTab = "catalog";
+        libQuery = "";
+        render();
+        return;
       }
+      drawerMode = "search";
+      libTab = "catalog";
       render();
-      elLibrary.querySelector(".lib-search")?.focus();
+      const inp = elLibrary.querySelector(".lib-search");
+      inp?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+      inp?.focus();
     });
     actions.appendChild(searchBtn);
 
@@ -385,29 +388,7 @@ export function createLibraryController({
     urlInputRef = null;
     urlSubmitBtnRef = null;
 
-    if (drawerMode === "search" || libQuery.trim()) {
-      const row = document.createElement("div");
-      row.className = "lib-drawer-row";
-      searchEl = document.createElement("input");
-      searchEl.className = "lib-drawer-input lib-search";
-      searchEl.type = "search";
-      searchEl.placeholder = "Поиск по названию, автору или году…";
-      searchEl.value = libQuery;
-      searchEl.addEventListener("input", () => {
-        libQuery = searchEl.value;
-        libTab = "catalog";
-        fillList();
-      });
-      searchEl.addEventListener("keydown", (ev) => {
-        if (ev.key === "Escape") {
-          drawerMode = "";
-          libQuery = "";
-          render();
-        }
-      });
-      row.appendChild(searchEl);
-      frag.appendChild(row);
-    } else if (drawerMode === "url" && onOpenUrl && isApiMode()) {
+    if (drawerMode === "url" && onOpenUrl && isApiMode()) {
       const form = document.createElement("form");
       form.className = "lib-drawer-row";
       const inp = document.createElement("input");
@@ -507,23 +488,20 @@ export function createLibraryController({
       const back = document.createElement("button");
       back.className = "lib-resume";
       back.type = "button";
-      const info = document.createElement("span");
-      info.className = "lib-resume-info";
+      const lbl = document.createElement("span");
+      lbl.className = "lib-resume-lbl";
+      lbl.textContent = "Продолжить";
       const ttl = document.createElement("span");
       ttl.className = "lib-resume-title";
       ttl.textContent = curGame.title || "Текущая игра";
       const meta = [curGame.author, curGame.year ? String(curGame.year) : ""].filter(Boolean).join(" · ");
-      info.appendChild(ttl);
+      back.append(lbl, ttl);
       if (meta) {
         const sub = document.createElement("span");
         sub.className = "lib-resume-sub";
         sub.textContent = meta;
-        info.appendChild(sub);
+        back.appendChild(sub);
       }
-      const go = document.createElement("span");
-      go.className = "lib-resume-go";
-      go.textContent = "Продолжить →";
-      back.append(info, go);
       back.addEventListener("click", () => onHideLibrary());
       frag.appendChild(back);
     }
@@ -548,6 +526,51 @@ export function createLibraryController({
       tabs.appendChild(b);
     }
     frag.appendChild(tabs);
+
+    if (libTab === "catalog" && (drawerMode === "search" || libQuery.trim())) {
+      const bar = document.createElement("div");
+      bar.className = "lib-search-bar" + (libQuery.trim() ? " is-active" : "");
+      const icon = makeSvgIcon(ICON_SEARCH, { size: 16 });
+      icon.classList.add("lib-search-ico");
+
+      searchEl = document.createElement("input");
+      searchEl.className = "lib-search";
+      searchEl.type = "text";
+      searchEl.autocomplete = "off";
+      searchEl.spellcheck = false;
+      searchEl.placeholder = "Поиск по названию, автору или году…";
+      searchEl.value = libQuery;
+      searchEl.addEventListener("input", () => {
+        libQuery = searchEl.value;
+        libTab = "catalog";
+        const active = Boolean(libQuery.trim());
+        bar.classList.toggle("is-active", active);
+        searchBtn.classList.toggle("is-active", drawerMode === "search" || active);
+        fillList();
+      });
+      searchEl.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") {
+          drawerMode = "";
+          libQuery = "";
+          render();
+        }
+      });
+
+      const clearBtn = document.createElement("button");
+      clearBtn.type = "button";
+      clearBtn.className = "lib-search-clear";
+      clearBtn.textContent = "×";
+      clearBtn.title = "Сбросить поиск";
+      clearBtn.setAttribute("aria-label", "Сбросить поиск");
+      clearBtn.addEventListener("click", () => {
+        drawerMode = "";
+        libQuery = "";
+        render();
+      });
+
+      bar.append(icon, searchEl, clearBtn);
+      frag.appendChild(bar);
+    }
 
     const list = document.createElement("div");
     list.className = "lib-list";

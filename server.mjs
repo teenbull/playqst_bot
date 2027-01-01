@@ -264,14 +264,22 @@ function serveStaticFile(req, res, rootDir, relPath, cacheControl = "no-cache", 
     res.end();
     return;
   }
-  const data = headOnly ? null : fs.readFileSync(fullResolved);
   res.writeHead(200, {
     "content-type": mime,
-    "content-length": data ? data.length : st.size,
+    "content-length": st.size,
     "etag": etag,
     "cache-control": cacheControl,
   });
-  res.end(data || undefined);
+  if (headOnly) {
+    res.end();
+    return;
+  }
+  const stream = fs.createReadStream(fullResolved);
+  stream.on("error", () => {
+    if (!res.headersSent) res.writeHead(500);
+    res.end();
+  });
+  stream.pipe(res);
 }
 
 function serveAssetFile(req, res, asset, headOnly = false) {
@@ -342,8 +350,16 @@ function serveAssetFile(req, res, asset, headOnly = false) {
 }
 
 function getClientIp(req) {
-  const xff = String(req?.headers?.["x-forwarded-for"] || "").split(",")[0].trim();
-  return xff || req?.socket?.remoteAddress || "unknown";
+  const remote = String(req?.socket?.remoteAddress || "");
+  const isLocalProxy = remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1";
+  if (isLocalProxy) {
+    const parts = String(req?.headers?.["x-forwarded-for"] || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1];
+  }
+  return remote || "unknown";
 }
 
 function checkImportRateLimit(req) {

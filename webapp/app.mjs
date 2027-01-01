@@ -1833,6 +1833,8 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
     } else {
       playlog.setContext(initLoc, curTurn);
     }
+  } else {
+    playlog.pauseRun({ keepalive: false });
   }
   persistLocalSave(game.id, sess);
   if (!game.isLocal) {

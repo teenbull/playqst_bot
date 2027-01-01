@@ -1662,15 +1662,7 @@ describe("Stage C (GAME_SETTING_RULES, URQL style delta CSS mapping & FontFace r
       assert.equal(botRender.primaryScreenLoc(scr), webappLogic.primaryScreenLoc(scr));
     }
 
-    assert.deepEqual(webappLogic.FMT, {
-      BOLD: 1,
-      ITALIC: 2,
-      UNDERLINE: 4,
-      STRIKE: 8,
-      CODE: 16,
-      SUP: 32,
-      SUB: 64,
-    });
+    assert.deepEqual(botRender.FMT_BITS, webappLogic.FMT);
 });
 
 it("enforces UI/CSS refactor invariants (unified .u-btn, lowercase urq_dos, theme echo-prefix, no dead markup)", () => {
@@ -1847,5 +1839,56 @@ it("reconciles keyed DOM nodes in-place and runs lazy rAF -> onTick strictly whi
     ctrl.clear();
     assert.equal(ctrl.getMode(), "off");
     assert.equal(ctrl.isAnimating(), false);
+});
+
+it("validates postMiniAppImportFile & postMiniAppImportUrl guards and converts valid .qst", async () => {
+    await assert.rejects(
+      () => botApp.postMiniAppImportFile(new Uint8Array(0), "empty.qst"),
+      (e) => e?.statusCode === 400
+    );
+    await assert.rejects(
+      () => botApp.postMiniAppImportFile(new Uint8Array([1, 2, 3]), "malware.exe"),
+      (e) => e?.statusCode === 400
+    );
+    const qst = Buffer.from(":start\npln Привет\nend\n", "utf8");
+    const ok = await botApp.postMiniAppImportFile(new Uint8Array(qst), "MyQuest.qst");
+    assert.equal(ok.kind, "quest");
+    assert.equal(ok.virtualFile, "MyQuest.qst");
+    assert.equal(ok.title, "MyQuest");
+    assert.equal(ok.sha256.length, 64);
+
+    await assert.rejects(
+      () => botApp.postMiniAppImportUrl(""),
+      (e) => e?.statusCode === 400
+    );
+    await assert.rejects(
+      () => botApp.postMiniAppImportUrl("http://127.0.0.1/secret.qst"),
+      (e) => e?.userError === true
+    );
+    await assert.rejects(
+      () => botApp.postMiniAppImportUrl("file:///etc/passwd"),
+      (e) => e?.userError === true
+    );
+});
+
+it("enforces Stage 4a hygiene (rightmost XFF, streaming statics, playlog local pause, inverted search bar, clean resume bar)", () => {
+    const srvSrc = fs.readFileSync(path.join(ROOT_DIR, "server.mjs"), "utf8");
+    assert.equal(srvSrc.includes("fs.readFileSync(fullResolved)"), false, "serveStaticFile must stream via createReadStream");
+    assert.ok(srvSrc.includes("parts[parts.length - 1]"), "getClientIp must take rightmost XFF entry from loopback proxy");
+
+    const appSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "app.mjs"), "utf8");
+    assert.ok(appSrc.includes("playlog.pauseRun({ keepalive: false })"), "local file launch must pause prior catalog playlog");
+
+    const libSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "library.mjs"), "utf8");
+    const css = fs.readFileSync(path.join(ROOT_DIR, "webapp", "style.css"), "utf8");
+    assert.equal(libSrc.includes('" •"'), false, "catalog row must not append stray bullet to current game");
+    assert.ok(libSrc.includes("lib-search-bar") && libSrc.includes("lib-search-clear"), "search bar must include explicit clear button");
+    assert.ok(
+      libSrc.indexOf('tabs.className = "lib-tabs"') < libSrc.indexOf('bar.className = "lib-search-bar"'),
+      "search bar must render below tabs directly above list"
+    );
+    assert.ok(libSrc.includes("lib-resume-lbl"), "resume card must keep green uppercase label");
+    assert.equal(css.includes("border-left: 3px solid var(--ok)"), false, "resume card must not have curved green side border");
+    assert.ok(css.includes(".lib-search-bar.is-active"), "active search bar must have inverted-white highlight");
 });
 });

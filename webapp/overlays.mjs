@@ -656,12 +656,17 @@ export function createOverlaysController({
     if (isLibraryOpen() || !elLog) return false;
     const lines = elLog.querySelectorAll(".u-line:not(.u-has-links)");
     if (!lines.length) return false;
+    const candidates = [];
+    for (const ln of lines) {
+      if (ln.closest(".u-overflow-wrap.is-overflow")) continue;
+      if (/\S{16,}/.test(ln.textContent || "")) candidates.push(ln);
+    }
+    if (!candidates.length) return false;
     const htmlEl = document.documentElement;
     const wasClipped = htmlEl.classList.contains("clip-long");
     if (!wasClipped) htmlEl.classList.add("clip-long");
     let found = false;
-    for (const ln of lines) {
-      if (ln.closest(".u-overflow-wrap.is-overflow")) continue;
+    for (const ln of candidates) {
       if (ln.scrollWidth > ln.clientWidth + 2) {
         found = true;
         break;
