@@ -4,6 +4,7 @@
  */
 
 import {
+  BAR_STYLES,
   BTN_LAYOUTS,
   FMT,
   TAG_CLOUD_MODES,
@@ -76,6 +77,8 @@ const elInvCnt = document.getElementById("inv-cnt");
 const elMiTheme = document.getElementById("mi-theme");
 const elMiFontReset = document.getElementById("mi-font-reset");
 const elMiTopBar = document.getElementById("mi-topbar");
+const elMiBar = document.getElementById("mi-bar");
+const elMiBarStyle = document.getElementById("mi-barstyle");
 const elMiAutofit = document.getElementById("mi-autofit");
 const elMiFit = document.getElementById("mi-fit");
 const elMiResetView = document.getElementById("mi-reset-view");
@@ -258,6 +261,8 @@ let curInv = { items: [], global_actions: [] };
 let activeTimer = null;
 let userPickedTheme = false;
 let userPickedIndent = false;
+let userPickedBarStyle = false;
+let userPickedBottomBar = false;
 let userJoinLines = null; // null = follow game/loc rule, true/false = manual toggle
 let curTurnEl = null;
 let curLineEl = null;
@@ -805,6 +810,8 @@ function syncLocSettings(screen = curScreen) {
     prefs,
     userPickedTheme,
     userPickedIndent,
+    userPickedBarStyle,
+    userPickedBottomBar,
     manualOverflow,
     inLibrary: libraryOpen,
   });
@@ -825,17 +832,24 @@ function applyPrefs(themeOverride = "") {
   const eff = syncLocSettings(curScreen);
   const th = themeOverride && THEMES.some((t) => t.id === themeOverride) ? themeOverride : eff.theme;
   document.documentElement.dataset.theme = th;
+  document.documentElement.dataset.barStyle = libraryOpen ? "auto" : (eff.barStyle || "auto");
   document.documentElement.style.setProperty("--font-scale", String(eff.fontScale));
   document.documentElement.classList.toggle("show-topbar", Boolean(prefs.showTopBar));
+  document.documentElement.classList.toggle("hide-bottombar", !libraryOpen && !eff.showBottomBar);
   elTopBar?.setAttribute("aria-hidden", prefs.showTopBar ? "false" : "true");
   const info = THEMES.find((t) => t.id === th) || THEMES[0];
   elMiTheme.textContent = info.label;
+  if (elMiBarStyle) {
+    const binfo = BAR_STYLES.find((b) => b.id === eff.barStyle) || BAR_STYLES[0];
+    elMiBarStyle.textContent = binfo.label;
+  }
   if (elMiFontReset) {
     const pct = Math.round((prefs.fontScale || 1) * 100);
     elMiFontReset.textContent = `${pct}%`;
     elMiFontReset.classList.toggle("is-default", pct === 100);
   }
   setToggleUi(elMiTopBar, prefs.showTopBar);
+  setToggleUi(elMiBar, eff.showBottomBar);
   setToggleUi(elMiAutofit, prefs.autofit);
   setToggleUi(elMiResetView, prefs.resetView);
   setToggleUi(elMiIndent, eff.indent);
@@ -2108,6 +2122,31 @@ const overlays = createOverlaysController({
     applyPrefs(document.documentElement.dataset.theme);
     syncTopBarTitle();
   },
+  onToggleBottomBar: () => {
+    const curEff = resolveEffectiveGameSettings({
+      game: curGame,
+      screen: curScreen,
+      prefs,
+      userPickedTheme,
+      userPickedIndent,
+      userPickedBarStyle,
+      userPickedBottomBar,
+      manualOverflow,
+      inLibrary: libraryOpen,
+    });
+    userPickedBottomBar = true;
+    prefs.showBottomBar = !curEff.showBottomBar;
+    savePrefs();
+    applyPrefs(document.documentElement.dataset.theme);
+  },
+  onCycleBarStyle: () => {
+    const cur = document.documentElement.dataset.barStyle || prefs.barStyle || "auto";
+    const idx = BAR_STYLES.findIndex((b) => b.id === cur);
+    userPickedBarStyle = true;
+    prefs.barStyle = BAR_STYLES[(idx + 1) % BAR_STYLES.length].id;
+    savePrefs();
+    applyPrefs(document.documentElement.dataset.theme);
+  },
   onToggleAutofit: () => {
     prefs.autofit = !prefs.autofit;
     savePrefs();
@@ -2327,6 +2366,8 @@ function prepareGameSwitch() {
   undoStack.clear();
   userPickedTheme = false;
   userPickedIndent = false;
+  userPickedBarStyle = false;
+  userPickedBottomBar = false;
   userPickedHotkeys = false;
   userJoinLines = null;
   manualOverflow = false;
@@ -2508,6 +2549,10 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
   undoStack.clear();
   if (switchingGame) userPickedTheme = false;
   userPickedIndent = false;
+  if (switchingGame) {
+    userPickedBarStyle = false;
+    userPickedBottomBar = false;
+  }
   userPickedHotkeys = false;
   userJoinLines = null;
   manualOverflow = false;
@@ -3122,7 +3167,10 @@ document.addEventListener("keydown", (ev) => {
       }
     } else if (sess && curGame) {
       ev.preventDefault();
-      if (isTextTarget) ev.target.blur?.();
+      if (isTextTarget) {
+        ev.target.blur?.();
+        document.body.classList.remove("kb-open");
+      }
       overlays.toggleFabMenu(true);
     } else {
       closeFabMenu();

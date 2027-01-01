@@ -503,11 +503,11 @@ describe("webapp/storage.mjs (prefs, marks, local/remote saves)", () => {
     st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "high_contrast", fontScale: 1.2 }));
     assert.equal(webappStorage.loadPrefs(st).theme, "high_contrast");
 
-    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true, autofit: true, indent: true, showTopBar: false, muted: true, hotkeys: true, resetView: false, cloudMode: "alpha" }));
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true, autofit: true, indent: true, showTopBar: false, muted: true, hotkeys: true, resetView: false, cloudMode: "alpha" });
+    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true, autofit: true, indent: true, showTopBar: false, showBottomBar: false, barStyle: "bare_dark", muted: true, hotkeys: true, resetView: false, cloudMode: "alpha" }));
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true, autofit: true, indent: true, showTopBar: false, showBottomBar: false, barStyle: "bare_dark", muted: true, hotkeys: true, resetView: false, cloudMode: "alpha" });
 
     st.setItem(webappStorage.PREFS_KEY, "{broken");
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, muted: false, hotkeys: false, resetView: true, cloudMode: "hill" });
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, showBottomBar: true, barStyle: "auto", muted: false, hotkeys: false, resetView: true, cloudMode: "hill" });
 
     const marks = webappStorage.createMarksStore(st);
     const game = { id: "hamster1", completed: true };
@@ -3059,5 +3059,32 @@ it("supports fit/fit-w/fit-h skin modes, resetView on transitions and perceptual
     ctrl3.render({ scene: { w: 1280, h: 800, textpane: [400, 170, 525, 600] }, decors: [] }, "fit");
     assert.equal(log3.classList.contains("u-tp-passthrough"), false, "scrollable textpane must keep pointer events for scrolling");
     ctrl3.clear();
+
+    /* 6. Центрирование пилюли, 5 стилей панели (barStyle) и скрытие панели с рабочим Esc */
+    assert.deepEqual(
+      webappLogic.BAR_STYLES.map((b) => b.id),
+      ["auto", "dark", "light", "bare_dark", "bare_light"]
+    );
+    const effBar = webappLogic.resolveEffectiveGameSettings({
+      game: { id: "g", barStyle: "bare_dark", bottomBar: false },
+      prefs: { barStyle: "auto", showBottomBar: true },
+    });
+    assert.equal(effBar.barStyle, "bare_dark");
+    assert.equal(effBar.showBottomBar, false);
+    const effBarUser = webappLogic.resolveEffectiveGameSettings({
+      game: { id: "g", barStyle: "bare_dark", bottomBar: false },
+      prefs: { barStyle: "light", showBottomBar: true },
+      userPickedBarStyle: true,
+      userPickedBottomBar: true,
+    });
+    assert.equal(effBarUser.barStyle, "light");
+    assert.equal(effBarUser.showBottomBar, true);
+    assert.ok("barStyle" in botApp.getMiniAppCatalog(0).games[0] && "bottomBar" in botApp.getMiniAppCatalog(0).games[0]);
+
+    assert.ok(css.includes("grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);"), "bottombar must use symmetric 1fr auto 1fr grid so pill is dead-centered");
+    assert.ok(css.includes("grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);"), "landscape bottombar must center pill symmetrically");
+    assert.ok(css.includes("html.hide-bottombar:not(.in-library) .fab-menu") && css.includes('html[data-bar-style="light"]') && css.includes('html[data-bar-style="bare_dark"]') && css.includes('html[data-bar-style="bare_light"]'), "style.css must define hide-bottombar (keeping #fab-menu usable via Esc) and all barStyle themes");
+    assert.ok(html.includes('id="mi-barstyle"') && html.includes('data-act="barstyle"') && html.includes('id="mi-bar"') && html.includes('data-act="bar"'), "index.html must expose Вид панели selector and Панель toggle");
+    assert.ok(ovSrc.includes('act === "bar"') && ovSrc.includes('act === "barstyle"'), "overlays.mjs must dispatch bar and barstyle actions");
 });
 });

@@ -318,6 +318,19 @@ export function normalizeHotkeyPos(raw) {
   return "";
 }
 
+export const BAR_STYLES = Object.freeze([
+  { id: "auto", label: "Авто" },
+  { id: "dark", label: "Тёмная" },
+  { id: "light", label: "Светлая" },
+  { id: "bare_dark", label: "Тёмные значки" },
+  { id: "bare_light", label: "Светлые значки" },
+]);
+
+export function normalizeBarStyle(raw) {
+  const s = String(raw || "").trim().toLowerCase();
+  return BAR_STYLES.some((b) => b.id === s) ? s : "";
+}
+
 export const GAME_SETTING_RULES = Object.freeze([
   { key: "theme", scope: "game", defaultValue: "urq_dos" },
   { key: "monospace", scope: "game", defaultValue: false },
@@ -334,6 +347,8 @@ export const GAME_SETTING_RULES = Object.freeze([
   { key: "btnAlign", scope: "loc", defaultValue: "" },
   { key: "btnTxtAlign", scope: "loc", defaultValue: "" },
   { key: "hotkeys", scope: "loc", defaultValue: null },
+  { key: "barStyle", scope: "game", defaultValue: "auto" },
+  { key: "bottomBar", scope: "game", defaultValue: true },
 ]);
 
 export function resolveEffectiveGameSettings({
@@ -342,6 +357,8 @@ export function resolveEffectiveGameSettings({
   prefs = {},
   userPickedTheme = false,
   userPickedIndent = false,
+  userPickedBarStyle = false,
+  userPickedBottomBar = false,
   manualOverflow = false,
   inLibrary = false,
 } = {}) {
@@ -402,6 +419,17 @@ export function resolveEffectiveGameSettings({
   const rawHk = !inLibrary && game ? resolveSettingRule(game.hotkeys, screen, null) : null;
   const hotkeys = rawHk === true ? true : (normalizeHotkeyPos(rawHk) || null);
 
+  const prefBarStyle = normalizeBarStyle(prefs?.barStyle) || "auto";
+  const gameBarStyle = !inLibrary && game ? normalizeBarStyle(resolveSettingRule(game.barStyle, screen, "")) : "";
+  const barStyle = (!inLibrary && !userPickedBarStyle && gameBarStyle) ? gameBarStyle : prefBarStyle;
+
+  const prefBottomBar = prefs?.showBottomBar !== false;
+  const rawBottomBar = !inLibrary && game ? resolveSettingRule(game.bottomBar, screen, undefined) : undefined;
+  const gameBottomBar = typeof rawBottomBar === "boolean" ? rawBottomBar : null;
+  const showBottomBar = inLibrary
+    ? true
+    : (userPickedBottomBar ? prefBottomBar : (gameBottomBar !== null ? gameBottomBar : prefBottomBar));
+
   return {
     theme,
     fontScale,
@@ -419,6 +447,8 @@ export function resolveEffectiveGameSettings({
     btnAlign,
     btnTxtAlign,
     hotkeys,
+    barStyle,
+    showBottomBar,
   };
 }
 

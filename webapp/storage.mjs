@@ -3,7 +3,7 @@
  * Зависимости от localStorage и fetch инжектируются по умолчанию — модуль тестируется в Node.
  */
 
-import { TAG_CLOUD_MODES, THEMES, b64ToBytes, bytesToB64, clamp } from "./logic.mjs";
+import { BAR_STYLES, TAG_CLOUD_MODES, THEMES, b64ToBytes, bytesToB64, clamp } from "./logic.mjs";
 
 export const PREFS_KEY = "playqst_web_prefs_v1";
 export const SAVE_PREFIX = "playqst_web_save_v1:";
@@ -24,13 +24,15 @@ export function loadPrefs(storage = globalThis.localStorage) {
       autofit: typeof raw.autofit === "boolean" ? raw.autofit : false,
       indent: typeof raw.indent === "boolean" ? raw.indent : false,
       showTopBar: typeof raw.showTopBar === "boolean" ? raw.showTopBar : true,
+      showBottomBar: typeof raw.showBottomBar === "boolean" ? raw.showBottomBar : true,
+      barStyle: BAR_STYLES.some((b) => b.id === raw.barStyle) ? raw.barStyle : "auto",
       muted: typeof raw.muted === "boolean" ? raw.muted : false,
       hotkeys: typeof raw.hotkeys === "boolean" ? raw.hotkeys : false,
       resetView: typeof raw.resetView === "boolean" ? raw.resetView : true,
       cloudMode: TAG_CLOUD_MODES.some((m) => m.id === raw.cloudMode) ? raw.cloudMode : "hill",
     };
   } catch {
-    return { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, muted: false, hotkeys: false, resetView: true, cloudMode: "hill" };
+    return { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, showBottomBar: true, barStyle: "auto", muted: false, hotkeys: false, resetView: true, cloudMode: "hill" };
   }
 }
 

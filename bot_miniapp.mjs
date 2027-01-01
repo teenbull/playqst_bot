@@ -500,6 +500,8 @@ export function createMiniAppApi({
           btnAlign: g.btnAlign || "",
           btnTxtAlign: g.btnTxtAlign || "",
           hotkeys: g.hotkeys ?? null,
+          barStyle: g.barStyle || "",
+          bottomBar: g.bottomBar ?? null,
           noecho: g.noecho ?? false,
           indent: g.indent ?? null,
           overflow: g.overflow ?? false,

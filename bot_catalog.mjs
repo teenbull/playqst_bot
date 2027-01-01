@@ -334,7 +334,11 @@ export function createCatalogManager({
       };
       const sanDecorMode = (v) => {
         const s = typeof v === "string" ? v.trim().toLowerCase() : "";
-        return (s === "auto" || s === "fit" || s === "adaptive" || s === "canvas" || s === "off") ? s : undefined;
+        return (s === "auto" || s === "fit" || s === "fit-w" || s === "fit-h" || s === "adaptive" || s === "canvas" || s === "off") ? s : undefined;
+      };
+      const sanBarStyle = (v) => {
+        const s = typeof v === "string" ? v.trim().toLowerCase() : "";
+        return (s === "auto" || s === "dark" || s === "light" || s === "bare_dark" || s === "bare_light") ? s : undefined;
       };
       const sanTheme = (v) => {
         const s = typeof v === "string" ? v.trim() : "";
@@ -365,6 +369,8 @@ export function createCatalogManager({
       const btnAlign = normalizeSettingRule(g.btnAlign, sanAlign, "");
       const btnTxtAlign = normalizeSettingRule(g.btnTxtAlign, sanAlign, "");
       const hotkeys = normalizeSettingRule(g.hotkeys, sanHotkeys, null);
+      const barStyle = normalizeSettingRule(g.barStyle, sanBarStyle, "");
+      const bottomBar = normalizeSettingRule(g.bottomBar, sanBool, null);
       const noecho = normalizeSettingRule(g.noecho, sanBool, false);
       const indent = normalizeSettingRule(g.indent, sanBool, null);
       const overflow = normalizeSettingRule(g.overflow, sanBool, false);
@@ -393,6 +399,8 @@ export function createCatalogManager({
         btnAlign,
         btnTxtAlign,
         hotkeys,
+        barStyle,
+        bottomBar,
         noecho,
         indent,
         overflow,
