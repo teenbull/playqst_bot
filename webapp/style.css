@@ -2068,30 +2068,15 @@ html.in-library .stage {
   gap: 0.5rem;
   width: 100%;
   padding: 0.42rem 0.55rem 0.42rem 0.75rem;
-  border: 1px solid var(--btn-h-border);
+  border: 1px solid var(--fg);
   border-radius: var(--radius);
-  background: var(--panel-bg);
-  color: var(--fg);
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
-
-.lib-search-bar:focus-within {
-  border-color: var(--fg);
-}
-
-.lib-search-bar.is-active {
   background: var(--fg);
-  border-color: var(--fg);
   color: var(--bg);
 }
 
 .lib-search-ico {
   flex-shrink: 0;
-  opacity: 0.65;
-}
-
-.lib-search-bar.is-active .lib-search-ico {
-  opacity: 0.8;
+  opacity: 0.75;
 }
 
 .lib-search {
@@ -2101,20 +2086,17 @@ html.in-library .stage {
   padding: 0.15rem 0;
   background: transparent;
   color: inherit;
+  caret-color: var(--bg);
   font-family: var(--font-ui);
   font-size: 0.92rem;
-  font-weight: 500;
+  font-weight: 600;
   outline: none;
 }
 
-.lib-search-bar.is-active .lib-search {
-  font-weight: 600;
-  caret-color: var(--bg);
-}
-
-.lib-search-bar.is-active .lib-search::placeholder {
+.lib-search::placeholder {
   color: var(--bg);
   opacity: 0.55;
+  font-weight: 400;
 }
 
 .lib-search-clear {

@@ -529,7 +529,7 @@ export function createLibraryController({
 
     if (libTab === "catalog" && (drawerMode === "search" || libQuery.trim())) {
       const bar = document.createElement("div");
-      bar.className = "lib-search-bar" + (libQuery.trim() ? " is-active" : "");
+      bar.className = "lib-search-bar";
       const icon = makeSvgIcon(ICON_SEARCH, { size: 16 });
       icon.classList.add("lib-search-ico");
 
@@ -543,9 +543,7 @@ export function createLibraryController({
       searchEl.addEventListener("input", () => {
         libQuery = searchEl.value;
         libTab = "catalog";
-        const active = Boolean(libQuery.trim());
-        bar.classList.toggle("is-active", active);
-        searchBtn.classList.toggle("is-active", drawerMode === "search" || active);
+        searchBtn.classList.toggle("is-active", drawerMode === "search" || Boolean(libQuery.trim()));
         fillList();
       });
       searchEl.addEventListener("keydown", (ev) => {

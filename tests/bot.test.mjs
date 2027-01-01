@@ -1889,7 +1889,8 @@ it("enforces Stage 4a hygiene (rightmost XFF, streaming statics, playlog local p
     );
     assert.ok(libSrc.includes("lib-resume-lbl"), "resume card must keep green uppercase label");
     assert.equal(css.includes("border-left: 3px solid var(--ok)"), false, "resume card must not have curved green side border");
-    assert.ok(css.includes(".lib-search-bar.is-active"), "active search bar must have inverted-white highlight");
+    assert.equal(css.includes(".lib-search-bar.is-active"), false, "search bar must be consistently inverted-white without dark/light split");
+    assert.match(css, /\.lib-search-bar\s*\{[^}]*background:\s*var\(--fg\);/, "search bar must always have inverted-white background");
 });
 
 it("enforces P1 stability (archive extractor semaphore, SQLite busy_timeout, pre-start viewport & single 2px .lib-tabs baseline)", async () => {
