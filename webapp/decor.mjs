@@ -24,8 +24,8 @@ function resolveDecorAssetUrl(assetResolver, tex) {
   return assetResolver.resolveUrl(s);
 }
 
-function buildDecorTransform(d) {
-  const parts = [];
+function buildDecorTransform(d, left = 0, top = 0) {
+  const parts = [`translate3d(${left}px, ${top}px, 0)`];
   const angle = Number(d.angle) || 0;
   const sx = typeof d.sx === "number" && Number.isFinite(d.sx) ? d.sx : 1;
   const sy = typeof d.sy === "number" && Number.isFinite(d.sy) ? d.sy : 1;
@@ -41,12 +41,10 @@ function applyCommonDecorStyles(el, d) {
   const hoty = Number(d.hoty) || 0;
   const left = (Number(d.x) || 0) - hotx;
   const top = (Number(d.y) || 0) - hoty;
-  el.style.left = `${left}px`;
-  el.style.top = `${top}px`;
   el.style.width = (typeof d.w === "number" && d.w > 0) ? `${d.w}px` : "";
   el.style.height = (typeof d.h === "number" && d.h > 0) ? `${d.h}px` : "";
-  el.style.transformOrigin = (hotx || hoty) ? `${hotx}px ${hoty}px` : "";
-  el.style.transform = buildDecorTransform(d);
+  el.style.transformOrigin = (hotx || hoty) ? `${hotx}px ${hoty}px` : "0 0";
+  el.style.transform = buildDecorTransform(d, left, top);
   el.style.opacity = (typeof d.alpha === "number" && d.alpha >= 0 && d.alpha < 255)
     ? (d.alpha / 255).toFixed(3)
     : "";
@@ -167,6 +165,13 @@ export function createDecorController({
     }
   }
 
+  function syncLayerAnimClass(on) {
+    bgLayerEl?.classList.toggle("is-animating", on);
+    fgLayerEl?.classList.toggle("is-animating", on);
+    adaptiveBgEl?.classList.toggle("is-animating", on);
+    adaptiveFgEl?.classList.toggle("is-animating", on);
+  }
+
   function syncAnimLoop() {
     const need = wantsAnim && activeMode !== "off" && !animPaused && isVisible() &&
       typeof onTick === "function" && typeof raf === "function";
@@ -177,6 +182,7 @@ export function createDecorController({
     } else {
       stopAnimLoop();
     }
+    syncLayerAnimClass(Boolean(rafId));
   }
 
   function computeFitScale() {
@@ -363,6 +369,7 @@ export function createDecorController({
     if (w > 0) box.style.width = `${w}px`;
     if (h > 0) box.style.height = `${h}px`;
     if (sd.flipx || sd.flipy) {
+      box.style.transformOrigin = "50% 50%";
       box.style.transform = `scale(${sd.flipx ? -1 : 1}, ${sd.flipy ? -1 : 1})`;
     }
     const img = doc.createElement("img");

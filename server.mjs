@@ -569,6 +569,32 @@ const server = http.createServer(async (req, res) => {
         const auth = resolveRequestAuth(req);
 
         const noStore = { "cache-control": "no-store" };
+        if (req.method === "GET" && subPath === "api/auth/telegram-callback") {
+          const payload = {};
+          for (const [k, v] of reqUrl.searchParams.entries()) {
+            payload[k] = v;
+          }
+          const verified = verifyLoginDataWithToken(payload, BOT_TOKEN);
+          const backPath = reqUrl.pathname.startsWith(`${WEBAPP_PREFIX}/`) ? `${WEBAPP_PREFIX}/` : "/";
+          if (!verified) {
+            res.writeHead(302, {
+              location: `${backPath}?auth_err=1`,
+              "cache-control": "no-store",
+            });
+            res.end();
+            return;
+          }
+          handlers.touchMiniAppPlayer?.(verified.chatId, verified.user);
+          const tok = createWebSessionToken(verified, BOT_TOKEN, undefined, SESSION_TTL_SEC);
+          res.writeHead(302, {
+            location: backPath,
+            "cache-control": "no-store",
+            "set-cookie": buildSessionCookieHeader(req, tok, SESSION_TTL_SEC),
+          });
+          res.end();
+          return;
+        }
+
         if (req.method === "POST" && subPath === "api/auth/telegram") {
           assertSameOrigin(req);
           const body = await readJsonBody(req, MAX_BODY_BYTES);

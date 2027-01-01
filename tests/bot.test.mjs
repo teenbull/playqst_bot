@@ -1804,36 +1804,40 @@ it("reconciles keyed DOM nodes in-place and runs lazy rAF -> onTick strictly whi
     const heroEl = bgLayer.children[0];
     const heroImg = heroEl.children[0];
     assert.equal(heroEl.style.opacity, "0.502");
-    assert.equal(heroEl.style.transform, "rotate(30deg)");
+    assert.equal(heroEl.style.transformOrigin, "0 0");
+    assert.equal(heroEl.style.transform, "translate3d(10px, 20px, 0) rotate(30deg)");
     assert.equal(heroImg._srcSets, 1);
     assert.equal(ctrl.isAnimating(), true);
+    assert.equal(bgLayer.classList.contains("is-animating"), true);
 
-    /* Кадр 1: элемент переиспользуется, opacity/transform очищаются, img.src не перезаписывается */
+    /* Кадр 1: элемент переиспользуется, позиция идёт через GPU translate3d, opacity/rotate очищаются, img.src не сбрасывается */
     const cb1 = Array.from(rafQueue.values())[0];
     rafQueue.clear();
     nowMs = 1020;
     cb1(nowMs);
     assert.equal(bgLayer.children[0], heroEl, "keyed decor DOM node must be reused");
-    assert.equal(heroEl.style.left, "35px");
     assert.equal(heroEl.style.opacity, "");
-    assert.equal(heroEl.style.transform, "");
+    assert.equal(heroEl.style.transform, "translate3d(35px, 20px, 0)");
     assert.equal(heroImg._srcSets, 1, "unchanged tex URL must not reset img.src");
     assert.equal(ctrl.isAnimating(), true);
 
-    /* Пауза и возобновление симметрично останавливают и запускают rAF */
+    /* Пауза и возобновление симметрично останавливают и запускают rAF + класс is-animating */
     ctrl.setPaused(true);
     assert.equal(ctrl.isAnimating(), false);
+    assert.equal(bgLayer.classList.contains("is-animating"), false);
     assert.equal(rafQueue.size, 0);
     ctrl.setPaused(false);
     assert.equal(ctrl.isAnimating(), true);
+    assert.equal(bgLayer.classList.contains("is-animating"), true);
 
-    /* Кадр 2: decor_anim -> false останавливает цикл автоматически */
+    /* Кадр 2: decor_anim -> false останавливает цикл и снимает is-animating автоматически */
     const cb2 = Array.from(rafQueue.values())[0];
     rafQueue.clear();
     nowMs = 1040;
     cb2(nowMs);
-    assert.equal(heroEl.style.left, "60px");
+    assert.equal(heroEl.style.transform, "translate3d(60px, 20px, 0)");
     assert.equal(ctrl.isAnimating(), false);
+    assert.equal(bgLayer.classList.contains("is-animating"), false);
     assert.equal(ticks.length, 2);
 
     ctrl.clear();
@@ -2026,5 +2030,9 @@ it("verifies Telegram Login Widget HMAC-SHA256, signed web session cookies and m
     assert.ok(html.includes('data-act="slots"'), "index.html must expose Сохранения in ≡ menu");
     assert.ok(libSrc.includes("onOpenAuth") && libSrc.includes("ICON_USER"), "library.mjs must include Telegram login button");
     assert.ok(ovSrc.includes("openSlotsSheet") && ovSrc.includes("fb-auth-row"), "overlays.mjs must support slots sheet & auth prompt");
+    const srvSrc = fs.readFileSync(path.join(ROOT_DIR, "server.mjs"), "utf8");
+    const appSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "app.mjs"), "utf8");
+    assert.ok(srvSrc.includes('subPath === "api/auth/telegram-callback"'), "server.mjs must expose GET redirect auth callback");
+    assert.ok(appSrc.includes('setAttribute("data-auth-url"'), "app.mjs must use data-auth-url redirect mode for Telegram Login Widget");
 });
 });

@@ -1407,35 +1407,12 @@ function openTelegramAuthSheet() {
   st.className = "fb-status";
 
   const botUser = String(catalog?.botUsername || "playqst_bot").replace(/^@/, "");
-  const cleanupAuthCb = () => {
-    try {
-      delete globalThis.__playqstTgAuth;
-    } catch {
-      globalThis.__playqstTgAuth = undefined;
-    }
-  };
-  globalThis.__playqstTgAuth = async (tgUser) => {
-    st.textContent = "Проверяю вход…";
-    st.className = "fb-status";
-    try {
-      const res = await fetch("./api/auth/telegram", {
-        method: "POST",
-        headers: apiHeaders({ "content-type": "application/json" }),
-        body: JSON.stringify(tgUser || {}),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.ok) {
-        throw new Error(data?.error || `HTTP ${res.status}`);
-      }
-      webAuthUser = data.user || null;
-      cleanupAuthCb();
-      closeSheet();
-      await refreshCatalogAfterAuth();
-    } catch (err) {
-      st.textContent = `Не удалось войти: ${err?.message || "ошибка сети"}`;
-      st.className = "fb-status is-err";
-    }
-  };
+  const authCallbackUrl = new URL("./api/auth/telegram-callback", location.href).href;
+  try {
+    sessionStorage.setItem("playqst_auth_ret", curGame && !curGame.isLocal ? curGame.id : "");
+  } catch {
+    /* ignore */
+  }
 
   const sc = document.createElement("script");
   sc.async = true;
@@ -1443,16 +1420,20 @@ function openTelegramAuthSheet() {
   sc.setAttribute("data-telegram-login", botUser);
   sc.setAttribute("data-size", "large");
   sc.setAttribute("data-radius", "8");
-  sc.setAttribute("data-onauth", "__playqstTgAuth(user)");
+  sc.setAttribute("data-auth-url", authCallbackUrl);
   sc.setAttribute("data-request-access", "write");
+  sc.addEventListener("error", () => {
+    st.textContent = "Виджет Telegram не загрузился (возможно, заблокирован браузером).";
+    st.className = "fb-status is-err";
+  });
   box.appendChild(sc);
 
   const hint = document.createElement("p");
   hint.className = "u-end-msg";
-  hint.textContent = `Если кнопка не появилась, проверьте блокировщик или откройте @${botUser} в Telegram.`;
+  hint.textContent = `Бот: @${botUser}. Если виджет не появился, проверьте блокировщик или откройте игру в Telegram.`;
 
   frag.append(p, box, st, hint);
-  overlays.openSheet("Вход через Telegram", frag, cleanupAuthCb, "auth");
+  overlays.openSheet("Вход через Telegram", frag, null, "auth");
 }
 
 function performUndo() {
@@ -2553,10 +2534,29 @@ async function boot() {
       catalog = await catRes.json();
     }
 
+    let retGame = "";
+    if (params.get("auth_err") === "1") {
+      try {
+        const cleanUrl = new URL(location.href);
+        cleanUrl.searchParams.delete("auth_err");
+        history.replaceState(null, "", cleanUrl);
+      } catch {
+        /* ignore */
+      }
+      showImportStatus("Не удалось завершить вход через Telegram. Попробуйте ещё раз.", { isErr: true });
+    } else if (isAuthed()) {
+      try {
+        retGame = sessionStorage.getItem("playqst_auth_ret") || "";
+        sessionStorage.removeItem("playqst_auth_ret");
+      } catch {
+        /* ignore */
+      }
+    }
+
     await ensureCore();
     const games = (catalog.games || []).filter((g) => !g.disabled);
     const userGames = Array.isArray(catalog.userQuests) ? catalog.userQuests : [];
-    const wanted = params.get("game") || tg?.initDataUnsafe?.start_param || "";
+    const wanted = params.get("game") || tg?.initDataUnsafe?.start_param || retGame || "";
     const target = wanted
       ? (games.find((g) => g.id === wanted && (apiMode || g.file)) || userGames.find((g) => g.id === wanted))
       : null;
