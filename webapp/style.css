@@ -1762,7 +1762,7 @@ html.in-library .stage {
   flex-direction: column;
   align-items: flex-start;
   gap: 0.22rem;
-  padding: 0.85rem 0.25rem 0.85rem 0;
+  padding: 0.85rem 0.25rem 0.85rem 0.75rem;
   margin-left: 0;
   color: inherit;
   text-align: left;
@@ -1813,8 +1813,8 @@ html.in-library .stage {
 }
 
 .row-chip {
-  padding: 0.12rem 0.22rem;
-  margin: -0.12rem -0.22rem;
+  padding: 0.12rem 0;
+  margin: -0.12rem 0;
   border: 0;
   border-radius: calc(var(--radius) * 0.45);
   background: transparent;
@@ -2019,13 +2019,12 @@ html.in-library .stage {
 
 .lib-resume {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.18rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
   width: 100%;
-  padding: 0.75rem 0.9rem;
+  padding: 0.72rem 0.75rem;
   border: 1px solid var(--panel-border);
-  border-left: 3px solid var(--ok);
   border-radius: var(--radius);
   background: var(--panel-bg);
   color: var(--fg);
@@ -2035,33 +2034,45 @@ html.in-library .stage {
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
-.lib-resume-lbl {
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ok);
+.lib-resume-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
 }
 
 .lib-resume-title {
-  font-size: 0.98rem;
+  font-size: 0.95rem;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.32;
   color: var(--fg);
 }
 
 .lib-resume-sub {
   font-size: 0.8rem;
-  line-height: 1.3;
+  line-height: 1.35;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
+}
+
+.lib-resume-go {
+  flex-shrink: 0;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+  transition: color 0.12s ease;
 }
 
 .lib-resume:hover, .lib-resume:focus-visible {
   background: var(--btn-h-bg);
   border-color: var(--btn-h-border);
-  border-left-color: var(--ok);
   outline: none;
+}
+
+.lib-resume:hover .lib-resume-go,
+.lib-resume:focus-visible .lib-resume-go {
+  color: var(--fg);
 }
 
 /* Спокойные текстовые вкладки без коробок */

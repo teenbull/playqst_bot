@@ -507,20 +507,23 @@ export function createLibraryController({
       const back = document.createElement("button");
       back.className = "lib-resume";
       back.type = "button";
-      const lbl = document.createElement("span");
-      lbl.className = "lib-resume-lbl";
-      lbl.textContent = "Продолжить";
+      const info = document.createElement("span");
+      info.className = "lib-resume-info";
       const ttl = document.createElement("span");
       ttl.className = "lib-resume-title";
       ttl.textContent = curGame.title || "Текущая игра";
       const meta = [curGame.author, curGame.year ? String(curGame.year) : ""].filter(Boolean).join(" · ");
-      back.append(lbl, ttl);
+      info.appendChild(ttl);
       if (meta) {
         const sub = document.createElement("span");
         sub.className = "lib-resume-sub";
         sub.textContent = meta;
-        back.appendChild(sub);
+        info.appendChild(sub);
       }
+      const go = document.createElement("span");
+      go.className = "lib-resume-go";
+      go.textContent = "Продолжить →";
+      back.append(info, go);
       back.addEventListener("click", () => onHideLibrary());
       frag.appendChild(back);
     }

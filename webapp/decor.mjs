@@ -43,14 +43,15 @@ function applyCommonDecorStyles(el, d) {
   const top = (Number(d.y) || 0) - hoty;
   el.style.left = `${left}px`;
   el.style.top = `${top}px`;
-  if (typeof d.w === "number" && d.w > 0) el.style.width = `${d.w}px`;
-  if (typeof d.h === "number" && d.h > 0) el.style.height = `${d.h}px`;
-  if (hotx || hoty) el.style.transformOrigin = `${hotx}px ${hoty}px`;
-  const tf = buildDecorTransform(d);
-  if (tf) el.style.transform = tf;
-  if (typeof d.alpha === "number" && d.alpha >= 0 && d.alpha < 255) {
-    el.style.opacity = (d.alpha / 255).toFixed(3);
-  }
+  el.style.width = (typeof d.w === "number" && d.w > 0) ? `${d.w}px` : "";
+  el.style.height = (typeof d.h === "number" && d.h > 0) ? `${d.h}px` : "";
+  el.style.transformOrigin = (hotx || hoty) ? `${hotx}px ${hoty}px` : "";
+  el.style.transform = buildDecorTransform(d);
+  el.style.opacity = (typeof d.alpha === "number" && d.alpha >= 0 && d.alpha < 255)
+    ? (d.alpha / 255).toFixed(3)
+    : "";
+
+  let clipCss = "";
   if (Array.isArray(d.clip) && d.clip.length >= 4) {
     const [cx, cy, cw, ch] = d.clip;
     const w = Number(d.w) || 0;
@@ -60,11 +61,26 @@ function applyCommonDecorStyles(el, d) {
       const leftInset = Math.max(0, cx);
       const rightInset = Math.max(0, w - (cx + cw));
       const bottomInset = Math.max(0, h - (cy + ch));
-      el.style.clipPath = `inset(${topInset}px ${rightInset}px ${bottomInset}px ${leftInset}px)`;
+      clipCss = `inset(${topInset}px ${rightInset}px ${bottomInset}px ${leftInset}px)`;
     }
   }
+  el.style.clipPath = clipCss;
+
   if (d.alt) {
     el.setAttribute("aria-label", String(d.alt));
+  } else if (typeof el.removeAttribute === "function") {
+    el.removeAttribute("aria-label");
+  }
+}
+
+function reconcileLayerOrder(container, orderedEls, startIndex) {
+  let cursor = container.children[startIndex] || null;
+  for (const el of orderedEls) {
+    if (el === cursor) {
+      cursor = cursor.nextElementSibling || null;
+    } else {
+      container.insertBefore(el, cursor);
+    }
   }
 }
 
@@ -76,7 +92,13 @@ export function createDecorController({
   renderTextSegments,
   onEnsureCustomFont,
   onAction,
+  onTick = null,
+  isVisible = () => (typeof document === "undefined" || document.visibilityState === "visible"),
   onFitStateChange,
+  doc = globalThis.document,
+  raf = typeof globalThis.requestAnimationFrame === "function" ? globalThis.requestAnimationFrame.bind(globalThis) : null,
+  caf = typeof globalThis.cancelAnimationFrame === "function" ? globalThis.cancelAnimationFrame.bind(globalThis) : null,
+  nowFn = () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
 }) {
   let activeMode = "off"; // "off" | "canvas" | "adaptive"
   let canvasW = 800;
@@ -94,16 +116,75 @@ export function createDecorController({
   let adaptiveFgEl = null;
   let logWasReparented = false;
 
+  // Keyed DOM cache & animation loop state (Stage 2a)
+  const decorNodes = new Map();
+  let lastStaticSkinKey = "";
+  let bgStaticCount = 0;
+  let fgStaticCount = 0;
+  let lastTextpaneSig = "";
+  let wantsAnim = false;
+  let animPaused = false;
+  let rafId = 0;
+  let lastFrameTs = 0;
+
   // Pinch-zoom state
   let pinchStartDist = 0;
   let pinchStartScale = 1;
   let pinchMidRatioX = 0.5;
   let pinchMidRatioY = 0.5;
 
+  function resetDecorCaches() {
+    decorNodes.clear();
+    lastStaticSkinKey = "";
+    bgStaticCount = 0;
+    fgStaticCount = 0;
+    lastTextpaneSig = "";
+  }
+
+  function stopAnimLoop() {
+    if (rafId && typeof caf === "function") {
+      caf(rafId);
+    }
+    rafId = 0;
+    lastFrameTs = 0;
+  }
+
+  function onAnimFrame(ts) {
+    rafId = 0;
+    if (!wantsAnim || activeMode === "off" || animPaused || !isVisible() || typeof onTick !== "function") {
+      lastFrameTs = 0;
+      return;
+    }
+    const now = typeof ts === "number" && Number.isFinite(ts) ? ts : nowFn();
+    const dtMs = lastFrameTs > 0 ? clamp(now - lastFrameTs, 1, 100) : 16;
+    lastFrameTs = now;
+    const nextScreen = onTick(dtMs);
+    if (nextScreen && activeMode !== "off") {
+      render(nextScreen, activeMode);
+    } else {
+      wantsAnim = false;
+      lastFrameTs = 0;
+    }
+  }
+
+  function syncAnimLoop() {
+    const need = wantsAnim && activeMode !== "off" && !animPaused && isVisible() &&
+      typeof onTick === "function" && typeof raf === "function";
+    if (need) {
+      if (!rafId) {
+        rafId = raf(onAnimFrame);
+      }
+    } else {
+      stopAnimLoop();
+    }
+  }
+
   function computeFitScale() {
     if (!elStage || canvasW <= 0 || canvasH <= 0) return 1;
-    const availW = Math.max(160, elStage.clientWidth || window.innerWidth || 360);
-    const availH = Math.max(160, elStage.clientHeight || window.innerHeight || 500);
+    const winW = typeof window !== "undefined" ? window.innerWidth : 360;
+    const winH = typeof window !== "undefined" ? window.innerHeight : 500;
+    const availW = Math.max(160, elStage.clientWidth || winW || 360);
+    const availH = Math.max(160, elStage.clientHeight || winH || 500);
     const s = Math.min(availW / canvasW, availH / canvasH, 1);
     return clamp(s, 0.2, 1);
   }
@@ -159,18 +240,18 @@ export function createDecorController({
       canvasWorldEl = null;
       bgLayerEl = null;
       fgLayerEl = null;
+      resetDecorCaches();
     }
     elStage?.classList.remove("is-decor-canvas");
   }
 
   function unmountAdaptiveDom() {
-    if (adaptiveBgEl) {
-      adaptiveBgEl.remove();
+    if (adaptiveBgEl || adaptiveFgEl) {
+      adaptiveBgEl?.remove();
+      adaptiveFgEl?.remove();
       adaptiveBgEl = null;
-    }
-    if (adaptiveFgEl) {
-      adaptiveFgEl.remove();
       adaptiveFgEl = null;
+      resetDecorCaches();
     }
     elStage?.classList.remove("is-decor-adaptive");
   }
@@ -221,15 +302,15 @@ export function createDecorController({
   function ensureCanvasDom() {
     unmountAdaptiveDom();
     if (!canvasScrollEl) {
-      canvasScrollEl = document.createElement("div");
+      canvasScrollEl = doc.createElement("div");
       canvasScrollEl.className = "u-canvas-scroll";
-      canvasSizerEl = document.createElement("div");
+      canvasSizerEl = doc.createElement("div");
       canvasSizerEl.className = "u-canvas-sizer";
-      canvasWorldEl = document.createElement("div");
+      canvasWorldEl = doc.createElement("div");
       canvasWorldEl.className = "u-canvas-world";
-      bgLayerEl = document.createElement("div");
+      bgLayerEl = doc.createElement("div");
       bgLayerEl.className = "u-decor-layer u-decor-bg";
-      fgLayerEl = document.createElement("div");
+      fgLayerEl = doc.createElement("div");
       fgLayerEl.className = "u-decor-layer u-decor-fg";
       canvasWorldEl.append(bgLayerEl, fgLayerEl);
       canvasSizerEl.appendChild(canvasWorldEl);
@@ -252,7 +333,7 @@ export function createDecorController({
   function ensureAdaptiveDom() {
     unmountCanvasDom();
     if (!adaptiveBgEl && elStage) {
-      adaptiveBgEl = document.createElement("div");
+      adaptiveBgEl = doc.createElement("div");
       adaptiveBgEl.className = "u-decor-layer u-decor-adaptive-bg";
       if (elLog && elLog.parentNode === elStage) {
         elStage.insertBefore(adaptiveBgEl, elLog);
@@ -261,9 +342,9 @@ export function createDecorController({
       }
     }
     if (!adaptiveFgEl) {
-      adaptiveFgEl = document.createElement("div");
+      adaptiveFgEl = doc.createElement("div");
       adaptiveFgEl.className = "u-decor-layer u-decor-adaptive-fg";
-      document.body.appendChild(adaptiveFgEl);
+      doc.body.appendChild(adaptiveFgEl);
     }
     elStage?.classList.add("is-decor-adaptive");
   }
@@ -275,7 +356,7 @@ export function createDecorController({
     const h = Number(sd.h) || 0;
     const tx = Number(sd.tx) || 0;
     const ty = Number(sd.ty) || 0;
-    const box = document.createElement("div");
+    const box = doc.createElement("div");
     box.className = "u-decor-item u-decor-skin";
     box.style.left = `${Number(sd.x) || 0}px`;
     box.style.top = `${Number(sd.y) || 0}px`;
@@ -284,7 +365,7 @@ export function createDecorController({
     if (sd.flipx || sd.flipy) {
       box.style.transform = `scale(${sd.flipx ? -1 : 1}, ${sd.flipy ? -1 : 1})`;
     }
-    const img = document.createElement("img");
+    const img = doc.createElement("img");
     img.src = url;
     img.alt = "";
     img.draggable = false;
@@ -300,25 +381,44 @@ export function createDecorController({
     return box;
   }
 
-  function buildDecorEl(d) {
-    const type = String(d.type || "").toUpperCase();
-    const isInteractive = Boolean(d.action_id) && d.enabled !== false &&
-      (type === "CLICKAREA" || type === "IMGBUTTON" || type === "TEXTBUTTON");
-
-    const el = document.createElement(isInteractive ? "button" : "div");
+  function createDecorEntry(d, type, isInteractive) {
+    const el = doc.createElement(isInteractive ? "button" : "div");
     if (isInteractive) el.type = "button";
     el.className = `u-decor-item u-decor-${type.toLowerCase()}`;
     if (d.name) el.dataset.decor = String(d.name);
+    const entry = {
+      el,
+      type,
+      isInteractive,
+      actionId: d.action_id || "",
+      caption: d.text || "",
+      isMenu: Boolean(d.is_menu),
+      imgEl: null,
+      texUrl: "",
+      textSig: null,
+      btnSig: null,
+    };
     if (isInteractive) {
       el.classList.add("is-interactive");
       el.addEventListener("click", (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
-        onAction?.(d.action_id, d.text || "", Boolean(d.is_menu));
+        onAction?.(entry.actionId, entry.caption, entry.isMenu);
       });
     } else if (type === "TEXT") {
       el.classList.add("u-decor-text-box");
     }
+    if (type === "TEXTBUTTON") {
+      el.classList.add("u-btn");
+    }
+    return entry;
+  }
+
+  function updateDecorEntry(entry, d) {
+    const { el, type } = entry;
+    entry.actionId = d.action_id || "";
+    entry.caption = d.text || "";
+    entry.isMenu = Boolean(d.is_menu);
 
     applyCommonDecorStyles(el, d);
 
@@ -327,92 +427,121 @@ export function createDecorController({
       const c2 = isValidCssHexColor(d.color2) ? d.color2 : "";
       if (c1 && c2 && (d.grad === 1 || d.grad === 2)) {
         const dir = d.grad === 2 ? "to right" : "to bottom";
+        el.style.backgroundColor = "";
         el.style.background = `linear-gradient(${dir}, ${c1}, ${c2})`;
-      } else if (c1) {
-        el.style.backgroundColor = c1;
+      } else {
+        el.style.background = "";
+        el.style.backgroundColor = c1 || "";
       }
-      return el;
+      return;
     }
 
     if (type === "IMAGE" || type === "GIF" || type === "ANIMATION" || type === "SVG" || type === "IMGBUTTON") {
       const url = resolveDecorAssetUrl(assetResolver, d.tex);
-      if (url) {
-        const img = document.createElement("img");
-        img.src = url;
-        img.alt = d.alt ? String(d.alt) : "";
-        img.draggable = false;
-        const hasRect = Array.isArray(d.rect) && d.rect.length >= 4 && d.rect[2] > 0 && d.rect[3] > 0;
-        if (hasRect && !isInlineSvg(d.tex)) {
-          const [tx, ty, fw, fh] = d.rect;
-          el.style.overflow = "hidden";
-          if (!d.w) el.style.width = `${fw}px`;
-          if (!d.h) el.style.height = `${fh}px`;
-          img.className = "u-decor-sprite-img";
-          const frameIdx = type === "ANIMATION" ? (Number(d.frame) || 0) : 0;
-          const offX = tx + (frameIdx > 0 ? frameIdx * fw : 0);
-          img.style.left = `${-offX}px`;
-          img.style.top = `${-ty}px`;
-        } else {
-          img.className = "u-decor-img";
+      if (!url) {
+        if (entry.imgEl) {
+          entry.imgEl.remove();
+          entry.imgEl = null;
+          entry.texUrl = "";
         }
-        el.appendChild(img);
+        el.style.overflow = "";
+        return;
       }
-      return el;
+      if (!entry.imgEl) {
+        const img = doc.createElement("img");
+        img.draggable = false;
+        el.appendChild(img);
+        entry.imgEl = img;
+      }
+      const img = entry.imgEl;
+      if (entry.texUrl !== url) {
+        img.src = url;
+        entry.texUrl = url;
+      }
+      img.alt = d.alt ? String(d.alt) : "";
+
+      const hasRect = Array.isArray(d.rect) && d.rect.length >= 4 && d.rect[2] > 0 && d.rect[3] > 0;
+      if (hasRect && !isInlineSvg(d.tex)) {
+        const [tx, ty, fw, fh] = d.rect;
+        el.style.overflow = "hidden";
+        if (!d.w) el.style.width = `${fw}px`;
+        if (!d.h) el.style.height = `${fh}px`;
+        img.className = "u-decor-sprite-img";
+        const frameIdx = type === "ANIMATION" ? (Number(d.frame) || 0) : 0;
+        const offX = tx + (frameIdx > 0 ? frameIdx * fw : 0);
+        img.style.left = `${-offX}px`;
+        img.style.top = `${-ty}px`;
+      } else {
+        el.style.overflow = "";
+        img.className = "u-decor-img";
+        img.style.left = "";
+        img.style.top = "";
+      }
+      return;
     }
 
     if (type === "TEXT") {
-      if (isValidCssHexColor(d.color)) el.style.color = d.color;
-      if (d.align === "center" || d.align === "right" || d.align === "left") {
-        el.style.textAlign = d.align;
-      }
+      el.style.color = isValidCssHexColor(d.color) ? d.color : "";
+      el.style.textAlign = (d.align === "center" || d.align === "right" || d.align === "left") ? d.align : "";
       if (d.font) {
         const rf = resolveFontFamilyCss(d.font);
-        if (rf.cssFamily) el.style.fontFamily = rf.cssFamily;
+        el.style.fontFamily = rf.cssFamily || "";
         if (rf.loadFile && rf.familyId) onEnsureCustomFont?.(rf.familyId, rf.loadFile);
+      } else {
+        el.style.fontFamily = "";
       }
-      if (Array.isArray(d.text_segs) && d.text_segs.length > 0 && typeof renderTextSegments === "function") {
-        renderTextSegments(el, d.text_segs);
-      } else if (d.text) {
-        el.textContent = String(d.text);
+      const hasSegs = Array.isArray(d.text_segs) && d.text_segs.length > 0 && typeof renderTextSegments === "function";
+      const nextSig = hasSegs ? `S:${JSON.stringify(d.text_segs)}` : `T:${String(d.text || "")}`;
+      if (nextSig !== entry.textSig) {
+        entry.textSig = nextSig;
+        if (hasSegs) {
+          el.innerHTML = "";
+          renderTextSegments(el, d.text_segs);
+        } else {
+          el.textContent = String(d.text || "");
+        }
       }
-      return el;
+      return;
     }
 
     if (type === "TEXTBUTTON") {
-      el.classList.add("u-btn");
       if (d.align === "center" || d.align === "right" || d.align === "left") {
         el.style.justifyContent = d.align === "center" ? "center" : (d.align === "right" ? "flex-end" : "flex-start");
         el.style.textAlign = d.align;
+      } else {
+        el.style.justifyContent = "";
+        el.style.textAlign = "";
       }
       if (d.font) {
         const rf = resolveFontFamilyCss(d.font);
-        if (rf.cssFamily) el.style.fontFamily = rf.cssFamily;
+        el.style.fontFamily = rf.cssFamily || "";
         if (rf.loadFile && rf.familyId) onEnsureCustomFont?.(rf.familyId, rf.loadFile);
+      } else {
+        el.style.fontFamily = "";
       }
-      if (d.icon) {
-        const iUrl = resolveDecorAssetUrl(assetResolver, d.icon);
+      const iUrl = d.icon ? resolveDecorAssetUrl(assetResolver, d.icon) : "";
+      const txt = String(d.text || "");
+      const nextBtnSig = `${iUrl}|${txt}`;
+      if (nextBtnSig !== entry.btnSig) {
+        entry.btnSig = nextBtnSig;
+        el.innerHTML = "";
         if (iUrl) {
-          const ic = document.createElement("img");
+          const ic = doc.createElement("img");
           ic.className = "u-decor-btn-icon";
           ic.src = iUrl;
           ic.alt = "";
           ic.draggable = false;
           el.appendChild(ic);
         }
+        el.appendChild(doc.createTextNode(txt));
       }
-      el.appendChild(document.createTextNode(String(d.text || "")));
-      return el;
     }
-
-    // CLICKAREA: прозрачная кликабельная область
-    return el;
   }
 
   function applyCanvasTextpane(scene) {
     if (!elLog) return;
     const tp = scene?.textpane;
     const hide = Boolean(scene?.textpane_hide);
-    elLog.classList.toggle("u-textpane-hidden", hide);
     let left = 20;
     let top = 20;
     let w = Math.max(100, canvasW - 40);
@@ -423,23 +552,52 @@ export function createDecorController({
       w = Number(tp[2]);
       h = Number(tp[3]);
     }
+    const pad = scene?.textpane_pad;
+    const px = Array.isArray(pad) && pad.length >= 2 ? Number(pad[0]) || 0 : 4;
+    const py = Array.isArray(pad) && pad.length >= 2 ? Number(pad[1]) || 0 : 4;
+    const bgc = isValidCssHexColor(scene?.textpane_bgcolor) ? scene.textpane_bgcolor : "";
+    const bdc = isValidCssHexColor(scene?.textpane_bordercolor) ? scene.textpane_bordercolor : "";
+    const sig = `${hide}|${left},${top},${w},${h}|${px},${py}|${bgc}|${bdc}`;
+    if (sig === lastTextpaneSig) return;
+    lastTextpaneSig = sig;
+
+    elLog.classList.toggle("u-textpane-hidden", hide);
     elLog.style.left = `${left}px`;
     elLog.style.top = `${top}px`;
     elLog.style.width = `${w}px`;
     elLog.style.height = `${h}px`;
-    const pad = scene?.textpane_pad;
-    const px = Array.isArray(pad) && pad.length >= 2 ? Number(pad[0]) || 0 : 4;
-    const py = Array.isArray(pad) && pad.length >= 2 ? Number(pad[1]) || 0 : 4;
     elLog.style.padding = `${Math.max(0, py)}px ${Math.max(0, px)}px`;
-    if (isValidCssHexColor(scene?.textpane_bgcolor)) {
-      elLog.style.backgroundColor = scene.textpane_bgcolor;
-    } else {
-      elLog.style.backgroundColor = "";
+    elLog.style.backgroundColor = bgc;
+    elLog.style.border = bdc ? `1px solid ${bdc}` : "";
+  }
+
+  function syncStaticSkinDecors(scene, tpZ, bgTarget, fgTarget) {
+    const skinDecors = (activeMode === "canvas" && Array.isArray(scene?.decors)) ? scene.decors : [];
+    const skinKey = skinDecors.length ? `${tpZ}:${JSON.stringify(skinDecors)}` : "";
+    if (skinKey === lastStaticSkinKey) return;
+    lastStaticSkinKey = skinKey;
+
+    for (const target of [bgTarget, fgTarget]) {
+      for (const old of Array.from(target.children)) {
+        if (old.classList?.contains("u-decor-skin")) old.remove();
+      }
     }
-    if (isValidCssHexColor(scene?.textpane_bordercolor)) {
-      elLog.style.border = `1px solid ${scene.textpane_bordercolor}`;
-    } else {
-      elLog.style.border = "";
+    bgStaticCount = 0;
+    fgStaticCount = 0;
+
+    const firstBgDyn = bgTarget.children[0] || null;
+    const firstFgDyn = fgTarget.children[0] || null;
+    for (const sd of skinDecors) {
+      const el = buildStaticSkinDecorEl(sd);
+      if (!el) continue;
+      const z = typeof sd.z === "number" ? sd.z : 100;
+      if (z < tpZ) {
+        fgTarget.insertBefore(el, firstFgDyn);
+        fgStaticCount++;
+      } else {
+        bgTarget.insertBefore(el, firstBgDyn);
+        bgStaticCount++;
+      }
     }
   }
 
@@ -467,45 +625,64 @@ export function createDecorController({
       activeMode = "canvas";
       ensureCanvasDom();
       applyCanvasTextpane(scene);
-      applyCanvasScale();
+      if (dimsChanged) applyCanvasScale();
     } else {
+      const modeChanged = activeMode !== "adaptive";
       activeMode = "adaptive";
       ensureAdaptiveDom();
-      onFitStateChange?.({ active: false, fitted: false, needsFitBtn: false });
+      if (modeChanged) {
+        onFitStateChange?.({ active: false, fitted: false, needsFitBtn: false });
+      }
     }
 
     const bgTarget = activeMode === "canvas" ? bgLayerEl : adaptiveBgEl;
     const fgTarget = activeMode === "canvas" ? fgLayerEl : adaptiveFgEl;
     if (!bgTarget || !fgTarget) return;
 
-    bgTarget.innerHTML = "";
-    fgTarget.innerHTML = "";
+    syncStaticSkinDecors(scene, tpZ, bgTarget, fgTarget);
 
-    const bgFrag = document.createDocumentFragment();
-    const fgFrag = document.createDocumentFragment();
+    const seenKeys = new Set();
+    const bgOrdered = [];
+    const fgOrdered = [];
 
-    // 1. Статические декорации из skin.xml (в canvas-режиме)
-    if (activeMode === "canvas" && Array.isArray(scene?.decors)) {
-      for (const sd of scene.decors) {
-        const el = buildStaticSkinDecorEl(sd);
-        if (!el) continue;
-        const z = typeof sd.z === "number" ? sd.z : 100;
-        if (z < tpZ) fgFrag.appendChild(el);
-        else bgFrag.appendChild(el);
+    for (let i = 0; i < decors.length; ++i) {
+      const d = decors[i];
+      const key = d?.name ? String(d.name) : `__idx_${i}`;
+      seenKeys.add(key);
+      const type = String(d?.type || "").toUpperCase();
+      const isInteractive = Boolean(d?.action_id) && d?.enabled !== false &&
+        (type === "CLICKAREA" || type === "IMGBUTTON" || type === "TEXTBUTTON");
+
+      let entry = decorNodes.get(key);
+      if (!entry || entry.type !== type || entry.isInteractive !== isInteractive) {
+        entry?.el?.remove();
+        entry = createDecorEntry(d, type, isInteractive);
+        decorNodes.set(key, entry);
+      }
+      updateDecorEntry(entry, d);
+
+      const z = typeof d?.z === "number" ? d.z : 0;
+      if (z < tpZ) fgOrdered.push(entry.el);
+      else bgOrdered.push(entry.el);
+    }
+
+    for (const [key, entry] of Array.from(decorNodes.entries())) {
+      if (!seenKeys.has(key)) {
+        entry.el.remove();
+        decorNodes.delete(key);
       }
     }
 
-    // 2. Динамические декораторы из F2DecorManager (уже Z-отсортированы в C11: дальние первыми)
-    for (const d of decors) {
-      const el = buildDecorEl(d);
-      if (!el) continue;
-      const z = typeof d.z === "number" ? d.z : 0;
-      if (z < tpZ) fgFrag.appendChild(el);
-      else bgFrag.appendChild(el);
-    }
+    reconcileLayerOrder(bgTarget, bgOrdered, bgStaticCount);
+    reconcileLayerOrder(fgTarget, fgOrdered, fgStaticCount);
 
-    bgTarget.appendChild(bgFrag);
-    fgTarget.appendChild(fgFrag);
+    wantsAnim = Boolean(screen?.decor_anim);
+    syncAnimLoop();
+  }
+
+  function setPaused(paused) {
+    animPaused = Boolean(paused);
+    syncAnimLoop();
   }
 
   function toggleFit() {
@@ -527,20 +704,25 @@ export function createDecorController({
   }
 
   function clear() {
+    wantsAnim = false;
+    stopAnimLoop();
     activeMode = "off";
     pinchScale = 0;
     fitted = true;
     unmountCanvasDom();
     unmountAdaptiveDom();
+    resetDecorCaches();
     onFitStateChange?.({ active: false, fitted: false, needsFitBtn: false });
   }
 
   return {
     render,
     clear,
+    setPaused,
     toggleFit,
     onResize,
     getMode: () => activeMode,
     isCanvasActive: () => activeMode === "canvas",
+    isAnimating: () => Boolean(rafId),
   };
 }

@@ -1690,4 +1690,162 @@ it("enforces UI/CSS refactor invariants (unified .u-btn, lowercase urq_dos, them
     assert.ok(css.includes('--echo-prefix: "> ";'), "urq_dos must define > echo prefix");
     assert.ok(css.includes("width: fit-content;"), "fireurq choices must size to widest button");
 });
+
+it("reconciles keyed DOM nodes in-place and runs lazy rAF -> onTick strictly while decor_anim === true", async () => {
+    const decorMod = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "decor.mjs")).href);
+
+    function makeMockEl(tag) {
+      const classes = new Set();
+      const el = {
+        tagName: String(tag).toUpperCase(),
+        style: {},
+        dataset: {},
+        attrs: {},
+        children: [],
+        parentNode: null,
+        _text: "",
+        _srcSets: 0,
+        _src: "",
+        clientWidth: 800,
+        clientHeight: 600,
+        get src() { return this._src; },
+        set src(v) { this._src = v; this._srcSets++; },
+        get className() { return Array.from(classes).join(" "); },
+        set className(v) {
+          classes.clear();
+          for (const c of String(v || "").split(/\s+/).filter(Boolean)) classes.add(c);
+        },
+        classList: {
+          add: (...xs) => xs.forEach((x) => classes.add(x)),
+          remove: (...xs) => xs.forEach((x) => classes.delete(x)),
+          contains: (x) => classes.has(x),
+          toggle: (x, force) => {
+            const on = force === undefined ? !classes.has(x) : Boolean(force);
+            if (on) classes.add(x); else classes.delete(x);
+            return on;
+          },
+        },
+        get textContent() { return this._text; },
+        set textContent(v) { this._text = String(v || ""); this.children = []; },
+        set innerHTML(_v) { this.children = []; this._text = ""; },
+        get nextElementSibling() {
+          if (!this.parentNode) return null;
+          const idx = this.parentNode.children.indexOf(this);
+          return idx >= 0 && idx + 1 < this.parentNode.children.length ? this.parentNode.children[idx + 1] : null;
+        },
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        removeAttribute(k) { delete this.attrs[k]; },
+        addEventListener() {},
+        appendChild(ch) {
+          if (ch.parentNode) ch.remove();
+          ch.parentNode = this;
+          this.children.push(ch);
+          return ch;
+        },
+        append(...list) { for (const c of list) this.appendChild(c); },
+        insertBefore(ch, ref) {
+          if (ch.parentNode) ch.remove();
+          ch.parentNode = this;
+          const idx = ref ? this.children.indexOf(ref) : -1;
+          if (idx >= 0) this.children.splice(idx, 0, ch);
+          else this.children.push(ch);
+          return ch;
+        },
+        remove() {
+          if (!this.parentNode) return;
+          const idx = this.parentNode.children.indexOf(this);
+          if (idx >= 0) this.parentNode.children.splice(idx, 1);
+          this.parentNode = null;
+        },
+      };
+      return el;
+    }
+
+    const mockBody = makeMockEl("body");
+    const mockDoc = {
+      body: mockBody,
+      visibilityState: "visible",
+      createElement: (t) => makeMockEl(t),
+      createTextNode: (t) => ({ nodeType: 3, textContent: String(t || ""), parentNode: null, remove() {} }),
+    };
+    const stage = makeMockEl("main");
+    const log = makeMockEl("div");
+    stage.appendChild(log);
+
+    const rafQueue = new Map();
+    let nextRafId = 1;
+    let nowMs = 1000;
+    const ticks = [];
+    let tickStep = 0;
+
+    const ctrl = decorMod.createDecorController({
+      elStage: stage,
+      elLog: log,
+      elLibrary: null,
+      assetResolver: { resolveUrl: (x) => `blob:${x}` },
+      onTick: (dt) => {
+        ticks.push(dt);
+        tickStep++;
+        return {
+          decor_anim: tickStep < 2,
+          decors: [
+            { name: "hero", type: "IMAGE", tex: "hero.png", x: 10 + tickStep * 25, y: 20, w: 64, h: 64, z: 10, alpha: 255 },
+          ],
+        };
+      },
+      isVisible: () => true,
+      doc: mockDoc,
+      raf: (fn) => { const id = nextRafId++; rafQueue.set(id, fn); return id; },
+      caf: (id) => { rafQueue.delete(id); },
+      nowFn: () => nowMs,
+    });
+
+    ctrl.render({
+      decor_anim: true,
+      decors: [
+        { name: "hero", type: "IMAGE", tex: "hero.png", x: 10, y: 20, w: 64, h: 64, z: 10, alpha: 128, angle: 30 },
+      ],
+    }, "adaptive");
+
+    const bgLayer = stage.children.find((c) => c.classList.contains("u-decor-adaptive-bg"));
+    assert.equal(bgLayer.children.length, 1);
+    const heroEl = bgLayer.children[0];
+    const heroImg = heroEl.children[0];
+    assert.equal(heroEl.style.opacity, "0.502");
+    assert.equal(heroEl.style.transform, "rotate(30deg)");
+    assert.equal(heroImg._srcSets, 1);
+    assert.equal(ctrl.isAnimating(), true);
+
+    /* Кадр 1: элемент переиспользуется, opacity/transform очищаются, img.src не перезаписывается */
+    const cb1 = Array.from(rafQueue.values())[0];
+    rafQueue.clear();
+    nowMs = 1020;
+    cb1(nowMs);
+    assert.equal(bgLayer.children[0], heroEl, "keyed decor DOM node must be reused");
+    assert.equal(heroEl.style.left, "35px");
+    assert.equal(heroEl.style.opacity, "");
+    assert.equal(heroEl.style.transform, "");
+    assert.equal(heroImg._srcSets, 1, "unchanged tex URL must not reset img.src");
+    assert.equal(ctrl.isAnimating(), true);
+
+    /* Пауза и возобновление симметрично останавливают и запускают rAF */
+    ctrl.setPaused(true);
+    assert.equal(ctrl.isAnimating(), false);
+    assert.equal(rafQueue.size, 0);
+    ctrl.setPaused(false);
+    assert.equal(ctrl.isAnimating(), true);
+
+    /* Кадр 2: decor_anim -> false останавливает цикл автоматически */
+    const cb2 = Array.from(rafQueue.values())[0];
+    rafQueue.clear();
+    nowMs = 1040;
+    cb2(nowMs);
+    assert.equal(heroEl.style.left, "60px");
+    assert.equal(ctrl.isAnimating(), false);
+    assert.equal(ticks.length, 2);
+
+    ctrl.clear();
+    assert.equal(ctrl.getMode(), "off");
+    assert.equal(ctrl.isAnimating(), false);
+});
 });

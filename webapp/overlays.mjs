@@ -39,6 +39,7 @@ export function createOverlaysController({
   onEnsureCustomFont = null,
   hasSession,
   isLibraryOpen,
+  getScrollTarget = null,
   getPrefs,
   onThemeCycle,
   onFontDelta,
@@ -146,8 +147,9 @@ export function createOverlaysController({
   }
 
   function isStageAtBottom() {
-    if (!elStage) return true;
-    return (elStage.scrollHeight - elStage.scrollTop - elStage.clientHeight) <= 48;
+    const scroller = typeof getScrollTarget === "function" ? getScrollTarget() : elStage;
+    if (!scroller) return true;
+    return (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight) <= 48;
   }
 
   function triggerEndingNudgeOnce() {
@@ -755,11 +757,13 @@ export function createOverlaysController({
     openGameModalFromTrigger();
   });
 
-  elStage?.addEventListener("scroll", () => {
+  const onScrollCheckEnding = () => {
     if (getCurEnding() && !isLibraryOpen()) {
       syncGamePillUI();
     }
-  }, { passive: true });
+  };
+  elStage?.addEventListener("scroll", onScrollCheckEnding, { passive: true });
+  elLog?.addEventListener("scroll", onScrollCheckEnding, { passive: true });
 
   elFab?.addEventListener("click", (ev) => {
     ev.stopPropagation();

@@ -475,6 +475,15 @@ function ensureDecorController() {
               actionArg: actionId || "",
             });
           },
+          onTick: (dtMs) => {
+            if (!sess || libraryOpen || typeof sess.tick !== "function") return null;
+            const res = sess.tick(dtMs);
+            if (res?.ok && res.screen) {
+              curScreen = res.screen;
+              return res.screen;
+            }
+            return null;
+          },
           onFitStateChange: (st) => {
             canvasFitState = st || { active: false, fitted: false, needsFitBtn: false };
             syncFitButtonUI(false);
@@ -1393,6 +1402,7 @@ const overlays = createOverlaysController({
   onEnsureCustomFont: ensureCustomFont,
   hasSession: () => Boolean(sess),
   isLibraryOpen: () => libraryOpen,
+  getScrollTarget: () => (decorCtrl?.isCanvasActive?.() ? elLog : elStage),
   getPrefs: () => prefs,
   onThemeCycle: () => {
     userPickedTheme = true;
@@ -1611,6 +1621,7 @@ function hideLibrary() {
   applyPrefs();
   elLibrary.classList.add("hidden");
   elLog.classList.remove("hidden");
+  decorCtrl?.setPaused?.(false);
   if (curScreen) syncScreenDecors(curScreen);
   playlog.resumeRun();
   audioCtrl?.resumeAll?.();
@@ -2134,6 +2145,7 @@ document.addEventListener("pointerdown", () => {
 document.addEventListener("visibilitychange", () => {
   const vis = document.visibilityState === "visible";
   playlog.onVisibilityChange(vis);
+  decorCtrl?.setPaused?.(!vis || libraryOpen);
   if (!vis) {
     audioCtrl?.pauseAll?.();
     playlog.recordLeave({ keepalive: true });
