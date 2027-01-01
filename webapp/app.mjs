@@ -1287,19 +1287,22 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
         if (target) target.classList.add("is-focused");
       };
       btns.forEach((b, idx) => {
+        const isMenuBtn = Boolean(b.is_menu);
         const el = document.createElement("button");
-        el.className = idx === 0 ? "u-btn is-focused" : "u-btn";
+        el.className = (idx === 0 ? "u-btn is-focused" : "u-btn") + (isMenuBtn ? " is-menu-btn" : "");
         el.type = "button";
         el.dataset.idx = String(idx);
+        const lbl = document.createElement("span");
+        lbl.className = "u-btn-lbl";
+        lbl.textContent = b.text;
         if (showNums && idx < 9) {
           const k = document.createElement("span");
           k.className = "u-btn-key";
-          k.textContent = `${idx + 1}.`;
-          el.append(k, document.createTextNode(b.text));
+          k.textContent = String(idx + 1);
+          el.append(k, lbl);
         } else {
-          el.textContent = b.text;
+          el.appendChild(lbl);
         }
-        const isMenuBtn = Boolean(b.is_menu);
         el.addEventListener("pointerenter", () => setFocusedBtn(el));
         el.addEventListener("focus", () => setFocusedBtn(el));
         el.addEventListener("click", () =>
@@ -2832,7 +2835,7 @@ document.addEventListener("keydown", (ev) => {
     } else if (sess && curGame) {
       ev.preventDefault();
       if (isTextTarget) ev.target.blur?.();
-      overlays.toggleFabMenu();
+      overlays.toggleFabMenu(true);
     } else {
       closeFabMenu();
     }

@@ -2253,8 +2253,13 @@ it("reflows hard-wrapped murq_team prose via reflowSegments(joinLines) while pre
     assert.match(css, /\.fab-chip::after\s*\{[^}]*color:\s*inherit;/, ".fab-chip chevron must inherit button color for high_contrast readability");
     assert.match(css, /\.fab-tgl,\s*\.fab-act\s*\{[^}]*flex:\s*1 1 auto;/, "toggles and action buttons must stretch evenly across row width");
     assert.ok(css.includes(".tg-widget-cache") && css.includes(".lib-pager"), "style.css must style offscreen TG widget cache and library pager");
-    assert.ok(ovSrc.includes('is-game-sheet", kind === "menu" || kind === "inv"') && ovSrc.includes("function toggleFabMenu()") && ovSrc.includes("function moveFabMenuFocus("), "overlays.mjs must keep %-menu/inv in game theme, move focus into menu and support arrow navigation");
-    assert.ok(appSrc.includes('classList.toggle("in-tg"') && appSrc.includes("curScreen?.title") && appSrc.includes("onToggleJoin") && appSrc.includes("onToggleFullscreen") && appSrc.includes("overlays.toggleFabMenu()") && appSrc.includes('!elFabMenu.classList.contains("hidden")') && appSrc.includes("function prefetchTelegramAuth()"), "app.mjs must wire in-tg, gametitle header, joinLines, Fullscreen, Escape toggle, menu hotkey guard and TG auth prefetch");
+    assert.equal(htmlSrc.includes('class="fab-sep"'), false, "≡ menu must not render divider line above bottom actions");
+    assert.match(css, /\.fab-menu\s*\{[^}]*border-radius:\s*var\(--radius\);/, "≡ menu must use exact var(--radius) matching modal sheets");
+    assert.match(css, /\.fab-tgl\s*\{[^}]*border:\s*1px solid var\(--btn-border\);[^}]*background:\s*transparent;/, "OFF toggles must keep button border with transparent background");
+    assert.doesNotMatch(css, /^\.inv-item\s*\{[^}]*border:/m, "inventory items must not have box borders");
+    assert.ok(css.includes('html[data-theme="jurq"] .log .u-btn .u-btn-key') && css.includes("is-menu-btn"), "jURQ theme must reproduce original jurq button, hotkey keycap and menu-trigger styles");
+    assert.ok(ovSrc.includes('is-game-sheet", kind === "menu" || kind === "inv"') && ovSrc.includes("function toggleFabMenu(") && ovSrc.includes("function moveFabMenuFocus("), "overlays.mjs must keep %-menu/inv in game theme, move focus into menu and support arrow navigation");
+    assert.ok(appSrc.includes('classList.toggle("in-tg"') && appSrc.includes("curScreen?.title") && appSrc.includes("onToggleJoin") && appSrc.includes("onToggleFullscreen") && appSrc.includes("overlays.toggleFabMenu(true)") && appSrc.includes('!elFabMenu.classList.contains("hidden")') && appSrc.includes("function prefetchTelegramAuth()"), "app.mjs must wire in-tg, gametitle header, joinLines, Fullscreen, Escape toggle, menu hotkey guard and TG auth prefetch");
 });
 
 it("wires Stage E2.2 pointer events (draggable, drag scaling, touch hover skip, click suppression & cancel on clear) in webapp/decor.mjs", async () => {

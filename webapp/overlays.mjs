@@ -137,7 +137,7 @@ export function createOverlaysController({
     }
   }
 
-  function toggleFabMenu() {
+  function toggleFabMenu(fromKeyboard = false) {
     if (!elFabMenu) return false;
     const willOpen = elFabMenu.classList.contains("hidden");
     if (!willOpen) {
@@ -149,10 +149,10 @@ export function createOverlaysController({
     elFabMenu.classList.remove("hidden");
     syncClipMenuItem();
     elFab?.setAttribute("aria-expanded", "true");
-    const firstBtn = getFabMenuButtons()[0];
-    if (firstBtn) {
+    const target = fromKeyboard ? (getFabMenuButtons()[0] || elFabMenu) : elFabMenu;
+    if (target) {
       try {
-        firstBtn.focus({ preventScroll: true });
+        target.focus({ preventScroll: true });
       } catch {
         /* ignore */
       }
@@ -165,7 +165,8 @@ export function createOverlaysController({
     if (!btns.length) return;
     const curIdx = btns.indexOf(document.activeElement);
     if (curIdx < 0) {
-      btns[dir < 0 ? btns.length - 1 : 0].focus({ preventScroll: true });
+      const startLast = dir === "up" || dir === "left" || dir === "end";
+      btns[startLast ? btns.length - 1 : 0].focus({ preventScroll: true });
       return;
     }
     if (dir === "home") {
@@ -954,7 +955,7 @@ export function createOverlaysController({
 
   elFab?.addEventListener("click", (ev) => {
     ev.stopPropagation();
-    toggleFabMenu();
+    toggleFabMenu(false);
   });
 
   document.addEventListener("click", (ev) => {
