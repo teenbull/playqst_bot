@@ -1158,7 +1158,7 @@ function renderSegmentsInto(container, screen, { allowFallback = true, joinLines
         if (wsMatch) {
           const ws = document.createElement("span");
           ws.className = "u-lead-ws";
-          ws.textContent = wsMatch[0];
+          ws.appendChild(buildStyledSpan(wsMatch[0], Number(sg.fmt) || 0, "", sg, { autoContrast: false }));
           lineEl.appendChild(ws);
           restChunk = chunk.slice(wsMatch[0].length);
         }

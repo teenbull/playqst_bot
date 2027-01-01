@@ -2969,5 +2969,9 @@ it("supports fit/fit-w/fit-h skin modes, resetView on transitions and perceptual
     assert.equal(txtEl.style.width, "", "auto_w TEXT decor must not clamp to narrow headless width estimate");
     assert.equal(txtEl.style.whiteSpace, "pre");
     ctrl2.clear();
+
+    assert.match(css, /\.u-canvas-world\s*\{[^}]*--font-scale:\s*1;/, "fixed skin canvas must lock --font-scale to 1 so user font % does not break skin layout");
+    assert.ok(css.includes("rgba(18, 20, 24, 0.44)") && css.includes("backdrop-filter: blur(6px)"), "skin canvas floating controls and pill must use semi-transparent smoked-glass chrome for contrast on any texture");
+    assert.ok(appSrc.includes('ws.appendChild(buildStyledSpan(wsMatch[0], Number(sg.fmt) || 0, "", sg, { autoContrast: false }))'), "leading whitespace must inherit segment font/size for accurate drop-cap alignment");
 });
 });

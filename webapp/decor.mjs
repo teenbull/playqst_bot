@@ -570,6 +570,9 @@ export function createDecorController({
       imgEl: null,
       texUrl: "",
       geomSig: "",
+      rectSig: null,
+      imgSig: null,
+      textStyleSig: null,
       textSig: null,
       btnSig: null,
     };
@@ -606,13 +609,18 @@ export function createDecorController({
     if (type === "RECT") {
       const c1 = isValidCssHexColor(d.color) ? d.color : "";
       const c2 = isValidCssHexColor(d.color2) ? d.color2 : "";
-      if (c1 && c2 && (d.grad === 1 || d.grad === 2)) {
-        const dir = d.grad === 2 ? "to right" : "to bottom";
-        el.style.backgroundColor = "";
-        el.style.background = `linear-gradient(${dir}, ${c1}, ${c2})`;
-      } else {
-        el.style.background = "";
-        el.style.backgroundColor = c1 || "";
+      const g = (d.grad === 1 || d.grad === 2) ? d.grad : 0;
+      const nextRectSig = `${c1}|${c2}|${g}`;
+      if (nextRectSig !== entry.rectSig) {
+        entry.rectSig = nextRectSig;
+        if (c1 && c2 && g) {
+          const dir = g === 2 ? "to right" : "to bottom";
+          el.style.backgroundColor = "";
+          el.style.background = `linear-gradient(${dir}, ${c1}, ${c2})`;
+        } else {
+          el.style.background = "";
+          el.style.backgroundColor = c1 || "";
+        }
       }
       return;
     }
@@ -624,6 +632,7 @@ export function createDecorController({
           entry.imgEl.remove();
           entry.imgEl = null;
           entry.texUrl = "";
+          entry.imgSig = null;
         }
         el.style.overflow = "";
         return;
@@ -633,51 +642,64 @@ export function createDecorController({
         img.draggable = false;
         el.appendChild(img);
         entry.imgEl = img;
+        entry.imgSig = null;
       }
       const img = entry.imgEl;
       if (entry.texUrl !== url) {
         img.src = url;
         entry.texUrl = url;
       }
-      img.alt = d.alt ? String(d.alt) : "";
 
       const hasRect = Array.isArray(d.rect) && d.rect.length >= 4 && d.rect[2] > 0 && d.rect[3] > 0;
-      if (hasRect && !isInlineSvg(d.tex)) {
-        const [tx, ty, fw, fh] = d.rect;
-        el.style.overflow = "hidden";
-        if (!d.w) el.style.width = `${fw}px`;
-        if (!d.h) el.style.height = `${fh}px`;
-        img.className = "u-decor-sprite-img";
-        const frameIdx = type === "ANIMATION" ? (Number(d.frame) || 0) : 0;
-        const offX = tx + (frameIdx > 0 ? frameIdx * fw : 0);
-        img.style.left = `${-offX}px`;
-        img.style.top = `${-ty}px`;
-      } else {
-        el.style.overflow = "";
-        img.className = "u-decor-img";
-        img.style.left = "";
-        img.style.top = "";
+      const spriteMode = hasRect && !isInlineSvg(d.tex);
+      const frameIdx = (spriteMode && type === "ANIMATION") ? (Number(d.frame) || 0) : 0;
+      const altTxt = d.alt ? String(d.alt) : "";
+      const nextImgSig = spriteMode
+        ? `S:${d.rect[0]},${d.rect[1]},${d.rect[2]},${d.rect[3]}:${frameIdx}:${d.w || 0},${d.h || 0}:${altTxt}`
+        : `F:${altTxt}`;
+      if (nextImgSig !== entry.imgSig) {
+        entry.imgSig = nextImgSig;
+        img.alt = altTxt;
+        if (spriteMode) {
+          const [tx, ty, fw, fh] = d.rect;
+          el.style.overflow = "hidden";
+          if (!d.w) el.style.width = `${fw}px`;
+          if (!d.h) el.style.height = `${fh}px`;
+          img.className = "u-decor-sprite-img";
+          const offX = tx + (frameIdx > 0 ? frameIdx * fw : 0);
+          img.style.left = `${-offX}px`;
+          img.style.top = `${-ty}px`;
+        } else {
+          el.style.overflow = "";
+          img.className = "u-decor-img";
+          img.style.left = "";
+          img.style.top = "";
+        }
       }
       return;
     }
 
     if (type === "TEXT") {
-      el.style.color = isValidCssHexColor(d.color) ? d.color : "";
-      el.style.textAlign = (d.align === "center" || d.align === "right" || d.align === "left") ? d.align : "";
-      el.style.whiteSpace = isAutoWidthTextDecor(d, parsedFont) ? "pre" : "";
-      if (parsedFont) {
-        el.style.fontFamily = parsedFont.cssFamily || "";
-        el.style.fontSize = parsedFont.size ? `${parsedFont.size}px` : "";
-        el.style.fontWeight = parsedFont.bold ? "700" : "";
-        el.style.fontStyle = parsedFont.italic ? "italic" : "";
-        el.style.textDecoration = parsedFont.underline ? "underline" : "";
-        if (parsedFont.loadFile && parsedFont.familyId) onEnsureCustomFont?.(parsedFont.familyId, parsedFont.loadFile);
-      } else {
-        el.style.fontFamily = "";
-        el.style.fontSize = "";
-        el.style.fontWeight = "";
-        el.style.fontStyle = "";
-        el.style.textDecoration = "";
+      const colCss = isValidCssHexColor(d.color) ? d.color : "";
+      const alignCss = (d.align === "center" || d.align === "right" || d.align === "left") ? d.align : "";
+      const wsCss = isAutoWidthTextDecor(d, parsedFont) ? "pre" : "";
+      const famCss = parsedFont?.cssFamily || "";
+      const szCss = parsedFont?.size ? `${parsedFont.size}px` : "";
+      const wtCss = parsedFont?.bold ? "700" : "";
+      const stCss = parsedFont?.italic ? "italic" : "";
+      const tdCss = parsedFont?.underline ? "underline" : "";
+      const nextStyleSig = `${colCss}|${alignCss}|${wsCss}|${famCss}|${szCss}|${wtCss}|${stCss}|${tdCss}`;
+      if (nextStyleSig !== entry.textStyleSig) {
+        entry.textStyleSig = nextStyleSig;
+        el.style.color = colCss;
+        el.style.textAlign = alignCss;
+        el.style.whiteSpace = wsCss;
+        el.style.fontFamily = famCss;
+        el.style.fontSize = szCss;
+        el.style.fontWeight = wtCss;
+        el.style.fontStyle = stCss;
+        el.style.textDecoration = tdCss;
+        if (parsedFont?.loadFile && parsedFont?.familyId) onEnsureCustomFont?.(parsedFont.familyId, parsedFont.loadFile);
       }
       const hasSegs = Array.isArray(d.text_segs) && d.text_segs.length > 0 && typeof renderTextSegments === "function";
       const nextSig = hasSegs ? buildTextSegsSig(d.text_segs) : `T:${String(d.text || "")}`;
