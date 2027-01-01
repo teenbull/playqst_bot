@@ -112,7 +112,7 @@ export function primaryScreenLoc(screen) {
   return String(screen.current_loc || "");
 }
 
-export function renderScreenHtml(metaTitle, screen, cfg, showTitle = true) {
+export function renderScreenHtml(metaTitle, screen, cfg, showTitle = true, opts = {}) {
   const t = cfg?.texts || {};
   const cleanTitle = showTitle ? String(metaTitle || "").trim() : "";
   const heading = cleanTitle ? `<b>${escapeHtml(cleanTitle)}</b>` : "";
@@ -122,8 +122,33 @@ export function renderScreenHtml(metaTitle, screen, cfg, showTitle = true) {
   }
 
   const segs = Array.isArray(screen.segments) ? screen.segments : [];
+  const isOverflow = Boolean(opts?.overflow);
   let body = "";
-  if (segs.length > 0) {
+  if (isOverflow) {
+    let rawPlain = "";
+    if (segs.length > 0) {
+      let i = 0;
+      while (i < segs.length) {
+        const sg = segs[i];
+        if (sg.is_link && sg.link_index >= 0) {
+          const lidx = sg.link_index;
+          let inner = "";
+          while (i < segs.length && segs[i].is_link && segs[i].link_index === lidx) {
+            inner += String(segs[i].text || "");
+            i++;
+          }
+          rawPlain += `${inner} [${lidx + 1}]`;
+        } else {
+          rawPlain += String(sg.text || "");
+          i++;
+        }
+      }
+    } else {
+      rawPlain = String(screen.text || screen.location_text || "");
+    }
+    const cleanPre = rawPlain.replace(/^\r?\n+|\r?\n+$/g, "");
+    body = cleanPre ? `<pre>${escapeHtml(cleanPre)}</pre>` : "";
+  } else if (segs.length > 0) {
     let i = 0;
     while (i < segs.length) {
       const sg = segs[i];
@@ -297,7 +322,7 @@ export function splitLongLineSafe(line, maxLen) {
   return out;
 }
 
-const HTML_TAG_RE = /<(\/?)(b|i|u|s|code|a)\b[^>]*>/gi;
+const HTML_TAG_RE = /<(\/?)(b|i|u|s|code|pre|a)\b[^>]*>/gi;
 
 function updateHtmlTagStack(str, stack) {
   HTML_TAG_RE.lastIndex = 0;

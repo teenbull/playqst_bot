@@ -268,7 +268,7 @@
       "url": "http://rilarhiv.ru/urq/TURNIR.rar",
       "entry": "TURNIR11.qst",
       "categories": ["classic", "2000s"],
-      "joinLines": 55
+      "joinLines": { "default": 55, "value": false, "locs": ["1", "4", "282"] }
     },
     {
       "id": "qquest",
@@ -303,6 +303,7 @@
       "monospace": true,
       "overflow": ["0"],
       "autofit": ["0"],
+      "indent": { "value": false, "locs": ["stih1", "stih2", "stih3"] },
       "features": ["ascii"]
     },
     {
@@ -476,8 +477,9 @@
       "categories": ["murq", "2020s"],
       "theme": "urq_dos",
       "monospace": true,
+      "overflow": ["выход", "отрисовать_карту"],
       "clipLong": true,
-      "joinLines": 65,
+      "joinLines": { "default": 65, "value": false, "locs": ["выход", "отрисовать_карту", "автор"] },
       "indent": false,
       "features": ["pause_anim", "ascii"],
       "hooks": {

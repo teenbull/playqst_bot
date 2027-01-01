@@ -335,8 +335,16 @@ html.text-indent .log .u-line:not(.u-line-blank):not(.u-line-no-indent):not([dat
   text-indent: 1.5em;
 }
 
+html.text-indent .log .u-line:not(.u-line-blank):not(.u-line-no-indent):not([data-align="center"]):not([data-align="right"]) > .u-lead-ws {
+  display: none;
+}
+
 .u-overflow-wrap.is-overflow .u-line {
   text-indent: 0 !important;
+}
+
+.u-overflow-wrap.is-overflow .u-line > .u-lead-ws {
+  display: inline !important;
 }
 
 html.clip-long .u-line:not(.u-has-links) {
@@ -539,12 +547,6 @@ html[data-theme="jurq"] .u-link:focus-visible {
   filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.1));
 }
 
-html[data-theme="jurq"] .fb-kind.is-active {
-  background: var(--btn-h-bg);
-  border-color: var(--btn-h-border);
-  color: var(--btn-h-fg);
-}
-
 html[data-theme="jurq"] .u-choices {
   gap: 0.75rem;
   margin-top: 1.5rem;
@@ -594,7 +596,8 @@ html[data-theme="fireurq"] .u-choices:not([data-txt-align]) .u-btn {
   justify-content: center;
   text-align: center;
 }
-html[data-theme="fireurq"] .u-btn {
+html[data-theme="fireurq"] .log .u-btn,
+html[data-theme="fireurq"] .sheet.is-game-sheet .u-btn {
   border-radius: 999px;
   padding-left: 1.15rem;
   padding-right: 1.15rem;
@@ -621,7 +624,8 @@ html[data-theme="urq_dos"] .u-choices {
   gap: 0.1em;
   margin-top: 1em;
 }
-html[data-theme="urq_dos"] .u-btn {
+html[data-theme="urq_dos"] .log .u-btn,
+html[data-theme="urq_dos"] .sheet.is-game-sheet .u-btn {
   transition: none;
   font-weight: 400;
 }
@@ -646,7 +650,8 @@ html[data-theme="urq_dos"] .u-choices .u-btn:focus-visible {
   color: var(--btn-h-fg);
   transform: none;
 }
-html[data-theme="urq_dos"] .u-btn:active {
+html[data-theme="urq_dos"] .log .u-btn:active,
+html[data-theme="urq_dos"] .sheet.is-game-sheet .u-btn:active {
   transform: none;
 }
 html[data-theme="urq_dos"] .u-choices .u-btn.is-focused .u-btn-key,
@@ -1053,8 +1058,7 @@ html[data-theme="urq_dos"] .log .u-input:focus {
 .fb-box {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid color-mix(in srgb, var(--panel-border) 55%, transparent);
-  padding-top: 0.45rem;
+  padding-top: 0.25rem;
   margin-top: 0.1rem;
 }
 
@@ -1221,24 +1225,25 @@ a.u-btn.is-disabled {
   pointer-events: none;
 }
 
-.tg-login-btn,
-html[data-theme="urq_dos"] .sheet .tg-login-btn {
+.u-btn.tg-login-btn {
   background: #54a9eb;
   border-color: #54a9eb;
   color: #ffffff;
   border-radius: 8px;
+  font-family: var(--font-ui);
   font-size: 0.92rem;
   font-weight: 600;
+  line-height: 1.3;
   padding: 0.56rem 0.95rem;
+  box-shadow: none;
 }
 
-.tg-login-btn:hover:not(.is-disabled),
-.tg-login-btn:focus-visible:not(.is-disabled),
-html[data-theme="urq_dos"] .sheet .tg-login-btn:hover:not(.is-disabled),
-html[data-theme="urq_dos"] .sheet .tg-login-btn:focus-visible:not(.is-disabled) {
+.u-btn.tg-login-btn:hover:not(.is-disabled),
+.u-btn.tg-login-btn:focus-visible:not(.is-disabled) {
   background: #409ee6;
   border-color: #409ee6;
   color: #ffffff;
+  box-shadow: none;
 }
 
 .sheet .u-input-row {
@@ -1258,6 +1263,14 @@ html[data-theme="urq_dos"] .sheet .tg-login-btn:focus-visible:not(.is-disabled) 
   align-items: center;
   min-height: 2.4rem;
   padding: 0.2rem 0;
+  color-scheme: light;
+}
+
+.tg-login-box iframe {
+  display: block;
+  color-scheme: light;
+  border-radius: 8px;
+  overflow: hidden;
 }
 
 .slot-list {
@@ -1307,7 +1320,7 @@ html[data-theme="urq_dos"] .sheet .tg-login-btn:focus-visible:not(.is-disabled) 
   gap: 0.35rem;
 }
 
-/* Верхняя шапка с названием по центру между кнопками TG; в игре клик открывает модалку */
+/* Верхняя шапка: в вебе во всю ширину, в Telegram WebApp (html.in-tg) — между кнопками TG */
 .safe-top-mask {
   display: none;
   flex-shrink: 0;
@@ -1315,10 +1328,15 @@ html[data-theme="urq_dos"] .sheet .tg-login-btn:focus-visible:not(.is-disabled) 
   justify-content: center;
   min-height: max(2.2rem, var(--safe-top));
   height: var(--safe-top);
-  padding: var(--safe-status-top) clamp(5.6rem, 26vw, 8.8rem) 0;
+  padding: var(--safe-status-top) var(--stage-pad-x) 0;
   background: var(--bg);
   position: relative;
   z-index: 40;
+}
+
+html.in-tg .safe-top-mask {
+  padding-left: clamp(5.6rem, 26vw, 8.8rem);
+  padding-right: clamp(5.6rem, 26vw, 8.8rem);
 }
 
 html.show-topbar .safe-top-mask {
@@ -1454,56 +1472,81 @@ body.kb-open .bottombar {
   display: none;
 }
 
+/* Единый системный стиль каталога для меню ≡ и системных модалок (игровые %-меню и инвентарь остаются в теме игры) */
+html:not([data-theme="high_contrast"]) .fab-menu,
+html:not([data-theme="high_contrast"]) .sheet:not(.is-game-sheet) {
+  --bg: #1a1c1f;
+  --fg: #f3f4f6;
+  --muted: #939aa4;
+  --panel-bg: #22252a;
+  --panel-border: #323842;
+  --panel-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  --btn-bg: #2a2e35;
+  --btn-border: #3a414d;
+  --btn-fg: #f3f4f6;
+  --btn-shadow: none;
+  --btn-h-bg: #343942;
+  --btn-h-border: #4b5463;
+  --btn-h-fg: #ffffff;
+  --btn-shadow-h: none;
+  --btn-f-bg: #343942;
+  --btn-f-border: #4b5463;
+  --btn-f-shadow: none;
+  --accent: #ffffff;
+  --accent-fg: #1a1c1f;
+  --ok: #22c55e;
+  --danger: #f87171;
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --radius: 8px;
+  font-family: var(--font-ui);
+  color-scheme: dark;
+}
+
 .fab-menu {
   position: absolute;
-  bottom: calc(100% + 0.35rem);
+  bottom: calc(100% + 0.4rem);
   left: 0;
   z-index: 50;
   width: max-content;
-  min-width: calc(13.5rem * var(--font-scale));
-  max-width: calc(100vw - 2.4rem);
-  padding: calc(0.35rem * var(--font-scale));
+  min-width: 14.5rem;
+  max-width: calc(100vw - 1.5rem);
+  padding: 0.4rem;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
-  border-radius: var(--radius);
+  border-radius: calc(var(--radius) + 2px);
   box-shadow: var(--panel-shadow);
   display: flex;
   flex-direction: column;
-  gap: calc(0.15rem * var(--font-scale));
+  gap: 0.14rem;
 }
 
 .fab-item, .fab-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: calc(0.85rem * var(--font-scale));
+  gap: 0.9rem;
   width: 100%;
-  padding: calc(0.48rem * var(--font-scale)) calc(0.62rem * var(--font-scale));
+  padding: 0.44rem 0.6rem;
   border: 0;
-  border-radius: calc(var(--radius) * 0.6);
+  border-radius: 6px;
   background: transparent;
   color: var(--fg);
   font-family: var(--font-ui);
-  font-size: calc(0.9rem * var(--font-scale));
+  font-size: 0.88rem;
   white-space: nowrap;
   text-align: left;
 }
 
 .fab-item {
   cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .fab-item:hover:not(:disabled),
 .fab-item:focus-visible:not(:disabled) {
-  background: var(--btn-h-bg);
-  color: var(--btn-h-fg);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  color: var(--fg);
   outline: none;
-}
-
-.fab-item:hover:not(:disabled) .fab-meta,
-.fab-item:focus-visible:not(:disabled) .fab-meta {
-  color: inherit;
-  opacity: 0.78;
 }
 
 .fab-item:disabled {
@@ -1511,37 +1554,64 @@ body.kb-open .bottombar {
   cursor: default;
 }
 
-.fab-meta {
-  font-size: calc(0.78rem * var(--font-scale));
+.fab-toggle, .fab-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3.1rem;
+  padding: 0.18rem 0.56rem;
+  border: 1px solid var(--btn-border);
+  border-radius: 999px;
+  background: var(--btn-bg);
   color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.25;
   white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.fab-chip {
+  color: var(--fg);
+}
+
+.fab-toggle.is-on {
+  border-color: color-mix(in srgb, var(--ok) 55%, transparent);
+  background: color-mix(in srgb, var(--ok) 18%, transparent);
+  color: var(--ok);
 }
 
 .fab-row-btns {
   display: flex;
-  gap: calc(0.3rem * var(--font-scale));
+  gap: 0.3rem;
 }
 
 .fab-mini {
-  padding: calc(0.2rem * var(--font-scale)) calc(0.5rem * var(--font-scale));
-  border: 1px solid var(--panel-border);
-  border-radius: calc(var(--radius) * 0.5);
+  padding: 0.18rem 0.54rem;
+  border: 1px solid var(--btn-border);
+  border-radius: 6px;
   background: var(--btn-bg);
   color: var(--btn-fg);
-  font-size: calc(0.8rem * var(--font-scale));
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  font-weight: 600;
   cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
-.fab-mini:hover {
+.fab-mini:hover,
+.fab-mini:focus-visible {
   background: var(--btn-h-bg);
+  border-color: var(--btn-h-border);
   color: var(--btn-h-fg);
+  outline: none;
 }
 
 .fab-sep {
   height: 1px;
-  margin: 0.2rem 0.35rem;
+  margin: 0.25rem 0.45rem;
   background: var(--panel-border);
-  opacity: 0.6;
 }
 
 /* Оверлей-лист (инвентарь, %-меню, выбор игры) */
@@ -2098,6 +2168,15 @@ html.in-library .stage {
 
 
 
+.tag-cloud-wrap {
+  position: relative;
+  padding-right: 2.05rem;
+}
+
+.tag-cloud-wrap.is-centered {
+  padding-left: 2.05rem;
+}
+
 .tag-cloud {
   display: flex;
   flex-wrap: wrap;
@@ -2133,6 +2212,9 @@ html.in-library .stage {
 }
 
 .cloud-mode-btn {
+  position: absolute;
+  top: 0.25rem;
+  right: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2143,7 +2225,7 @@ html.in-library .stage {
   border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  opacity: 0.42;
+  opacity: 0.45;
   cursor: pointer;
   transition: opacity 0.12s ease, color 0.12s ease, background-color 0.12s ease;
 }
@@ -2219,66 +2301,30 @@ html.in-library .stage {
   padding: 0.8rem 0;
 }
 
-/* Плоский DOS-стиль для инвентаря и системных меню в игре (без рамок и карточек) */
-html[data-theme="urq_dos"] .inv-item {
+/* Плоский DOS-стиль строго для игровых модалок (%-меню и инвентарь) */
+html[data-theme="urq_dos"] .sheet.is-game-sheet .inv-item {
   border: 0;
   padding: 0.25em 0;
   gap: 0.2em;
 }
 
-html[data-theme="urq_dos"] .inv-name {
+html[data-theme="urq_dos"] .sheet.is-game-sheet .inv-name {
   font-weight: 400;
   color: var(--muted);
 }
 
-html[data-theme="urq_dos"] .sheet .u-btn {
+html[data-theme="urq_dos"] .sheet.is-game-sheet .u-btn {
   border: 1px solid color-mix(in srgb, var(--panel-border) 75%, transparent);
   background: color-mix(in srgb, var(--fg) 7%, transparent);
   padding: 0.42em 0.65em;
   color: var(--btn-fg);
 }
 
-html[data-theme="urq_dos"] .sheet .u-btn.u-btn-sm.u-btn-primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-fg);
-}
-
-html[data-theme="urq_dos"] .sheet .u-btn:hover:not(:disabled),
-html[data-theme="urq_dos"] .sheet .u-btn:focus-visible:not(:disabled) {
+html[data-theme="urq_dos"] .sheet.is-game-sheet .u-btn:hover:not(:disabled),
+html[data-theme="urq_dos"] .sheet.is-game-sheet .u-btn:focus-visible:not(:disabled) {
   background: var(--btn-h-bg);
   border-color: var(--btn-h-bg);
   color: var(--btn-h-fg);
-}
-
-html[data-theme="urq_dos"] .fab-mini {
-  border: 0;
-  padding: calc(0.2em * var(--font-scale)) calc(0.5em * var(--font-scale));
-}
-
-html[data-theme="urq_dos"] .done-badge {
-  border-radius: 0;
-}
-
-html[data-theme="urq_dos"] .done-toggle.is-done .done-badge {
-  background: transparent;
-  color: var(--ok);
-}
-
-html[data-theme="urq_dos"] .fb-kind {
-  border: 0;
-  border-radius: 0;
-  padding: 0.18em 0.5em;
-}
-
-html[data-theme="urq_dos"] .fb-kind.is-active {
-  background: var(--btn-h-bg);
-  color: var(--btn-h-fg);
-}
-
-html[data-theme="urq_dos"] .fb-input {
-  border-radius: 0;
-  font-family: var(--font-mono);
 }
 
 /* HUD замеров скорости (?bench=1) */

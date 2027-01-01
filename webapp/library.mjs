@@ -72,6 +72,7 @@ export function createLibraryController({
   let openStatusText = "";
   let openStatusIsErr = false;
   let statusElRef = null;
+  let pendingCloudFlip = null;
 
   function setOpenStatus(text = "", { isErr = false } = {}) {
     openStatusText = String(text || "");
@@ -420,12 +421,15 @@ export function createLibraryController({
           if (x.count < minCnt) minCnt = x.count;
           if (x.count > maxCnt) maxCnt = x.count;
         }
+        const cloudWrap = document.createElement("div");
+        cloudWrap.className = "tag-cloud-wrap" + (isCentered ? " is-centered" : "");
         const cloud = document.createElement("div");
         cloud.className = "tag-cloud" + (isCentered ? " is-centered" : "") + (isScaled ? " is-scaled" : "");
         for (const item of buildTagCloudOrder(counts, cloudMode)) {
           const c = item.cat;
           const p = document.createElement("button");
           p.type = "button";
+          p.dataset.cat = c.id;
           p.className = "cloud-tag" + (c.cycle ? " is-cycle" : "") + (libTab === "catalog" && libCat === c.id ? " active" : "");
           if (isScaled) {
             p.style.setProperty("--tag-scale", String(calcCloudTagScale(item.count, minCnt, maxCnt)));
@@ -456,6 +460,7 @@ export function createLibraryController({
           });
           cloud.appendChild(p);
         }
+        cloudWrap.appendChild(cloud);
         if (onCycleCloudMode) {
           const modeInfo = TAG_CLOUD_MODES.find((m) => m.id === cloudMode) || TAG_CLOUD_MODES[0];
           const mBtn = document.createElement("button");
@@ -464,10 +469,20 @@ export function createLibraryController({
           mBtn.title = `Вид тегов: ${modeInfo.label}`;
           mBtn.setAttribute("aria-label", `Вид тегов: ${modeInfo.label}. Нажмите, чтобы переключить`);
           mBtn.appendChild(makeSvgIcon(CLOUD_MODE_ICONS[modeInfo.id] || CLOUD_MODE_ICONS.hill, { size: 14 }));
-          mBtn.addEventListener("click", () => onCycleCloudMode());
-          cloud.appendChild(mBtn);
+          mBtn.addEventListener("click", () => {
+            const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+            if (!reduce) {
+              const rects = new Map();
+              for (const el of cloud.querySelectorAll(".cloud-tag[data-cat]")) {
+                rects.set(el.dataset.cat, el.getBoundingClientRect());
+              }
+              pendingCloudFlip = rects;
+            }
+            onCycleCloudMode();
+          });
+          cloudWrap.appendChild(mBtn);
         }
-        frag.appendChild(cloud);
+        frag.appendChild(cloudWrap);
       }
     }
 
@@ -630,6 +645,28 @@ export function createLibraryController({
     fillList();
     frag.appendChild(list);
     elLibrary.appendChild(frag);
+    if (pendingCloudFlip) {
+      const prevRects = pendingCloudFlip;
+      pendingCloudFlip = null;
+      for (const el of elLibrary.querySelectorAll(".cloud-tag[data-cat]")) {
+        const oldR = prevRects.get(el.dataset.cat);
+        if (!oldR || typeof el.animate !== "function") continue;
+        const newR = el.getBoundingClientRect();
+        const dx = oldR.left - newR.left;
+        const dy = oldR.top - newR.top;
+        const sx = newR.width > 0 ? oldR.width / newR.width : 1;
+        const sy = newR.height > 0 ? oldR.height / newR.height : 1;
+        if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5 || Math.abs(sx - 1) > 0.03) {
+          el.animate(
+            [
+              { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+              { transform: "translate(0, 0) scale(1, 1)" },
+            ],
+            { duration: 280, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+          );
+        }
+      }
+    }
     if (keepSearchFocus && searchEl) {
       searchEl.focus();
       if (typeof selPos === "number") {

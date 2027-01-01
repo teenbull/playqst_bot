@@ -90,6 +90,40 @@ export function isScreenFinished(screen, game = null) {
   return Boolean(detectScreenEnding(game, screen));
 }
 
+export function matchGameOverflowLoc(game, screen) {
+  const rule = game?.overflow;
+  if (!rule) return false;
+  if (rule === true) return true;
+  const locs = new Set();
+  const cur = String(screen?.current_loc || "").trim().toLowerCase();
+  if (cur) locs.add(cur);
+  if (Array.isArray(screen?.visited_locs)) {
+    for (const v of screen.visited_locs) {
+      const low = String(v || "").trim().toLowerCase();
+      if (low) locs.add(low);
+    }
+  }
+  const hasMatch = (list) =>
+    Array.isArray(list) && list.length > 0 && locs.size > 0 &&
+    list.some((x) => locs.has(String(x || "").trim().toLowerCase()));
+  if (Array.isArray(rule)) {
+    if (!rule.length) return false;
+    if (typeof rule[0] === "string") return hasMatch(rule);
+    let defVal = false;
+    for (const item of rule) {
+      if (!item || typeof item !== "object") continue;
+      if (item.default !== undefined) defVal = Boolean(item.default);
+      if (hasMatch(item.locs)) return Boolean(item.value);
+    }
+    return defVal;
+  }
+  if (typeof rule === "object") {
+    if (hasMatch(rule.locs)) return Boolean(rule.value);
+    return Boolean(rule.default);
+  }
+  return false;
+}
+
 function resolveSiteRelativePath(baseUrlStr, b64Token) {
   if (!baseUrlStr || !/^[A-Za-z0-9_-]{1,64}$/.test(b64Token || "")) {
     return null;
@@ -242,26 +276,81 @@ export function createCatalogManager({
         : (typeof g.next === "string" ? g.next.trim() : undefined);
       const yearNum = Number.parseInt(String(g.year ?? ""), 10);
       const year = Number.isInteger(yearNum) && yearNum >= 1980 && yearNum <= 2100 ? yearNum : null;
-      const normalizeLocRule = (val) => (val === true
-        ? true
-        : (Array.isArray(val)
-          ? val.map((x) => String(x || "").trim()).filter(Boolean)
-          : false));
-      const overflow = normalizeLocRule(g.overflow);
-      const autofit = normalizeLocRule(g.autofit);
-      const clipLong = normalizeLocRule(g.clipLong);
-      const colsNum = Number.parseInt(String(g.cols ?? ""), 10);
-      const cols = Number.isInteger(colsNum) && colsNum >= 20 && colsNum <= 160 ? colsNum : null;
-      const rawJoin = g.joinLines;
-      const joinNum = rawJoin === true ? 65 : Number.parseInt(String(rawJoin ?? ""), 10);
-      const joinLines = Number.isInteger(joinNum) && joinNum >= 30 && joinNum <= 120 ? joinNum : null;
-      const fsNum = Number(g.fontScale);
-      const fontScale = Number.isFinite(fsNum) && fsNum >= 0.75 && fsNum <= 1.6 ? fsNum : null;
-      const rawDecorMode = typeof g.decorMode === "string" ? g.decorMode.trim().toLowerCase() : "";
-      const decorMode = (rawDecorMode === "auto" || rawDecorMode === "adaptive" ||
-                         rawDecorMode === "canvas" || rawDecorMode === "off")
-        ? rawDecorMode
-        : "";
+      const cleanLocs = (arr) => (Array.isArray(arr) ? arr.map((x) => String(x || "").trim()).filter(Boolean) : []);
+      const normalizeSettingRule = (raw, sanitize, emptyVal = null) => {
+        if (raw === undefined || raw === null) return emptyVal;
+        if (Array.isArray(raw)) {
+          if (!raw.length) return emptyVal;
+          if (typeof raw[0] === "string") {
+            const locs = cleanLocs(raw);
+            return locs.length ? locs : emptyVal;
+          }
+          const rules = [];
+          for (const item of raw) {
+            if (!item || typeof item !== "object") continue;
+            const locs = cleanLocs(item.locs);
+            const val = sanitize(item.value);
+            const hasDef = item.default !== undefined;
+            const defVal = hasDef ? sanitize(item.default) : undefined;
+            if (locs.length && val !== undefined) {
+              rules.push(hasDef && defVal !== undefined ? { default: defVal, value: val, locs } : { value: val, locs });
+            } else if (hasDef && defVal !== undefined) {
+              rules.push({ default: defVal, locs: [] });
+            }
+          }
+          return rules.length ? rules : emptyVal;
+        }
+        if (typeof raw === "object") {
+          const locs = cleanLocs(raw.locs);
+          const val = sanitize(raw.value);
+          const hasDef = raw.default !== undefined;
+          const defVal = hasDef ? sanitize(raw.default) : undefined;
+          const out = {};
+          if (hasDef && defVal !== undefined) out.default = defVal;
+          if (locs.length && val !== undefined) {
+            out.value = val;
+            out.locs = locs;
+          }
+          return Object.keys(out).length ? out : emptyVal;
+        }
+        const s = sanitize(raw);
+        return s !== undefined ? s : emptyVal;
+      };
+      const sanBool = (v) => (typeof v === "boolean" ? v : undefined);
+      const sanCols = (v) => {
+        if (v === false || v === null) return null;
+        const n = Number.parseInt(String(v ?? ""), 10);
+        return Number.isInteger(n) && n >= 20 && n <= 160 ? n : undefined;
+      };
+      const sanJoin = (v) => {
+        if (v === false) return false;
+        if (v === true) return 65;
+        const n = Number.parseInt(String(v ?? ""), 10);
+        return Number.isInteger(n) && n >= 30 && n <= 120 ? n : undefined;
+      };
+      const sanFontScale = (v) => {
+        const n = Number(v);
+        return Number.isFinite(n) && n >= 0.75 && n <= 1.6 ? n : undefined;
+      };
+      const sanDecorMode = (v) => {
+        const s = typeof v === "string" ? v.trim().toLowerCase() : "";
+        return (s === "auto" || s === "adaptive" || s === "canvas" || s === "off") ? s : undefined;
+      };
+      const sanTheme = (v) => {
+        const s = typeof v === "string" ? v.trim() : "";
+        return s ? s : undefined;
+      };
+
+      const theme = normalizeSettingRule(g.theme, sanTheme, "");
+      const cols = normalizeSettingRule(g.cols, sanCols, null);
+      const joinLines = normalizeSettingRule(g.joinLines, sanJoin, null);
+      const fontScale = normalizeSettingRule(g.fontScale, sanFontScale, null);
+      const decorMode = normalizeSettingRule(g.decorMode, sanDecorMode, "");
+      const noecho = normalizeSettingRule(g.noecho, sanBool, false);
+      const indent = normalizeSettingRule(g.indent, sanBool, null);
+      const overflow = normalizeSettingRule(g.overflow, sanBool, false);
+      const autofit = normalizeSettingRule(g.autofit, sanBool, false);
+      const clipLong = normalizeSettingRule(g.clipLong, sanBool, false);
       return {
         ...g,
         id: String(g.id).trim(),
@@ -275,14 +364,14 @@ export function createCatalogManager({
         sha256: typeof g.sha256 === "string" ? g.sha256.trim().toLowerCase() : "",
         categories: tagIds,
         chat: g.chat !== false,
-        theme: typeof g.theme === "string" ? g.theme.trim() : "",
+        theme,
         monospace: Boolean(g.monospace),
         cols,
         joinLines,
         fontScale,
         decorMode,
-        noecho: Boolean(g.noecho),
-        indent: typeof g.indent === "boolean" ? g.indent : null,
+        noecho,
+        indent,
         overflow,
         autofit,
         clipLong,

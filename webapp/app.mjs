@@ -12,9 +12,6 @@ import {
   detectEnding,
   extractScreenEffects,
   extractScreenHookSfx,
-  isAutofitLoc,
-  isClipLongLoc,
-  isOverflowLoc,
   isValidCssHexColor,
   isValidQuestUrl,
   mapUrqlStyleToCss,
@@ -24,6 +21,7 @@ import {
   resolveEffectiveGameSettings,
   resolveFontFamilyCss,
   resolveNextGame as resolveNextGameFromCatalog,
+  resolveSettingRule,
   shouldShowEcho,
   shouldSkipParagraphIndent,
 } from "./logic.mjs";
@@ -44,6 +42,7 @@ import { createOverlaysController } from "./overlays.mjs";
 
 const tg = window.Telegram?.WebApp || null;
 const tgInitData = tg?.initData || "";
+document.documentElement.classList.toggle("in-tg", Boolean(tgInitData));
 let apiMode = false;
 let webAuthUser = null;
 let curQuestSha = "";
@@ -74,10 +73,14 @@ const elMiTheme = document.getElementById("mi-theme");
 const elMiTopBar = document.getElementById("mi-topbar");
 const elMiAutofit = document.getElementById("mi-autofit");
 const elMiIndent = document.getElementById("mi-indent");
+const elMiJoinBtn = document.getElementById("mi-join-btn");
+const elMiJoin = document.getElementById("mi-join");
 const elMiDecorBtn = document.getElementById("mi-decor-btn");
 const elMiDecor = document.getElementById("mi-decor");
 const elMiClipBtn = document.getElementById("mi-clip-btn");
 const elMiClip = document.getElementById("mi-clip");
+const elMiFsBtn = document.getElementById("mi-fs-btn");
+const elMiFs = document.getElementById("mi-fs");
 const elBackdrop = document.getElementById("backdrop");
 const elSheet = document.getElementById("sheet");
 const elSheetTitle = document.getElementById("sheet-title");
@@ -222,6 +225,7 @@ let curInv = { items: [], global_actions: [] };
 let activeTimer = null;
 let userPickedTheme = false;
 let userPickedIndent = false;
+let userJoinLines = null; // null = follow game/loc rule, true/false = manual toggle
 let curTurnEl = null;
 let curLineEl = null;
 let libraryOpen = false;
@@ -417,7 +421,7 @@ function readCurrentSafeInsets() {
 
 function getEffectiveDecorMode(screen = curScreen) {
   return resolveDecorRenderMode({
-    gameDecorMode: curGame?.decorMode || "auto",
+    gameDecorMode: resolveSettingRule(curGame?.decorMode, screen, "auto") || "auto",
     manualDecorMode,
     screen,
   });
@@ -599,33 +603,43 @@ function triggerScreenFx(effects) {
   });
 }
 
-function syncTopBarTitle() {
-  const inGame = !libraryOpen && Boolean(curGame) && Boolean(sess);
-  document.documentElement.classList.toggle("in-game", inGame);
-  document.documentElement.classList.toggle("in-library", libraryOpen);
-  if (elTopBar) {
-    elTopBar.title = inGame ? "Меню игры: статус, отзыв, действия" : "";
+function setToggleUi(el, on) {
+  if (!el) return;
+  const active = Boolean(on);
+  el.textContent = active ? "Вкл" : "Выкл";
+  el.classList.toggle("is-on", active);
+}
+
+function hasGameJoinLines(game) {
+  return Boolean(game && game.joinLines !== null && game.joinLines !== undefined && game.joinLines !== false);
+}
+
+function getDefaultGameJoinCols(game) {
+  const raw = game?.joinLines;
+  if (raw === true) return 65;
+  if (typeof raw === "number" && Number.isInteger(raw) && raw >= 30 && raw <= 120) return raw;
+  if (raw && typeof raw === "object") {
+    const def = Array.isArray(raw) ? raw.find((x) => x && x.default !== undefined)?.default : raw.default;
+    if (def === true) return 65;
+    if (typeof def === "number" && Number.isInteger(def) && def >= 30 && def <= 120) return def;
+    const val = Array.isArray(raw) ? raw.find((x) => typeof x?.value === "number")?.value : raw.value;
+    if (typeof val === "number" && Number.isInteger(val) && val >= 30 && val <= 120) return val;
   }
-  if (!elTopTitle) return;
-  const text = inGame
-    ? (curGame.title || "")
-    : (catalog?.title || "Каталог URQ");
-  elTopTitle.textContent = text;
-  if (libraryOpen) document.title = "Каталог URQ";
-}
-const prefs = loadPrefs();
-const savePrefs = () => savePrefsStore(prefs);
-applyPrefs();
-
-/* ===================== Настройки и удалённые сохранения ===================== */
-
-function syncClipLongClass(screen = curScreen) {
-  const locClip = !libraryOpen && Boolean(curGame) && isClipLongLoc(curGame, screen);
-  document.documentElement.classList.toggle("clip-long", Boolean(prefs.clipLong || locClip));
+  return 65;
 }
 
-function applyPrefs(themeOverride = "") {
-  const eff = resolveEffectiveGameSettings({
+function getEffectiveJoinCols(locEff) {
+  if (userJoinLines === false) return 0;
+  if (userJoinLines === true) return locEff?.joinLines || getDefaultGameJoinCols(curGame);
+  return locEff?.joinLines || 0;
+}
+
+function syncJoinMenuUI(locEff = null) {
+  if (!elMiJoinBtn || !elMiJoin) return;
+  const show = !libraryOpen && Boolean(sess) && hasGameJoinLines(curGame);
+  elMiJoinBtn.classList.toggle("hidden", !show);
+  if (!show) return;
+  const eff = locEff || resolveEffectiveGameSettings({
     game: curGame,
     screen: curScreen,
     prefs,
@@ -634,23 +648,75 @@ function applyPrefs(themeOverride = "") {
     manualOverflow,
     inLibrary: libraryOpen,
   });
-  const th = themeOverride && THEMES.some((t) => t.id === themeOverride) ? themeOverride : eff.theme;
-  document.documentElement.dataset.theme = th;
-  document.documentElement.style.setProperty("--font-scale", String(eff.fontScale));
+  setToggleUi(elMiJoin, getEffectiveJoinCols(eff) > 0);
+}
+
+function syncFullscreenMenuUI() {
+  if (!elMiFsBtn || !elMiFs) return;
+  const supported = !tgInitData && Boolean(document.fullscreenEnabled) &&
+    typeof document.documentElement?.requestFullscreen === "function";
+  elMiFsBtn.classList.toggle("hidden", !supported);
+  if (!supported) return;
+  setToggleUi(elMiFs, Boolean(document.fullscreenElement));
+}
+
+document.addEventListener("fullscreenchange", syncFullscreenMenuUI);
+
+function syncTopBarTitle() {
+  const inGame = !libraryOpen && Boolean(curGame) && Boolean(sess);
+  document.documentElement.classList.toggle("in-game", inGame);
+  document.documentElement.classList.toggle("in-library", libraryOpen);
+  if (elTopBar) {
+    elTopBar.title = inGame ? "Меню игры: статус, отзыв, действия" : "";
+  }
+  const scrTitle = inGame ? String(curScreen?.title || "").trim() : "";
+  const text = inGame
+    ? (scrTitle || curGame.title || "")
+    : (catalog?.title || "Каталог URQ");
+  if (elTopTitle) elTopTitle.textContent = text;
+  document.title = inGame ? (text || "Каталог URQ") : "Каталог URQ";
+}
+const prefs = loadPrefs();
+const savePrefs = () => savePrefsStore(prefs);
+applyPrefs();
+
+/* ===================== Настройки и удалённые сохранения ===================== */
+
+function syncLocSettings(screen = curScreen) {
+  const eff = resolveEffectiveGameSettings({
+    game: curGame,
+    screen,
+    prefs,
+    userPickedTheme,
+    userPickedIndent,
+    manualOverflow,
+    inLibrary: libraryOpen,
+  });
   if (elLog) {
     if (eff.cols) elLog.style.setProperty("--col-max", `${eff.cols}ch`);
     else elLog.style.removeProperty("--col-max");
   }
-  syncClipLongClass();
+  document.documentElement.classList.toggle("clip-long", Boolean(eff.clipLong));
   document.documentElement.classList.toggle("text-indent", Boolean(eff.indent));
+  setToggleUi(elMiIndent, eff.indent);
+  syncJoinMenuUI(eff);
+  return eff;
+}
+
+function applyPrefs(themeOverride = "") {
+  const eff = syncLocSettings(curScreen);
+  const th = themeOverride && THEMES.some((t) => t.id === themeOverride) ? themeOverride : eff.theme;
+  document.documentElement.dataset.theme = th;
+  document.documentElement.style.setProperty("--font-scale", String(eff.fontScale));
   document.documentElement.classList.toggle("show-topbar", Boolean(prefs.showTopBar));
   elTopBar?.setAttribute("aria-hidden", prefs.showTopBar ? "false" : "true");
   const info = THEMES.find((t) => t.id === th) || THEMES[0];
   elMiTheme.textContent = info.label;
-  if (elMiTopBar) elMiTopBar.textContent = prefs.showTopBar ? "Название" : "Скрыта";
-  if (elMiAutofit) elMiAutofit.textContent = prefs.autofit ? "Вкл" : "Выкл";
-  if (elMiIndent) elMiIndent.textContent = eff.indent ? "Вкл" : "Выкл";
-  if (elMiClip) elMiClip.textContent = prefs.clipLong ? "Вкл" : "Выкл";
+  setToggleUi(elMiTopBar, prefs.showTopBar);
+  setToggleUi(elMiAutofit, prefs.autofit);
+  setToggleUi(elMiIndent, eff.indent);
+  setToggleUi(elMiClip, prefs.clipLong);
+  syncFullscreenMenuUI();
   if (libraryOpen) {
     syncTelegramChromeColor("#1a1c1f");
   } else if (curScreen?.style) {
@@ -906,7 +972,20 @@ function renderSegmentsInto(container, screen, { allowFallback = true, joinLines
       }
 
       const lineEl = ensureLine(sg.align);
-      const styled = buildStyledSpan(chunk, Number(sg.fmt) || 0, isLink ? "" : sg.url, sg);
+      let restChunk = chunk;
+      if (!lineEl.dataset.hasContent) {
+        const wsMatch = /^[ \t\u00A0]+/.exec(chunk);
+        if (wsMatch) {
+          const ws = document.createElement("span");
+          ws.className = "u-lead-ws";
+          ws.textContent = wsMatch[0];
+          lineEl.appendChild(ws);
+          restChunk = chunk.slice(wsMatch[0].length);
+        }
+        if (restChunk) lineEl.dataset.hasContent = "1";
+      }
+      if (!restChunk) continue;
+      const styled = buildStyledSpan(restChunk, Number(sg.fmt) || 0, isLink ? "" : sg.url, sg);
       if (isLink) {
         lineEl.classList.add("u-has-links");
         if (!curLinkEl || curLinkIdx !== lidx || curLinkEl.parentNode !== lineEl) {
@@ -1067,8 +1146,9 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
     curLineEl = null;
   }
 
-  const locAutofit = isAutofitLoc(curGame, screen);
-  const locOverflow = isOverflowLoc(curGame, screen);
+  const locEff = syncLocSettings(screen);
+  const locAutofit = locEff.locAutofit;
+  const locOverflow = locEff.locOverflow;
   if (!sameFlow) {
     overlays.resetEndingNotice();
   }
@@ -1082,7 +1162,6 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
   const turnEl = curTurnEl;
   const hasNewText = Boolean(screen?.text);
   const shouldEmitSegments = !sameFlow || hasNewText;
-  syncClipLongClass(screen);
   let wrap = turnEl.querySelector(":scope > .u-overflow-wrap");
   if (!wrap) {
     wrap = document.createElement("div");
@@ -1091,7 +1170,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
     inner.className = "u-overflow-inner";
     wrap.appendChild(inner);
     turnEl.appendChild(wrap);
-    const initFitted = isPauseTick ? prevPauseFitted : (Boolean(prefs.autofit) || locAutofit);
+    const initFitted = isPauseTick ? prevPauseFitted : Boolean(locEff.autofit);
     wrap.dataset.fitted = initFitted ? "1" : "0";
   }
   if (locOverflow) wrap.dataset.locOverflow = "1";
@@ -1100,7 +1179,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
   wrap.classList.toggle("is-overflow", isOv);
   const textTarget = wrap.firstElementChild;
 
-  const joinCols = !isOv && curGame?.joinLines ? (curGame.joinLines === true ? 65 : Number(curGame.joinLines) || 0) : 0;
+  const joinCols = !isOv ? getEffectiveJoinCols(locEff) : 0;
   let inlineImages = 0;
   if (shouldEmitSegments) {
     inlineImages = renderSegmentsInto(textTarget, screen, { allowFallback: !sameFlow, joinLines: joinCols });
@@ -1285,6 +1364,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
     syncScreenAudio(audioScreen, { isInitial });
   }
   if (!libraryOpen) {
+    syncTopBarTitle();
     syncScreenDecors(screen);
   }
   syncInventoryUI({ skipFitCheck: true });
@@ -1757,7 +1837,7 @@ const overlays = createOverlaysController({
   onToggleAutofit: () => {
     prefs.autofit = !prefs.autofit;
     savePrefs();
-    if (elMiAutofit) elMiAutofit.textContent = prefs.autofit ? "Вкл" : "Выкл";
+    setToggleUi(elMiAutofit, prefs.autofit);
     const curWrap = (!libraryOpen && sess) ? getCurOverflowWrap() : null;
     if (curWrap && curWrap.classList.contains("is-overflow")) {
       curWrap.dataset.fitted = (prefs.autofit || curWrap.dataset.locAutofit === "1") ? "1" : "0";
@@ -1780,6 +1860,21 @@ const overlays = createOverlaysController({
     savePrefs();
     applyPrefs(document.documentElement.dataset.theme);
   },
+  onToggleJoin: () => {
+    if (!curGame || !sess || libraryOpen) return;
+    const curEff = resolveEffectiveGameSettings({
+      game: curGame,
+      screen: curScreen,
+      prefs,
+      userPickedTheme,
+      userPickedIndent,
+      manualOverflow,
+      inLibrary: libraryOpen,
+    });
+    userJoinLines = getEffectiveJoinCols(curEff) <= 0;
+    syncJoinMenuUI(curEff);
+    if (curScreen) renderScreen(curScreen, { isInitial: true });
+  },
   onCycleDecorMode: () => {
     const order = ["auto", "canvas", "adaptive", "off"];
     const cur = manualDecorMode || "auto";
@@ -1796,6 +1891,18 @@ const overlays = createOverlaysController({
     prefs.clipLong = !prefs.clipLong;
     savePrefs();
     applyPrefs(document.documentElement.dataset.theme);
+  },
+  onToggleFullscreen: () => {
+    if (tgInitData || !document.fullscreenEnabled) return;
+    try {
+      if (document.fullscreenElement) {
+        void document.exitFullscreen?.()?.catch?.(() => {});
+      } else {
+        void document.documentElement.requestFullscreen?.()?.catch?.(() => {});
+      }
+    } catch {
+      /* ignore */
+    }
   },
   onOpenSlots: () => openSlotsMenu(),
   onOpenAuth: () => openTelegramAuthSheet(),
@@ -1887,6 +1994,7 @@ function prepareGameSwitch() {
   closeSheet();
   undoStack.clear();
   userPickedIndent = false;
+  userJoinLines = null;
   manualOverflow = false;
   manualDecorMode = "";
   gameHasDecorOrScene = false;
@@ -2054,6 +2162,7 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
   curTurn = 0;
   undoStack.clear();
   userPickedIndent = false;
+  userJoinLines = null;
   manualOverflow = false;
   manualDecorMode = "";
   gameHasDecorOrScene = false;

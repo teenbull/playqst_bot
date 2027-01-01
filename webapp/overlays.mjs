@@ -47,8 +47,10 @@ export function createOverlaysController({
   onToggleTopBar,
   onToggleAutofit,
   onToggleIndent,
+  onToggleJoin = null,
   onCycleDecorMode,
   onToggleClip,
+  onToggleFullscreen = null,
   onOpenSlots = null,
   onOpenAuth = null,
   onRestart,
@@ -256,6 +258,7 @@ export function createOverlaysController({
   function openSheet(title, contentEl, onClose = null, kind = "sys", subtitle = "") {
     closeFabMenu();
     sheetKind = kind;
+    elSheet.classList.toggle("is-game-sheet", kind === "menu" || kind === "inv");
     elSheetTitle.textContent = title;
     if (elSheetSub) {
       const curGame = getCurGame();
@@ -762,7 +765,11 @@ export function createOverlaysController({
     if (!elMiClipBtn) return;
     const show = hasOverflowingUnbrokenLines();
     elMiClipBtn.classList.toggle("hidden", !show);
-    if (elMiClip) elMiClip.textContent = getPrefs()?.clipLong ? "Вкл" : "Выкл";
+    if (elMiClip) {
+      const on = Boolean(getPrefs()?.clipLong);
+      elMiClip.textContent = on ? "Вкл" : "Выкл";
+      elMiClip.classList.toggle("is-on", on);
+    }
   }
 
   function cancelLongPress() {
@@ -886,10 +893,14 @@ export function createOverlaysController({
       onToggleAutofit?.();
     } else if (act === "indent") {
       onToggleIndent?.();
+    } else if (act === "join") {
+      onToggleJoin?.();
     } else if (act === "decor") {
       onCycleDecorMode?.();
     } else if (act === "clip") {
       onToggleClip?.();
+    } else if (act === "fullscreen") {
+      onToggleFullscreen?.();
     } else if (act === "slots") {
       closeFabMenu();
       onOpenSlots?.();

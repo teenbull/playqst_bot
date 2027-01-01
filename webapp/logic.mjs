@@ -43,10 +43,7 @@ export function b64ToBytes(b64) {
   return out;
 }
 
-export function matchGameLocRule(rule, screen) {
-  if (!rule) return false;
-  if (rule === true) return true;
-  if (!Array.isArray(rule) || !rule.length) return false;
+function getScreenLocsSet(screen) {
   const locs = new Set();
   const cur = String(screen?.current_loc || "").trim().toLowerCase();
   if (cur) locs.add(cur);
@@ -56,8 +53,40 @@ export function matchGameLocRule(rule, screen) {
       if (low) locs.add(low);
     }
   }
-  if (!locs.size) return false;
-  return rule.some((x) => locs.has(String(x || "").trim().toLowerCase()));
+  return locs;
+}
+
+function hasLocMatch(locList, locsSet) {
+  if (!Array.isArray(locList) || !locList.length || !locsSet.size) return false;
+  return locList.some((x) => locsSet.has(String(x || "").trim().toLowerCase()));
+}
+
+export function resolveSettingRule(rule, screen, fallback = undefined) {
+  if (rule === undefined || rule === null) return fallback;
+  if (Array.isArray(rule)) {
+    if (!rule.length) return fallback;
+    const locs = getScreenLocsSet(screen);
+    if (typeof rule[0] === "string") {
+      return hasLocMatch(rule, locs) ? true : fallback;
+    }
+    let defVal = fallback;
+    for (const item of rule) {
+      if (!item || typeof item !== "object") continue;
+      if (item.default !== undefined) defVal = item.default;
+      if (hasLocMatch(item.locs, locs)) return item.value;
+    }
+    return defVal;
+  }
+  if (typeof rule === "object") {
+    const locs = getScreenLocsSet(screen);
+    if (hasLocMatch(rule.locs, locs)) return rule.value;
+    return rule.default !== undefined ? rule.default : fallback;
+  }
+  return rule;
+}
+
+export function matchGameLocRule(rule, screen) {
+  return Boolean(resolveSettingRule(rule, screen, false));
 }
 
 export function isOverflowLoc(game, screen) {
@@ -273,38 +302,49 @@ export function resolveEffectiveGameSettings({
 } = {}) {
   const validTheme = (id) => THEMES.some((t) => t.id === id);
   const prefTheme = validTheme(prefs?.theme) ? prefs.theme : "urq_dos";
+  const rawTheme = !inLibrary && game ? resolveSettingRule(game.theme, screen, "") : "";
   const gameTheme = (!inLibrary && game)
-    ? (validTheme(game.theme) ? game.theme : (game.monospace ? "urq_dos" : ""))
+    ? (validTheme(rawTheme) ? rawTheme : (game.monospace ? "urq_dos" : ""))
     : "";
   const theme = (!inLibrary && !userPickedTheme && gameTheme) ? gameTheme : prefTheme;
 
   const baseScale = typeof prefs?.fontScale === "number" ? clamp(prefs.fontScale, 0.75, 1.6) : 1;
-  const gameScale = (!inLibrary && typeof game?.fontScale === "number" && Number.isFinite(game.fontScale))
-    ? clamp(game.fontScale, 0.75, 1.6)
+  const rawScale = !inLibrary && game ? resolveSettingRule(game.fontScale, screen, null) : null;
+  const gameScale = (typeof rawScale === "number" && Number.isFinite(rawScale))
+    ? clamp(rawScale, 0.75, 1.6)
     : 1;
   const fontScale = clamp(Math.round(baseScale * gameScale * 100) / 100, 0.75, 1.6);
 
-  const rawCols = !inLibrary && game ? Number.parseInt(String(game.cols ?? ""), 10) : NaN;
+  const rawColsVal = !inLibrary && game ? resolveSettingRule(game.cols, screen, null) : null;
+  const rawCols = rawColsVal === false || rawColsVal === null ? NaN : Number.parseInt(String(rawColsVal), 10);
   const cols = Number.isInteger(rawCols) && rawCols >= 20 && rawCols <= 160 ? rawCols : null;
 
-  const rawJoin = !inLibrary && game ? game.joinLines : null;
-  const joinNum = rawJoin === true ? 65 : Number.parseInt(String(rawJoin ?? ""), 10);
+  const rawJoin = !inLibrary && game ? resolveSettingRule(game.joinLines, screen, null) : null;
+  const joinNum = rawJoin === false || rawJoin === null
+    ? NaN
+    : (rawJoin === true ? 65 : Number.parseInt(String(rawJoin), 10));
   const joinLines = Number.isInteger(joinNum) && joinNum >= 30 && joinNum <= 120 ? joinNum : null;
 
-  const locOverflow = !inLibrary && Boolean(game) && isOverflowLoc(game, screen);
-  const locAutofit = !inLibrary && Boolean(game) && isAutofitLoc(game, screen);
-  const locClip = !inLibrary && Boolean(game) && isClipLongLoc(game, screen);
+  const rawOv = !inLibrary && game ? resolveSettingRule(game.overflow, screen, undefined) : undefined;
+  const rawAf = !inLibrary && game ? resolveSettingRule(game.autofit, screen, undefined) : undefined;
+  const rawClip = !inLibrary && game ? resolveSettingRule(game.clipLong, screen, undefined) : undefined;
 
+  const locOverflow = rawOv === true;
+  const locAutofit = rawAf === true;
   const overflow = !inLibrary && Boolean(manualOverflow || locOverflow || locAutofit);
-  const autofit = !inLibrary && Boolean(prefs?.autofit || locAutofit);
-  const clipLong = Boolean(prefs?.clipLong || locClip);
-  const noecho = !inLibrary && Boolean(game?.noecho);
-  const gameIndent = !inLibrary && typeof game?.indent === "boolean" ? game.indent : null;
+  const autofit = !inLibrary && (rawAf === false ? false : Boolean(prefs?.autofit || locAutofit));
+  const clipLong = !inLibrary && rawClip === false ? false : Boolean(prefs?.clipLong || rawClip === true);
+  const noecho = !inLibrary && Boolean(game && resolveSettingRule(game.noecho, screen, false));
+
+  const rawIndent = !inLibrary && game ? resolveSettingRule(game.indent, screen, undefined) : undefined;
+  const gameIndent = typeof rawIndent === "boolean" ? rawIndent : null;
   const indent = !inLibrary && (userPickedIndent
     ? Boolean(prefs?.indent)
     : (gameIndent !== null ? gameIndent : Boolean(prefs?.indent)));
 
-  const rawDm = String((!inLibrary && game?.decorMode) || "auto").trim().toLowerCase();
+  const rawDm = String((!inLibrary && game ? resolveSettingRule(game.decorMode, screen, "auto") : "auto") || "auto")
+    .trim()
+    .toLowerCase();
   const decorMode = (rawDm === "adaptive" || rawDm === "canvas" || rawDm === "off") ? rawDm : "auto";
 
   return {
@@ -324,7 +364,7 @@ export function resolveEffectiveGameSettings({
 }
 
 export function shouldShowEcho(game, screen, actionKind = "btn") {
-  if (game?.noecho) return false;
+  if (resolveSettingRule(game?.noecho, screen, false) === true) return false;
   const ui = screen?.ui;
   if (!ui || typeof ui !== "object") return true;
   if (ui.hide_local_echo) return false;
@@ -333,79 +373,32 @@ export function shouldShowEcho(game, screen, actionKind = "btn") {
   return true;
 }
 
-export function shouldSkipParagraphIndent(lineText) {
-  const s = String(lineText || "");
-  if (!s || !s.trim()) return true;
-  if (/^(?: {2,}|\t|\u00A0)/.test(s)) return true;
-  if (/^[-=*_~─═·•.\s]{3,}$/.test(s.trim())) return true;
-  return false;
-}
-
-const RE_DIVIDER_LINE = /^[-=*_~─═·•.|\\/\s]{3,}$/;
-const RE_ALL_CAPS_LINE = /[A-ZА-ЯЁ]/;
-const RE_HAS_LOWER = /[a-zа-яё]/;
-const RE_LIST_START = /^(?:[*•·]\s|\d+[.)]\s|[-–—]\s+[A-ZА-ЯЁ«"])/;
-const RE_LABEL_PREFIX = /^[A-ZА-ЯЁ][A-Za-zА-Яа-яЁё0-9 _()-]{0,28}:(?:\s|$)/;
-const RE_STAGE_DIR = /^\*[^*\s]/;
-
-function countLeadingSpaces(raw) {
-  let n = 0;
-  while (n < raw.length && raw[n] === " ") n++;
-  return n;
-}
-
-function isAsciiArtIndentedLine(raw) {
-  const lead = countLeadingSpaces(raw);
-  if (lead < 2) return false;
-  if (lead > 4) return true;
-  const t = raw.trim();
-  const letters = (t.match(/[A-Za-zА-Яа-яЁё]/g) || []).length;
-  const nonSpace = t.replace(/\s+/g, "").length;
-  return letters < 3 || (nonSpace > 0 && letters / nonSpace < 0.5);
-}
-
-function isStructuredNoJoinLine(raw) {
-  const t = raw.trim();
+export function isAsciiOrDividerLine(raw) {
+  const t = String(raw || "").trim();
   if (!t) return true;
-  if (raw.startsWith("\t")) return true;
-  if (isAsciiArtIndentedLine(raw)) return true;
-  if (RE_DIVIDER_LINE.test(t)) return true;
-  if (t.includes("|")) return true;
-  if (RE_ALL_CAPS_LINE.test(t) && !RE_HAS_LOWER.test(t)) return true;
-  if (/^\*.*\*$/.test(t)) return true;
-  if (/^(?:https?:\/\/|[^\s@]+@[^\s@]+\.[^\s@]+$)/i.test(t)) return true;
-  return false;
+  const compact = t.replace(/\s+/g, "");
+  const letters = (compact.match(/[A-Za-zА-Яа-яЁё]/g) || []).length;
+  return letters === 0 || letters * 2 < compact.length;
 }
+
+export function shouldSkipParagraphIndent(lineText) {
+  return isAsciiOrDividerLine(lineText);
+}
+
+const RE_LIST_LINE = /^(?:[*•·]\s|\d+[.)]\s|[-–—]\s+[A-ZА-ЯЁ«"])/;
 
 function shouldJoinWrappedLines(prevLine, nextLine, wrapCols) {
   if (!prevLine || !nextLine || prevLine.block || nextLine.block) return false;
   const pRaw = prevLine.lastText !== undefined ? prevLine.lastText : prevLine.text;
-  const nRaw = nextLine.text;
   const pTrim = pRaw.trim();
-  const nTrim = nRaw.trim();
+  const nTrim = nextLine.text.trim();
   if (!pTrim || !nTrim) return false;
-  const pLead = countLeadingSpaces(pRaw);
-  const nLead = countLeadingSpaces(nRaw);
-  if (nLead > 0 && nLead !== pLead) return false;
-  if (isStructuredNoJoinLine(pRaw) || isStructuredNoJoinLine(nRaw)) return false;
-  if (RE_LIST_START.test(nTrim) || RE_STAGE_DIR.test(nTrim) || RE_LABEL_PREFIX.test(nTrim)) return false;
-
-  const pLen = pRaw.trimEnd().length;
-  const minSentLen = Math.max(28, Math.round(wrapCols * 0.72));
-  const minMidLen = Math.max(24, Math.round(wrapCols * 0.55));
-  const pEndsSent = /[.!?…][»"')]*$/.test(pTrim);
-  const pEndsColon = /:$/.test(pTrim);
-  const pEndsClose = /[»")]$/.test(pTrim);
-  const nStartsLower = /^[a-zа-яё]/.test(nTrim) || /^—\s+[a-zа-яё]/.test(nTrim);
-  const nStartsDigitCont = /^[0-9]/.test(nTrim) && /[a-zа-яё]$/.test(pTrim);
-
-  if (pEndsColon) {
-    return pLen >= minSentLen && nStartsLower;
+  if (isAsciiOrDividerLine(pRaw) || isAsciiOrDividerLine(nextLine.text)) return false;
+  if (RE_LIST_LINE.test(nTrim)) return false;
+  if (/[.!?…:][»"')]*$/.test(pTrim)) {
+    return pTrim.length >= Math.round(wrapCols * 0.75);
   }
-  if (!pEndsSent && !pEndsClose) {
-    return nStartsLower || nStartsDigitCont || pLen >= minMidLen;
-  }
-  return pLen >= minSentLen;
+  return true;
 }
 
 export function reflowSegments(segments, wrapCols) {

@@ -28,6 +28,7 @@ import {
   createCatalogManager,
   detectScreenEnding,
   isScreenFinished,
+  matchGameOverflowLoc,
 } from "./bot_catalog.mjs";
 import {
   CLOCK_FRAMES,
@@ -1408,7 +1409,9 @@ async function sendScreenOutput(api, chatId, metaTitle, screen, inv, turn, photo
   const ending = knownEnding !== undefined ? knownEnding : detectScreenEnding(game, screen);
   const useEndingCard = Boolean(ending && cfg.ui.endingCard);
   const nextGame = useEndingCard ? null : resolveNextCycleGame(game, ending);
-  const html = renderScreenHtml(metaTitle, screen, cfg, showTitle);
+  const html = renderScreenHtml(metaTitle, screen, cfg, showTitle, {
+    overflow: matchGameOverflowLoc(game, screen),
+  });
   const truncText = cfg.texts.chatMessagesTruncated || "(Показана часть текста — полный экран доступен в веб-плеере.)";
   const splitRes = splitHtmlChunks(html, cfg.ui.maxMessageChars, cfg.ui.maxMessagesPerTurn, `<i>${escapeHtml(truncText)}</i>`);
   let kb = buildGameKeyboard(screen, !ending && hasAnyInventory(inv), turn, CLOCK_FRAMES[0], cfg, nextGame, {

@@ -1086,7 +1086,7 @@ describe("Audit fixes (contract, initData HMAC, SSRF/encoding, toggleDone & paus
     assert.deepEqual(geroj?.overflow, ["begin"]);
     assert.deepEqual(geroj?.autofit, ["begin"]);
     assert.equal(murq?.clipLong, true);
-    assert.equal(murq?.joinLines, 65);
+    assert.deepEqual(murq?.joinLines, { default: 65, value: false, locs: ["выход", "отрисовать_карту", "автор"] });
     assert.equal(mines?.overflow, true);
   });
 
@@ -1130,8 +1130,8 @@ describe("Audit fixes (contract, initData HMAC, SSRF/encoding, toggleDone & paus
     };
     const appDef = checkModule("app.mjs");
     const ovDef = checkModule("overlays.mjs");
-    assert.ok(appDef.has("isAutofitLoc"), "webapp/app.mjs must import isAutofitLoc");
-    assert.ok(appDef.has("isClipLongLoc"), "webapp/app.mjs must import isClipLongLoc");
+    assert.ok(appDef.has("resolveSettingRule"), "webapp/app.mjs must import resolveSettingRule");
+    assert.ok(appDef.has("resolveEffectiveGameSettings"), "webapp/app.mjs must import resolveEffectiveGameSettings");
     assert.ok(appDef.has("extractScreenEffects"), "webapp/app.mjs must import extractScreenEffects");
     assert.ok(ovDef.has("primaryScreenLoc"), "webapp/overlays.mjs must import primaryScreenLoc");
   });
@@ -1505,15 +1505,15 @@ describe("Stage C (GAME_SETTING_RULES, URQL style delta CSS mapping & FontFace r
     assert.ok(custom.cssFamily.includes(custom.familyId));
   });
 
-  it("skips paragraph indent on lines with leading spaces, tabs, blank lines or dividers, and protects high_contrast colors", () => {
+  it("skips paragraph indent strictly on blank/ASCII/divider lines (author spaces are eaten by .u-lead-ws) and protects high_contrast colors", () => {
     assert.equal(webappLogic.shouldSkipParagraphIndent("Обычный абзац."), false);
-    assert.equal(webappLogic.shouldSkipParagraphIndent(" Один случайный пробел."), false);
-    assert.equal(webappLogic.shouldSkipParagraphIndent("   Уже с пробелами"), true);
-    assert.equal(webappLogic.shouldSkipParagraphIndent("\tС табом"), true);
-    assert.equal(webappLogic.shouldSkipParagraphIndent("\u00A0Неразрывный"), true);
+    assert.equal(webappLogic.shouldSkipParagraphIndent("  С ведущими пробелами."), false);
+    assert.equal(webappLogic.shouldSkipParagraphIndent("\tС табом."), false);
     assert.equal(webappLogic.shouldSkipParagraphIndent("   "), true);
     assert.equal(webappLogic.shouldSkipParagraphIndent("----------"), true);
     assert.equal(webappLogic.shouldSkipParagraphIndent("=========="), true);
+    assert.equal(webappLogic.shouldSkipParagraphIndent("  ( o.o )(m * '"), true);
+    assert.equal(webappLogic.shouldSkipParagraphIndent("1 | 0 | 2 | 0 | 0 |"), true);
 
     const hc = webappLogic.mapUrqlStyleToCss(
       {
@@ -2092,14 +2092,13 @@ it("reflows hard-wrapped murq_team prose via reflowSegments(joinLines) while pre
     assert.equal(flatText(colored), "Игра написана специально на МурКон 0.7 — конкурс интерактивной литературы на платформе MURQ.\n");
     assert.ok(colored.some((s) => s.text === "МурКон 0.7 " && s.color === "#ff55ff"), "segment colors preserved across join");
 
-    /* 3. Сохраняются: разделители, заголовки, спикеры, списки, ASCII-кот, таблица Сокобана, но клеится «— строчная» и «шепчут:\nскорбит» */
+    /* 3. Простые правила: сохраняются разделители, списки, ASCII-арт, таблица и короткие фразы/спикеры, а перенос середины фразы и длинный абзац клеятся */
     const mixed = webappLogic.reflowSegments([
       {
         text:
           "══════════════════════════════════════════════════\n" +
           "Вы пробудили древнюю силу Повелительной Строки\n" +
-          "══════════════════════════════════════════════════\n" +
-          "*СТОЛ*\n" +
+          "══════════════════════════════════════════════════\n\n" +
           "ПЛН:\n" +
           "Вот так. А теперь мне нужен кофе.\n" +
           "Без кофе у меня буквы трясутся.\n\n" +
@@ -2108,8 +2107,6 @@ it("reflows hard-wrapped murq_team prose via reflowSegments(joinLines) while pre
           "      /\\_/\\ * | *\n" +
           "     ( o.o )(m * '\n" +
           "1 | 0 | 2 | 0 | 0 |\n" +
-          "Обозначения: 0 — пусто, 2 — коробка, 3 — я, 4 — стол\n" +
-          "Цели: клетки Б1, В1, Г1 должны стать 2\n" +
           "Герой приезжает к брату, а тот беседует с пустотой. Слуги шепчут:\n" +
           "скорбит по невесте, утонула в пруду.\n" +
           "Очень уж она петляет! На раздумья времени нет\n" +
@@ -2119,18 +2116,19 @@ it("reflows hard-wrapped murq_team prose via reflowSegments(joinLines) while pre
     ], 65);
     const mt = flatText(mixed);
     assert.ok(mt.includes("═══\nВы пробудили древнюю силу Повелительной Строки\n═══"), "dividers never join");
-    assert.ok(mt.includes("*СТОЛ*\nПЛН:\nВот так. А теперь мне нужен кофе.\nБез кофе"), "headings, speakers and short dramatic lines stay separate");
+    assert.ok(mt.includes("ПЛН:\nВот так. А теперь мне нужен кофе.\nБез кофе"), "speakers and short sentences stay separate");
     assert.ok(mt.includes("* Медленная — как толстый лори\n* Средняя"), "bullet lists never join");
-    assert.ok(mt.includes("      /\\_/\\ * | *\n     ( o.o )"), "indented ASCII art never joins");
-    assert.ok(mt.includes("4 — стол\nЦели: клетки"), "label-prefixed line Цели: never joins");
-    assert.ok(mt.includes("Слуги шепчут: скорбит по невесте"), "long colon + lowercase continuation joins");
-    assert.ok(mt.includes("времени нет — бросайся за ней"), "mid-sentence em-dash lowercase continuation joins");
+    assert.match(mt, /\/\\\_\/\\\s+\*\s\|\s\*\n\s*\(\so\.o\s\)/, "ASCII art never joins");
+    assert.ok(mt.includes("1 | 0 | 2 | 0 | 0 |\nГерой"), "table grid rows never join");
+    assert.ok(mt.includes("Слуги шепчут: скорбит по невесте"), "long colon line joins with continuation");
+    assert.ok(mt.includes("времени нет — бросайся за ней"), "mid-sentence em-dash continuation joins");
 
-    /* 4. turnir joinLines=55 и защита email/кредитов от склейки */
+    /* 4. Универсальные per-loc правила настроек ({ default, value, locs }) в catalog.json и resolveSettingRule */
     const cat = botApp.loadCatalog();
-    assert.equal(cat.games.find((g) => g.id === "turnir")?.joinLines, 55);
-    const credits = webappLogic.reflowSegments([{ text: "Автор FredKruger\nfredkruger@fromru.com\n", fmt: 0 }], 55);
-    assert.equal(flatText(credits), "Автор FredKruger\nfredkruger@fromru.com\n");
+    const turnir = cat.games.find((g) => g.id === "turnir");
+    assert.deepEqual(turnir?.joinLines, { default: 55, value: false, locs: ["1", "4", "282"] });
+    assert.equal(webappLogic.resolveEffectiveGameSettings({ game: turnir, screen: { current_loc: "230" } }).joinLines, 55);
+    assert.equal(webappLogic.resolveEffectiveGameSettings({ game: turnir, screen: { current_loc: "4" } }).joinLines, null);
 
     const css = fs.readFileSync(path.join(ROOT_DIR, "webapp", "style.css"), "utf8");
     const ovSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "overlays.mjs"), "utf8");
@@ -2138,7 +2136,9 @@ it("reflows hard-wrapped murq_team prose via reflowSegments(joinLines) while pre
     const appSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "app.mjs"), "utf8");
     assert.ok(ovSrc.includes('kind === "endmenu" && curGame'), "auto author subtitle must be restricted to endmenu only");
     assert.match(css, /\.sheet-head\s*\{[^}]*margin:\s*0 1rem;/, "modal header divider must be inset from inner margins");
-    assert.ok(css.includes(".tg-login-btn") && css.includes("#54a9eb"), "bot login button must share Telegram blue styling");
+    assert.ok(css.includes(".u-btn.tg-login-btn") && css.includes("#54a9eb"), "bot login button must have theme-proof Telegram blue styling");
+  assert.match(css, /\.tg-login-box\s+iframe\s*\{[^}]*color-scheme:\s*light;[^}]*border-radius:\s*8px;/, "Telegram widget iframe must match light color-scheme and 8px clip to prevent Chromium white corners");
+  assert.equal(css.includes('html[data-theme="jurq"] .fb-kind.is-active'), false, "obsolete jurq .fb-kind override must be removed");
     assert.ok(css.includes(".lib-icon-auth") && css.includes(".cycle-star") && css.includes("#f5b942"), "corner login spacing and amber cycle star must be styled");
     assert.equal(css.includes(".lib-drawer-row"), false, "obsolete inline URL drawer CSS must be removed");
     assert.ok(libSrc.includes("onOpenImport") && libSrc.includes("ICON_STAR") && libSrc.includes("lib-icon-auth"), "library.mjs must merge import modal, place auth icon in corner, and render cycle star");
@@ -2171,34 +2171,41 @@ it("reflows hard-wrapped murq_team prose via reflowSegments(joinLines) while pre
     });
     assert.equal(effMurqPicked.indent, true, "explicit user toggle must override game.indent=false");
 
-    /* 5. Блочный диалог с равным отступом <=4 пробелов склеивается, а смена отступа и ASCII-арт — нет */
+    /* 5. Простой рефлоу диалога и защита ASCII-арта без эвристик по пробелам */
+    const catLine1 = "  ( o.o )(m * '";
+    const catLine2 = "   > ^ < )) *";
     const indentedDialogue = webappLogic.reflowSegments([{
       text:
         " ЧУБЗИК:\n" +
         "   Ты?! …Мне Мурка сказала, что есть работёнка и надо \n" +
-        "   тебя подождать. Но тебя… *потягивается* не очень-то дождёшься...\n" +
-        "   *подаёт руку* Я ПЛН, оператор вывода *хмык*.\n" +
-        "   Выведу любого, но на работе — только текст. Хочешь посмотреть?\n" +
-        " Я киваю.\n" +
-        "  ( o.o )(m * '\n" +
-        "  > ^ <  ))   *\n",
+        "   тебя подождать.\n\n" +
+        `${catLine1}\n${catLine2}\n`,
       fmt: 0,
     }], 65);
     const idTxt = flatText(indentedDialogue);
-    assert.ok(idTxt.includes(" ЧУБЗИК:\n   Ты?!"), "indent jump 1->3 must not join speaker with speech");
-    assert.ok(idTxt.includes("работёнка и надо тебя подождать. Но тебя…"), "uniformly 3-space indented mid-sentence dialogue must join");
-    assert.ok(idTxt.includes("дождёшься...\n   *подаёт руку*"), "stage direction keeps new line");
-    assert.ok(idTxt.includes("Хочешь посмотреть?\n Я киваю."), "indent drop 3->1 must not join speech with narration");
-    assert.ok(idTxt.includes("  ( o.o )(m * '\n  > ^ <  ))   *"), "2-space ASCII art must never join");
+    assert.ok(idTxt.includes(" ЧУБЗИК:\n   Ты?!"), "short speaker label ending in : must stay separate");
+    assert.ok(idTxt.includes("работёнка и надо тебя подождать."), "mid-sentence dialogue line must join cleanly");
+    assert.ok(idTxt.includes(`${catLine1}\n${catLine2}`), `ASCII art must never join: got ${JSON.stringify(idTxt)}`);
 
-    /* 6. Изоляция URQL style_* внутри #log, настройки vinnypuh и 4 режима облака тегов */
+    /* 6. Изоляция URQL style_* внутри #log, универсальные правила vinnypuh/murq_team, .u-lead-ws и .fb-box без линии */
     assert.ok(appSrc.includes("function urqlVarTarget(vname)") && appSrc.includes('vname === "--bg"'), "URQL style vars except --bg must target elLog so ≡ menu never tints");
+    assert.ok(appSrc.includes('ws.className = "u-lead-ws"'), "renderSegmentsInto must wrap leading whitespace in .u-lead-ws");
     assert.match(css, /\.log\s*\{[^}]*color:\s*var\(--fg\);/, ".log must declare color: var(--fg) for scoped URQL textcolor");
+    assert.ok(css.includes("> .u-lead-ws {\n  display: none;\n}") || css.includes("> .u-lead-ws"), "CSS must hide .u-lead-ws under html.text-indent");
+    assert.doesNotMatch(css, /\.fb-box\s*\{[^}]*border-top:/, ".fb-box must not draw a divider line above feedback");
 
     const vinny = cat.games.find((g) => g.id === "vinnypuh");
     assert.equal(vinny?.theme, "urq_dos");
     assert.deepEqual(vinny?.overflow, ["0"]);
     assert.deepEqual(vinny?.autofit, ["0"]);
+    assert.deepEqual(vinny?.indent, { value: false, locs: ["stih1", "stih2", "stih3"] });
+    assert.equal(webappLogic.resolveEffectiveGameSettings({ game: vinny, screen: { current_loc: "stih1" }, prefs: { indent: true } }).indent, false);
+    assert.equal(webappLogic.resolveEffectiveGameSettings({ game: vinny, screen: { current_loc: "6" }, prefs: { indent: true } }).indent, true);
+
+    const murqGame = cat.games.find((g) => g.id === "murq_team");
+    assert.equal(webappLogic.resolveEffectiveGameSettings({ game: murqGame, screen: { current_loc: "пролог" } }).joinLines, 65);
+    assert.equal(webappLogic.resolveEffectiveGameSettings({ game: murqGame, screen: { current_loc: "выход" } }).joinLines, null);
+    assert.equal(webappLogic.resolveEffectiveGameSettings({ game: murqGame, screen: { current_loc: "отрисовать_карту" } }).joinLines, null);
 
     const tagItems = [
       { cat: { id: "a", title: "Классика" }, count: 20 },
@@ -2211,7 +2218,29 @@ it("reflows hard-wrapped murq_team prose via reflowSegments(joinLines) while pre
     assert.deepEqual(webappLogic.buildTagCloudOrder(tagItems, "hill").map((x) => x.cat.id), ["d", "a", "b", "c"]);
     assert.equal(webappLogic.calcCloudTagScale(1, 1, 24), 0.84);
     assert.equal(webappLogic.calcCloudTagScale(24, 1, 24), 1.18);
-    assert.ok(libSrc.includes("cloud-mode-btn") && libSrc.includes("buildTagCloudOrder"), "library.mjs must support 4-mode tag cloud switcher");
+    assert.ok(libSrc.includes("tag-cloud-wrap") && libSrc.includes("pendingCloudFlip") && libSrc.includes("el.animate("), "library.mjs must place mode button outside cloud in corner and FLIP-animate pills");
+
+    /* 7. Telegram chat <pre> overflow + web header/gametitle + unified system modals & redesigned ≡ menu */
+    assert.deepEqual(murqGame?.overflow, ["выход", "отрисовать_карту"]);
+    assert.equal(botCatalog.matchGameOverflowLoc(murqGame, { current_loc: "отрисовать_карту" }), true);
+    assert.equal(botCatalog.matchGameOverflowLoc(murqGame, { current_loc: "пролог" }), false);
+    assert.equal(botCatalog.matchGameOverflowLoc({ overflow: { default: true, value: false, locs: ["intro"] } }, { current_loc: "intro" }), false);
+    const preHtml = botRender.renderScreenHtml(
+      "Карта",
+      { state: "end", segments: [{ text: "  1 | 0 | 2 |\n  ---------\n", fmt: 1 }] },
+      botUploads.DEFAULT_CONFIG,
+      true,
+      { overflow: true }
+    );
+    assert.ok(preHtml.includes("<pre>  1 | 0 | 2 |\n  ---------</pre>"), "overflow chat screen must render inside <pre> preserving leading spaces without nested tags");
+    const preChunks = botRender.splitHtmlSafely("<pre>" + "1234567890 ".repeat(40) + "</pre>", 140);
+    assert.ok(preChunks.length >= 3 && preChunks[0].endsWith("</pre>") && preChunks[1].startsWith("<pre>"), "splitHtmlSafely must balance <pre> across chunks");
+
+    const htmlSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "index.html"), "utf8");
+    assert.ok(htmlSrc.includes('data-act="join"') && htmlSrc.includes('data-act="fullscreen"') && htmlSrc.includes('class="fab-toggle"'), "index.html must expose toggle pills, lazy joinLines and web Fullscreen in ≡ menu");
+    assert.ok(css.includes("html.in-tg .safe-top-mask") && css.includes(".sheet:not(.is-game-sheet)") && css.includes(".fab-toggle.is-on") && css.includes(".tag-cloud-wrap"), "style.css must scope TG header padding to in-tg, unify system modals/menu and style corner cloud button");
+    assert.ok(ovSrc.includes('is-game-sheet", kind === "menu" || kind === "inv"'), "overlays.mjs must keep %-menu and inventory in game theme while unifying system sheets");
+    assert.ok(appSrc.includes('classList.toggle("in-tg"') && appSrc.includes("curScreen?.title") && appSrc.includes("onToggleJoin") && appSrc.includes("onToggleFullscreen"), "app.mjs must wire in-tg, gametitle header, joinLines toggle and Fullscreen");
 });
 
 it("wires Stage E2.2 pointer events (draggable, drag scaling, touch hover skip, click suppression & cancel on clear) in webapp/decor.mjs", async () => {
