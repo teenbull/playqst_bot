@@ -17,14 +17,14 @@ Telegram-бот и встроенный **Telegram Mini App** (клиентск�
   - `bot_uploads.mjs` — `config.json` (hot-reload по `mtime`), кэш пользовательских файлов (`data/uploads/`) и content-addressed кэш каталога (`data/catalog_cache/` с проверкой SHA-256).
   - `bot_import.mjs` — импорт по HTTP/HTTPS (SSRF-защита, парсинг ссылок с HTML-страниц) и безопасная перепаковка `.rar` / `.7z` / `.zip` в `.qsz` (с выбором `entry` и поддержкой CP866-имён).
   - `bot_audit.mjs` — изолированный журнал прохождений (схема v2: `data/audit/global.sqlite`, отдельные базы на каждую игру `data/audit/games/<id>.sqlite` с `think_ms`/`active_ms`/`sessions_count`/`client_run_key` и пакетным `recordBatch()`, gzip-версии квестов в `blobs/`, заметки `✍` и `/admin` / `/bug`).
-  - `tests/bot.test.mjs` — zero-deps unit-тесты на `node:test` (55 тестов: бэкенд-модули, Mini App API и импорт файлов/URL, `/api/asset/` с `Range 206` и `.mid -> .mp3`, синхронизация `user_marks`, журнал прохождений, SSRF/HMAC, `webapp/logic.mjs`, `storage.mjs`, `overlays.mjs`, `assets.mjs`, `audio.mjs`, `fx.mjs` и `decor.mjs`).
+  - `tests/bot.test.mjs` — zero-deps unit-тесты на `node:test` (59 тестов: бэкенд-модули, Mini App API, веб-авторизация, ручные слоты 1–7, импорт файлов/URL, `/api/asset/` с `Range 206` и `.mid -> .mp3`, синхронизация `user_marks`, журнал прохождений, SSRF/HMAC, `webapp/logic.mjs`, `storage.mjs`, `overlays.mjs`, `assets.mjs`, `audio.mjs`, `fx.mjs` и `decor.mjs`).
 - **Слой Mini App (`Z:\vps\playqst_bot\webapp\`):** чистые HTML/CSS/ESM без сборщиков (`index.html`, `style.css`, `app.mjs`, `logic.mjs`, `storage.mjs`, `library.mjs`, `overlays.mjs`, `assets.mjs`, ленивые `audio.mjs`, `fx.mjs` и `decor.mjs`, `fonts/JetBrainsMono-*.woff2`), запускает клиентский `fireurq_core_wasm.wasm` и делит сохранения, отметки `user_marks` и журнал прохождений с чат-ботом через `/playqst/api/*` (единая раздача на `/` и `/playqst/`).
 - **Слой движка (`Z:\fireurq-sdl\`):** ядро URQL на C11 и headless WASM-сборка. Артефакты WASM выгружаются CI (`deploy-vps.yml`) отдельно в `/srv/bots/playqst_bot/deploy/wasm/`. Баги парсера/ВМ/разметки исправляются в `fireurq-sdl`, а не костылями в боте.
 - **Среда выполнения на VPS (`/srv/bots/playqst_bot`):**
   - Сервис: `systemd` (`playqst-bot`) за `Caddy` (`/webhook/playqst` и `/playqst/*`).
   - Runtime-данные (вне Git): `deploy/wasm/`, `data/sessions.sqlite`, `data/uploads/`, `data/catalog_cache/`, `data/audit/`.
   - Секреты (вне Git и вне Диска): `/etc/bots/playqst_bot.env` (`TG_BOT_TOKEN`, `TG_WEBHOOK_SECRET`, опционально `TG_ADMIN_IDS`).
-- **Единый каталог (`games/catalog.json`):** хранит категории (с `cycle: true` и `chat: false` для второстепенных тегов Mini App), метаданные игр (`year`, `chat`, `theme`, `monospace`, `overflow`, `features`, `next`, `hooks`) и локальные папки игр в нижнем регистре.
+- **Единый каталог (`games/catalog.json`):** хранит категории (с `cycle: true` и `chat: false` для второстепенных тегов Mini App), метаданные игр (`year`, `chat`, `theme`, `monospace`, `overflow`, `autofit`, `clipLong`, `joinLines`, `indent`, `decorMode`, `btnLayout`, `btnAlign`, `btnTxtAlign`, `hotkeys`, `features`, `next`, `hooks`) и локальные папки игр в нижнем регистре.
 
 ---
 

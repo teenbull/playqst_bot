@@ -2444,4 +2444,63 @@ it("wires Stage E2.2 pointer events (draggable, drag scaling, touch hover skip, 
     assert.equal(ptrCalls[ptrCalls.length - 1].kind, 4, "clear() must send PTR.CANCEL for active drag");
     assert.equal((winListeners.get("pointermove") || []).length, 0, "clear() must remove window pointer listeners");
 });
+
+it("clamps overflowing skin textpane to canvas bounds and skips duplicate auto mode in screen/layout cycles", async () => {
+    const decorMod = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "decor.mjs")).href);
+    function makeMockNode(tag) {
+      const classes = new Set();
+      return {
+        tagName: String(tag).toUpperCase(),
+        style: {},
+        dataset: {},
+        children: [],
+        parentNode: null,
+        clientWidth: 1000,
+        clientHeight: 700,
+        get className() { return Array.from(classes).join(" "); },
+        set className(v) {
+          classes.clear();
+          for (const c of String(v || "").split(/\s+/).filter(Boolean)) classes.add(c);
+        },
+        classList: {
+          add: (...xs) => xs.forEach((x) => classes.add(x)),
+          remove: (...xs) => xs.forEach((x) => classes.delete(x)),
+          contains: (x) => classes.has(x),
+          toggle: (x, f) => { const on = f === undefined ? !classes.has(x) : Boolean(f); if (on) classes.add(x); else classes.delete(x); return on; },
+        },
+        setAttribute() {},
+        removeAttribute() {},
+        addEventListener() {},
+        appendChild(ch) { if (ch.parentNode) ch.remove(); ch.parentNode = this; this.children.push(ch); return ch; },
+        append(...list) { for (const c of list) this.appendChild(c); },
+        insertBefore(ch, ref) { if (ch.parentNode) ch.remove(); ch.parentNode = this; const i = ref ? this.children.indexOf(ref) : -1; if (i >= 0) this.children.splice(i, 0, ch); else this.children.push(ch); return ch; },
+        remove() { if (!this.parentNode) return; const i = this.parentNode.children.indexOf(this); if (i >= 0) this.parentNode.children.splice(i, 1); this.parentNode = null; },
+      };
+    }
+    const mockDoc = {
+      body: makeMockNode("body"),
+      createElement: (t) => makeMockNode(t),
+      createTextNode: (t) => ({ nodeType: 3, textContent: String(t || ""), remove() {} }),
+    };
+    const stage = makeMockNode("main");
+    const log = makeMockNode("div");
+    stage.appendChild(log);
+    const ctrl = decorMod.createDecorController({
+      elStage: stage,
+      elLog: log,
+      elLibrary: null,
+      assetResolver: { resolveUrl: () => "" },
+      doc: mockDoc,
+    });
+    ctrl.render({ scene: { w: 1000, h: 700, textpane: [520, 90, 500, 620] }, decors: [] }, "fit");
+    assert.equal(log.style.width, "480px", "textpane width must clamp to canvasW - left");
+    assert.equal(log.style.height, "610px", "textpane height must clamp to canvasH - top");
+    ctrl.clear();
+
+    const appSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "app.mjs"), "utf8");
+    const css = fs.readFileSync(path.join(ROOT_DIR, "webapp", "style.css"), "utf8");
+    assert.ok(appSrc.includes('.filter((m) => !m || m !== autoMode)'), "onCycleDecorMode must skip duplicate autoMode step");
+    assert.ok(appSrc.includes('.filter((m) => !m || m !== autoLayout)'), "onCycleBtnLayout must skip duplicate autoLayout step");
+    assert.match(css, /\.log\.u-canvas-textpane\s*\{[^}]*line-height:\s*1\.32;/, "canvas textpane must use compact desktop-faithful line-height");
+});
 });

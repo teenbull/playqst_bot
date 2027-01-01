@@ -2,11 +2,11 @@
  * Ленивый контроллер декораторов и фиксированного холста skin.xml для playqst webapp (Этап E1).
  * Загружается динамически через import("./decor.mjs") только когда в экране есть decors[] или scene.
  *
- * Два честных режима (1-в-1 с десктопным fireurq-sdl) + off:
- * - "canvas": фиксированный логический холст W×H (skin.xml или 800×600),
- *   где #log позиционируется по textpane, с переключением fit ↔ 1:1 и 2-пальцевым pinch-zoom.
+ * Режимы отображения сцены:
+ * - "fit": фиксированный холст W×H (skin.xml или 800×600), пропорционально вписанный по минимальной стороне экрана.
+ * - "canvas": фиксированный холст W×H в оригинальном размере 1:1 со скроллом и 2-пальцевым pinch-zoom.
  * - "adaptive": слои декораторов над/под #log в реальных CSS-размерах экрана.
- * - "off": декораторы отключены, обычный текстовый режим.
+ * - "off": скин и декораторы отключены, обычный текстовый режим.
  */
 
 import { clamp, isValidCssHexColor, resolveFontFamilyCss } from "./logic.mjs";
@@ -675,6 +675,10 @@ export function createDecorController({
       w = Number(tp[2]);
       h = Number(tp[3]);
     }
+    const maxW = Math.max(40, canvasW - Math.max(0, left));
+    const maxH = Math.max(40, canvasH - Math.max(0, top));
+    w = Math.min(w, maxW);
+    h = Math.min(h, maxH);
     const pad = scene?.textpane_pad;
     const px = Array.isArray(pad) && pad.length >= 2 ? Number(pad[0]) || 0 : 4;
     const py = Array.isArray(pad) && pad.length >= 2 ? Number(pad[1]) || 0 : 4;

@@ -1,8 +1,8 @@
 # Архитектурный роадмап: FireURQ-SDL (WASM) ↔ playqst_bot (Чат-бот + Mini App)
 
 > **Статус на 2027-01-01:**
-> - **Ядро `Z:\fireurq-sdl\`:** `v0.2.121` (`2809bd2`, Этапы A, D и E2.2 ABI завершены: `f2_host_common`, `urq_img_probe_mem()`, 93 `style_*` из `f2_config`, `f2_font_spec`, `F2HL v7`, `F2DecorManager` без виджетов в WASM, 2 профиля `tgcloud`/`wasm`, `tick`, `pointerEvent`/`f2w_pointer_event`, `setViewport`/`:on_resize`, `safe_top/bottom/left/right`).
-> - **Бот и Mini App `Z:\vps\playqst_bot\`:** Этапы B, C и E (E1 + E2.1 + E2.2) полностью завершены (59/59 unit-тестов, 37/37 игр в `smokeTestAllGames()`, потоковый `/api/asset/` с `Range 206` и `.mid -> .mp3` fallback, `AssetResolver`, ленивые `audio.mjs`, `fx.mjs` и `decor.mjs` с keyed DOM, GPU `translate3d`, `rAF → sess.tick(dt)`, `draggable`/`dropzone`/`onhover` через `f2w_pointer_event`, режимами `canvas`/`adaptive`/`off`, `GAME_SETTING_RULES` + `joinLines`, WCAG-защита контраста, `FontFace` и дельта `screen.style`).
+> - **Ядро `Z:\fireurq-sdl\`:** `v0.2.122` (Этапы A, D и E2.2 ABI завершены: `f2_host_common`, `urq_img_probe_mem()`, 93 `style_*` из `f2_config`, чистые раскладки кнопок `column`/`tiles`/`grid3`/`list`, `f2_font_spec`, `F2HL v7`, `F2DecorManager` без виджетов в WASM, 2 профиля `tgcloud`/`wasm`, `tick`, `pointerEvent`/`f2w_pointer_event`, `setViewport`/`:on_resize`, `safe_top/bottom/left/right`).
+> - **Бот и Mini App `Z:\vps\playqst_bot\`:** Этапы B, C и E (E1 + E2.1 + E2.2) полностью завершены (**59/59** unit-тестов, 37/37 игр в `smokeTestAllGames()`, потоковый `/api/asset/` с `Range 206` и `.mid -> .mp3` fallback, `AssetResolver`, ленивые `audio.mjs`, `fx.mjs` и `decor.mjs` с keyed DOM, GPU `translate3d`, `rAF → sess.tick(dt)`, `draggable`/`dropzone`/`onhover` через `f2w_pointer_event`, режимами «Размер экрана» `fit`/`canvas`/`adaptive`/`off` с клампом `textpane`, тематически независимыми раскладками кнопок `column`/`tiles`/`grid3`/`list`, `Цифры 1–9`, `GAME_SETTING_RULES` + `joinLines`, ручными слотами 1–7, веб-авторизацией через Telegram, WCAG-защитой контраста, `FontFace` и дельтой `screen.style`).
 > - **Главный принцип:** **0% дублирования логики (SSOT)** между десктопом (`fireurq-sdl.exe`), консолью (`fireurq_cli.exe`), чат-ботом (`fireurq_core_tgcloud.js`) и Mini App (`fireurq_core_wasm.wasm`). Все правила языка URQL, стилей `style_*`, `skin.xml` и декораторов живут ровно в одном месте — на чистом C11 в `Z:\fireurq-sdl\`, а браузерный JS отвечает только за DOM/CSS/Audio/Canvas-отображение.
 
 ---
@@ -48,15 +48,16 @@
 
 ---
 
-## 3. Отображение декораторов и сцен на мобильном (2 честных режима + `off`)
+## 3. Отображение декораторов и сцен («Размер экрана»: `fit` / `canvas` / `adaptive` / `off`)
 
-Без выдуманных эвристик перекомпоновки авторской сцены — та же двухрежимная модель, что в десктопном `fireurq-sdl`:
+Без выдуманных эвристик перекомпоновки авторской сцены — честная модель `fireurq-sdl` с отдельным пропорциональным масштабированием:
 
-| Режим | Когда применяется | Как отображается на телефоне |
+| Режим («Размер экрана») | Когда применяется | Как отображается в браузере / на телефоне |
 | :--- | :--- | :--- |
-| **`adaptive` (Адаптивный экран)** | Новые/кроссплатформенные квесты без фиксированного `skin.xml` (используют `screen_width`/`screen_height`, `safe_*`, `decor_*_anchor`, `:on_resize`) | Плеер передаёт реальные CSS-размеры рабочей области и `safe_*` отступы через `sess.setViewport(w, h, true)` (игнорируя схлопывание высоты от экранной клавиатуры `kb-open`). Автор сам расставляет декораторы под портрет и альбом |
-| **`canvas` (Фиксированный холст)** | Классические квесты со `skin.xml` (например `witch.qst` `1000×700`) или жёсткой раскладкой `800×600` | Честный рендер сцены 1-в-1 по координатам (`decors[]` + `textpane` на месте) с переключением «вписать в экран ↔ 1:1 с прокруткой» и pinch-zoom, с обратным пересчётом координат тапа (`clientXY / S`) |
-| **`off` (Чистый текст)** | Принудительно в `catalog.json` или в меню `≡` (пункт виден лениво, только если в квесте есть декораторы) | Декораторы скрыты, рендерится только текст и кнопки |
+| **`fit` (Вписать)** | Дефолт для квестов со `skin.xml` (например `witch.qst` `1000×700`) | Фиксированный логический холст `W×H` пропорционально вписывается по минимальной доступной стороне экрана (`Math.min(availW/W, availH/H)`, `0.2×..3×`), `textpane` зажат внутри `W×H`, клики и drag пересчитываются в мировые координаты |
+| **`canvas` (`W×H`, 1:1)** | Оригинальный размер из `skin.xml` (переключается в меню `≡` или кнопкой `⤢`) | Честный рендер сцены `1:1` по пикселям со скроллом и 2-пальцевым pinch-zoom |
+| **`adaptive` (Адаптивный)** | Дефолт для кроссплатформенных квестов без фиксированного `skin.xml` (`screen_width`/`screen_height`, `safe_*`, `decor_*_anchor`, `:on_resize`) | Плеер передаёт реальные CSS-размеры рабочей области и `safe_*` отступы через `sess.setViewport(w, h, true)` (игнорируя схлопывание высоты от экранной клавиатуры `kb-open`) |
+| **`off` (Без скина)** | Принудительно в `catalog.json` или в меню `≡` (пункт виден лениво, только если в квесте есть скин или декораторы) | Скин и декораторы скрыты, рендерится чистый текст и кнопки |
 
 **Ограничения мобильного ввода и безопасности (обязательны к соблюдению):**
 - **XSS-изоляция SVG:** любые `image "svg:..."` и `DECORADD ... SVG` рендерятся строго через `<img src="blob:...">` (`image/svg+xml`), **никогда** через `innerHTML`.

@@ -1,5 +1,17 @@
 # История изменений playqst_bot
 
+## 2027-01-01 — Этап E2 (анимации/Drag-and-Drop), веб-авторизация, слоты 1–7, раскладки кнопок и режим «Вписать»
+- **Декораторы и «Размер экрана» (`webapp/decor.mjs`, `webapp/app.mjs`, `webapp/logic.mjs`, `webapp/style.css`, `games/catalog.json`):**
+  - Завершён Этап E2: keyed DOM-реконсиляция по `d.name` без пересборки `innerHTML`, ленивый цикл `rAF → sess.tick(dt)` строго при `decor_anim === true`, и нативный Drag-and-Drop / `dropzone` / `onhover` через WASM ABI `f2w_pointer_event` (`fireurq-sdl` `v0.2.121+`).
+  - Строка в меню `≡` переименована в **«Размер экрана»** с понятными режимами: **Вписать** (`fit`, пропорциональное масштабирование `0.2×..3×` по минимальной доступной стороне экрана), **`W×H`** (`canvas` `1:1` со скроллом и pinch-zoom), **Адаптивный** (`adaptive`) и **Без скина** (`off`); убран дублирующий шаг при переключении из `Авто (...)`, добавлен кламп `textpane` внутри `W×H` и компактный вертикальный ритм `.log.u-canvas-textpane` (исправлен срез нижней кнопки в «В тени Сумрачного леса»).
+- **Тематически независимые раскладки кнопок, выравнивание и «Цифры 1–9» (`bot_catalog.mjs`, `bot_miniapp.mjs`, `webapp/logic.mjs`, `webapp/storage.mjs`, `webapp/app.mjs`, `webapp/style.css`):**
+  - Реализованы 4 независимые раскладки кнопок (`column`, `tiles`, `grid3`, `list`) и поля каталога `btnLayout`, `btnAlign`, `btnTxtAlign`, `hotkeys` (плюс `style_buttons_hotkey_pos` из URQL); удалены старые названия-дубли тем.
+  - Правила `[data-align]` / `[data-txt-align]` вынесены ниже всех тем и раскладок (исправлена центровка кнопок в `witch`), добавлены ленивый переключатель **«Кнопки»** и тоггл **«Цифры 1–9»** в меню `≡`.
+- **Веб-авторизация, ручные слоты 1–7, умная склейка строк и редизайн главной / меню `≡` (`server.mjs`, `bot_miniapp.mjs`, `bot_render.mjs`, `webapp/library.mjs`, `webapp/overlays.mjs`, `webapp/index.html`, `webapp/style.css`):**
+  - Веб-плеер подключён на корень `/` (`https://textgames.top/`) наряду с `/playqst/`, добавлена авторизация через Telegram (deep-link бота без номера телефона + Login Widget + подписанные cookie-сессии) и UI ручных слотов сохранения **1–7** («Сохранения» вынесены на отдельную полную строку в меню `≡`).
+  - Добавлены импорт файлов (выбор, перетаскивание в окно, вставка URL из буфера), постраничный вывод каталога (`pageSize`), 4 режима облака тегов с FLIP-анимацией, умная склейка жёстких переносов (`joinLines` / `reflowSegments`), вывод `overflow` в `<pre>` в чат-боте, единый системный стиль меню `≡` и модалок, безрамочная секция тогглов с разделителем перед действиями и прозрачный крестик очистки поиска.
+  - Автотесты `tests/bot.test.mjs` расширены до **59/59**; актуализированы `README.md`, `PROJECT.md`, `ROADMAP_ARCHITECTURE.md` и `TODO.md`.
+
 ## 2026-12-31 — Этап E1: ленивый `webapp/decor.mjs`, защита контраста `skin.xml` и гигиена
 - **Декораторы и сцена (`webapp/decor.mjs`, `webapp/app.mjs`, `webapp/logic.mjs`, `webapp/overlays.mjs`, `webapp/style.css`, `webapp/index.html`):**
   - Добавлен ленивый модуль `webapp/decor.mjs` с двумя честными режимами (`canvas` 1:1 ↔ fit + 2-пальцевый pinch-zoom и `adaptive` с `setSafeArea` + фильтром экранной клавиатуры `kb-open`) и переключателем `≡ → Сцена` (появляется только в играх со `skin.xml` или декораторами).

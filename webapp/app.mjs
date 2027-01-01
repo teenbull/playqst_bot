@@ -2038,8 +2038,13 @@ const overlays = createOverlaysController({
     if (curScreen) renderScreen(curScreen, { isInitial: true });
   },
   onCycleDecorMode: () => {
-    const order = ["", "fit", "canvas", "adaptive", "off"];
-    const cur = manualDecorMode || "";
+    const autoMode = resolveDecorRenderMode({
+      gameDecorMode: resolveSettingRule(curGame?.decorMode, curScreen, "auto") || "auto",
+      manualDecorMode: "",
+      screen: curScreen,
+    });
+    const order = ["", "fit", "canvas", "adaptive", "off"].filter((m) => !m || m !== autoMode);
+    const cur = order.includes(manualDecorMode) ? manualDecorMode : "";
     const idx = order.indexOf(cur);
     manualDecorMode = order[(idx + 1) % order.length];
     if (curScreen && !libraryOpen) {
@@ -2055,8 +2060,11 @@ const overlays = createOverlaysController({
     }
   },
   onCycleBtnLayout: () => {
-    const order = ["", ...BTN_LAYOUTS.map((b) => b.id)];
-    const cur = manualBtnLayout || "";
+    const autoLayout = normalizeBtnLayout(curScreen?.style?.style_btnlayout)
+      || normalizeBtnLayout(resolveSettingRule(curGame?.btnLayout, curScreen, ""))
+      || "";
+    const order = ["", ...BTN_LAYOUTS.map((b) => b.id)].filter((m) => !m || m !== autoLayout);
+    const cur = order.includes(manualBtnLayout) ? manualBtnLayout : "";
     const idx = order.indexOf(cur);
     manualBtnLayout = order[(idx + 1) % order.length];
     syncBtnLayoutUI(curScreen);
