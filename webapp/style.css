@@ -730,21 +730,21 @@ html[data-urq-btnlayout="jurq"] .u-choices .u-btn {
   border-color: var(--accent);
 }
 
-html[data-theme="urq_dos"] .u-input-row::before {
+html[data-theme="urq_dos"] .log .u-input-row::before {
   content: ">";
   color: var(--muted);
   font-family: var(--font-mono);
   flex-shrink: 0;
 }
 
-html[data-theme="urq_dos"] .u-input {
+html[data-theme="urq_dos"] .log .u-input {
   border: 0;
   border-bottom: 1px solid transparent;
   border-radius: 0;
   padding: 0.25rem 0.15rem;
 }
 
-html[data-theme="urq_dos"] .u-input:focus {
+html[data-theme="urq_dos"] .log .u-input:focus {
   border-bottom-color: color-mix(in srgb, var(--muted) 55%, transparent);
 }
 
@@ -2040,18 +2040,23 @@ html.in-library .stage {
   outline: none;
 }
 
-/* Спокойные текстовые вкладки на единой серой 2px базовой линии */
+/* Спокойные вкладки в одну строку на единой серой 2px базовой линии; иконки справа */
 .lib-tabs {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.25rem 1.05rem;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: clamp(0.6rem, 3vw, 1.15rem);
   border-bottom: 2px solid var(--btn-h-border);
   padding-bottom: 0;
 }
 
 .lib-tab {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 0.4rem 0.1rem 0.55rem;
   margin-bottom: -2px;
   border: 0;
@@ -2060,10 +2065,23 @@ html.in-library .stage {
   background: transparent;
   color: var(--muted);
   font-family: var(--font-ui);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 500;
   cursor: pointer;
   transition: color 0.14s ease, border-color 0.14s ease;
+}
+
+.lib-tab-icon {
+  padding-left: 0.28rem;
+  padding-right: 0.28rem;
+}
+
+.lib-tab:not(.lib-tab-icon) + .lib-tab-icon {
+  margin-left: auto;
+}
+
+.lib-tab-icon + .lib-tab-icon {
+  margin-left: -0.35rem;
 }
 
 .lib-tab:hover, .lib-tab:focus-visible {

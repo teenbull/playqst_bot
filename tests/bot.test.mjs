@@ -2141,7 +2141,18 @@ it("reflows hard-wrapped murq_team prose via reflowSegments(joinLines) while pre
     assert.ok(css.includes(".lib-icon-auth") && css.includes(".cycle-star") && css.includes("#f5b942"), "corner login spacing and amber cycle star must be styled");
     assert.equal(css.includes(".lib-drawer-row"), false, "obsolete inline URL drawer CSS must be removed");
     assert.ok(libSrc.includes("onOpenImport") && libSrc.includes("ICON_STAR") && libSrc.includes("lib-icon-auth"), "library.mjs must merge import modal, place auth icon in corner, and render cycle star");
-    assert.ok(appSrc.includes("function openImportSheet()") && appSrc.includes("tg-login-btn"), "app.mjs must provide unified import modal and blue bot login button");
+    assert.ok(libSrc.includes("ICON_DOWNLOAD") && libSrc.includes("lib-tab-icon") && libSrc.includes('label: "Пройдено"'), "library.mjs must render compact single-row tabs with right-aligned icon tabs");
+    assert.ok(css.includes("flex-wrap: nowrap;") && css.includes(".lib-tab:not(.lib-tab-icon) + .lib-tab-icon"), "lib-tabs must stay single-row with icon tabs pushed right");
+    assert.ok(css.includes('html[data-theme="urq_dos"] .log .u-input'), "urq_dos input styles must be scoped to .log");
+    assert.ok(appSrc.includes("function openImportSheet()") && appSrc.includes("tg-login-btn") && appSrc.includes("form.noValidate = true") && appSrc.includes('urlBtn.textContent = "OK"'), "app.mjs must provide unified import modal with dynamic OK button and blue bot login button");
+
+    assert.equal(webappLogic.isValidQuestUrl("http://rilarhiv.ru/urq/TURNIR.rar"), true);
+    assert.equal(webappLogic.isValidQuestUrl("https://urq.plut.info/games"), true);
+    assert.equal(webappLogic.isValidQuestUrl(""), false);
+    assert.equal(webappLogic.isValidQuestUrl("https://"), false);
+    assert.equal(webappLogic.isValidQuestUrl("https://localhost"), false);
+    assert.equal(webappLogic.isValidQuestUrl("ftp://example.com/a.qst"), false);
+    assert.equal(webappLogic.isValidQuestUrl("javascript:alert(1)"), false);
 });
 
 it("wires Stage E2.2 pointer events (draggable, drag scaling, touch hover skip, click suppression & cancel on clear) in webapp/decor.mjs", async () => {

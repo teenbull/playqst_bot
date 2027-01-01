@@ -426,6 +426,21 @@ export function reflowSegments(segments, wrapCols) {
 
 /* ===================== Этап C2: Маппинг дельты style_* и шрифтов ===================== */
 
+export function isValidQuestUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!/^https?:\/\//i.test(s) || /[\r\n]/.test(s)) return false;
+  try {
+    const u = new URL(s);
+    const h = u.hostname || "";
+    return (u.protocol === "http:" || u.protocol === "https:") &&
+      h.includes(".") &&
+      !h.startsWith(".") &&
+      !h.endsWith(".");
+  } catch {
+    return false;
+  }
+}
+
 export function isValidCssHexColor(val) {
   return typeof val === "string" && /^#[0-9a-f]{3,8}$/i.test(val.trim());
 }

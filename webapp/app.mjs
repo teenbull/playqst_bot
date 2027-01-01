@@ -15,6 +15,7 @@ import {
   isClipLongLoc,
   isOverflowLoc,
   isValidCssHexColor,
+  isValidQuestUrl,
   mapUrqlStyleToCss,
   primaryScreenLoc,
   reflowSegments,
@@ -1856,6 +1857,7 @@ function prepareGameSwitch() {
   clearScreenFx();
   lastFxSig = "";
   closeFabMenu();
+  importModalRefs = null;
   closeSheet();
   undoStack.clear();
   manualOverflow = false;
@@ -2271,6 +2273,7 @@ function openImportSheet() {
 
     const form = document.createElement("form");
     form.className = "u-input-row";
+    form.noValidate = true;
     urlInput = document.createElement("input");
     urlInput.type = "url";
     urlInput.className = "u-input";
@@ -2278,25 +2281,29 @@ function openImportSheet() {
     urlInput.autocomplete = "off";
     urlInput.spellcheck = false;
     urlInput.value = lastImportUrl;
+
+    urlBtn = document.createElement("button");
+    urlBtn.type = "submit";
+    urlBtn.className = "u-btn u-btn-sm u-btn-primary hidden";
+    urlBtn.textContent = "OK";
+
+    const syncUrlOkBtn = () => {
+      urlBtn.classList.toggle("hidden", !isValidQuestUrl(urlInput.value));
+    };
+    syncUrlOkBtn();
+
     urlInput.addEventListener("input", () => {
       lastImportUrl = urlInput.value;
+      syncUrlOkBtn();
       if (importModalRefs?.statusEl?.classList.contains("is-err")) {
         showImportStatus("");
       }
     });
 
-    urlBtn = document.createElement("button");
-    urlBtn.type = "submit";
-    urlBtn.className = "u-btn u-btn-sm u-btn-primary";
-    urlBtn.textContent = "Открыть";
-
     form.addEventListener("submit", (ev) => {
       ev.preventDefault();
       const u = urlInput.value.trim();
-      if (!u) {
-        urlInput.focus();
-        return;
-      }
+      if (!isValidQuestUrl(u)) return;
       lastImportUrl = u;
       void openQuestUrl(u, true);
     });

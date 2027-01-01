@@ -37,6 +37,7 @@ const ICON_FOLDER = ["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5
 const ICON_TG = ["M21 5L2 12.5l7 2.5M21 5l-2.5 15L9 15M21 5L9 15m0 0v5l3.5-3.5"];
 const ICON_USER = ["M20 21a8 8 0 0 0-16 0", "M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"];
 const ICON_STAR = ["M6 0.8L7.45 4.55L11.2 6L7.45 7.45L6 11.2L4.55 7.45L0.8 6L4.55 4.55Z"];
+const ICON_DOWNLOAD = ["M12 3v12", "M7 10l5 5 5-5", "M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"];
 
 export function createLibraryController({
   elLibrary,
@@ -465,15 +466,25 @@ export function createLibraryController({
     tabs.className = "lib-tabs";
     const tabDefs = [{ id: "catalog", label: "Каталог" }];
     if (recent.length) tabDefs.push({ id: "recent", label: "Недавние" });
-    if (favGames.length || libTab === "fav") tabDefs.push({ id: "fav", label: "Избранное" });
-    if (doneGames.length || libTab === "done") tabDefs.push({ id: "done", label: "Пройденное" });
-    if (userList.length) tabDefs.push({ id: "uploads", label: "Мои" });
+    if (doneGames.length || libTab === "done") tabDefs.push({ id: "done", label: "Пройдено" });
+    if (favGames.length || libTab === "fav") {
+      tabDefs.push({ id: "fav", label: "Избранное", icon: ICON_BOOKMARK, filled: libTab === "fav" });
+    }
+    if (userList.length) {
+      tabDefs.push({ id: "uploads", label: "Мои игры", icon: ICON_DOWNLOAD });
+    }
 
     for (const td of tabDefs) {
       const b = document.createElement("button");
-      b.className = "lib-tab" + (libTab === td.id ? " active" : "");
+      b.className = "lib-tab" + (td.icon ? " lib-tab-icon" : "") + (libTab === td.id ? " active" : "");
       b.type = "button";
-      b.textContent = td.label;
+      if (td.icon) {
+        b.title = td.label;
+        b.setAttribute("aria-label", td.label);
+        b.appendChild(makeSvgIcon(td.icon, { size: 16, filled: Boolean(td.filled) }));
+      } else {
+        b.textContent = td.label;
+      }
       b.addEventListener("click", () => {
         libTab = td.id;
         render();
