@@ -282,7 +282,7 @@ export function createCatalogManager({
         fontScale,
         decorMode,
         noecho: Boolean(g.noecho),
-        indent: Boolean(g.indent),
+        indent: typeof g.indent === "boolean" ? g.indent : null,
         overflow,
         autofit,
         clipLong,

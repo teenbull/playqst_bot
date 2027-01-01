@@ -494,7 +494,7 @@ export function createMiniAppApi({
           fontScale: g.fontScale || null,
           decorMode: g.decorMode || "",
           noecho: Boolean(g.noecho),
-          indent: Boolean(g.indent),
+          indent: typeof g.indent === "boolean" ? g.indent : null,
           overflow: g.overflow || false,
           autofit: g.autofit || false,
           clipLong: g.clipLong || false,

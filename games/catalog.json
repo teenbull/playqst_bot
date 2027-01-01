@@ -473,6 +473,7 @@
       "monospace": true,
       "clipLong": true,
       "joinLines": 65,
+      "indent": false,
       "features": ["pause_anim", "ascii"],
       "hooks": {
         "уровень3": {

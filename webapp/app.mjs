@@ -220,6 +220,7 @@ let curScreen = null;
 let curInv = { items: [], global_actions: [] };
 let activeTimer = null;
 let userPickedTheme = false;
+let userPickedIndent = false;
 let curTurnEl = null;
 let curLineEl = null;
 let libraryOpen = false;
@@ -622,6 +623,7 @@ function applyPrefs(themeOverride = "") {
     screen: curScreen,
     prefs,
     userPickedTheme,
+    userPickedIndent,
     manualOverflow,
     inLibrary: libraryOpen,
   });
@@ -640,7 +642,7 @@ function applyPrefs(themeOverride = "") {
   elMiTheme.textContent = info.label;
   if (elMiTopBar) elMiTopBar.textContent = prefs.showTopBar ? "Название" : "Скрыта";
   if (elMiAutofit) elMiAutofit.textContent = prefs.autofit ? "Вкл" : "Выкл";
-  if (elMiIndent) elMiIndent.textContent = prefs.indent ? "Вкл" : "Выкл";
+  if (elMiIndent) elMiIndent.textContent = eff.indent ? "Вкл" : "Выкл";
   if (elMiClip) elMiClip.textContent = prefs.clipLong ? "Вкл" : "Выкл";
   if (libraryOpen) {
     syncTelegramChromeColor("#1a1c1f");
@@ -1757,7 +1759,17 @@ const overlays = createOverlaysController({
     syncToolsUI();
   },
   onToggleIndent: () => {
-    prefs.indent = !prefs.indent;
+    const curEff = resolveEffectiveGameSettings({
+      game: curGame,
+      screen: curScreen,
+      prefs,
+      userPickedTheme,
+      userPickedIndent,
+      manualOverflow,
+      inLibrary: libraryOpen,
+    });
+    userPickedIndent = true;
+    prefs.indent = !curEff.indent;
     savePrefs();
     applyPrefs(document.documentElement.dataset.theme);
   },
@@ -1860,6 +1872,7 @@ function prepareGameSwitch() {
   importModalRefs = null;
   closeSheet();
   undoStack.clear();
+  userPickedIndent = false;
   manualOverflow = false;
   manualDecorMode = "";
   gameHasDecorOrScene = false;
@@ -2026,6 +2039,7 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
   curQuestSha = "";
   curTurn = 0;
   undoStack.clear();
+  userPickedIndent = false;
   manualOverflow = false;
   manualDecorMode = "";
   gameHasDecorOrScene = false;

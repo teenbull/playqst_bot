@@ -2153,6 +2153,22 @@ it("reflows hard-wrapped murq_team prose via reflowSegments(joinLines) while pre
     assert.equal(webappLogic.isValidQuestUrl("https://localhost"), false);
     assert.equal(webappLogic.isValidQuestUrl("ftp://example.com/a.qst"), false);
     assert.equal(webappLogic.isValidQuestUrl("javascript:alert(1)"), false);
+
+    assert.equal(cat.games.find((g) => g.id === "murq_team")?.indent, false);
+    const effMurqDef = webappLogic.resolveEffectiveGameSettings({
+      game: { id: "murq_team", indent: false },
+      prefs: { indent: true },
+      userPickedIndent: false,
+      inLibrary: false,
+    });
+    assert.equal(effMurqDef.indent, false, "game.indent=false must disable indent by default even when prefs.indent=true");
+    const effMurqPicked = webappLogic.resolveEffectiveGameSettings({
+      game: { id: "murq_team", indent: false },
+      prefs: { indent: true },
+      userPickedIndent: true,
+      inLibrary: false,
+    });
+    assert.equal(effMurqPicked.indent, true, "explicit user toggle must override game.indent=false");
 });
 
 it("wires Stage E2.2 pointer events (draggable, drag scaling, touch hover skip, click suppression & cancel on clear) in webapp/decor.mjs", async () => {

@@ -236,6 +236,7 @@ export function resolveEffectiveGameSettings({
   screen = null,
   prefs = {},
   userPickedTheme = false,
+  userPickedIndent = false,
   manualOverflow = false,
   inLibrary = false,
 } = {}) {
@@ -267,7 +268,10 @@ export function resolveEffectiveGameSettings({
   const autofit = !inLibrary && Boolean(prefs?.autofit || locAutofit);
   const clipLong = Boolean(prefs?.clipLong || locClip);
   const noecho = !inLibrary && Boolean(game?.noecho);
-  const indent = !inLibrary && Boolean(prefs?.indent || game?.indent);
+  const gameIndent = !inLibrary && typeof game?.indent === "boolean" ? game.indent : null;
+  const indent = !inLibrary && (userPickedIndent
+    ? Boolean(prefs?.indent)
+    : (gameIndent !== null ? gameIndent : Boolean(prefs?.indent)));
 
   const rawDm = String((!inLibrary && game?.decorMode) || "auto").trim().toLowerCase();
   const decorMode = (rawDm === "adaptive" || rawDm === "canvas" || rawDm === "off") ? rawDm : "auto";
