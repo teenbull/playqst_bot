@@ -3,7 +3,7 @@
  * поиск, органичное облако тегов с галочками пройденных разделов и карточки игр.
  */
 
-import { TAG_CLOUD_MODES, buildTagCloudOrder, calcCloudTagScale, shortCatLabel } from "./logic.mjs";
+import { TAG_CLOUD_MODES, buildTagCloudOrder, calcCloudTagScale, shortCatLabel, sliceCatalogPage } from "./logic.mjs";
 import { SAVE_PREFIX } from "./storage.mjs";
 
 
@@ -53,6 +53,7 @@ export function createLibraryController({
   isTelegram = () => false,
   getAuthUser = () => null,
   onOpenAuth = null,
+  onPrefetchAuth = null,
   getCurGame,
   hasSession,
   getGameDoneState,
@@ -73,6 +74,8 @@ export function createLibraryController({
   let openStatusIsErr = false;
   let statusElRef = null;
   let pendingCloudFlip = null;
+  let visibleLimit = 0;
+  let lastListKey = "";
 
   function setOpenStatus(text = "", { isErr = false } = {}) {
     openStatusText = String(text || "");
@@ -379,6 +382,12 @@ export function createLibraryController({
       authBtn.title = authUser ? `Аккаунт: ${who}` : "Войти через Telegram";
       authBtn.setAttribute("aria-label", authBtn.title);
       authBtn.appendChild(makeSvgIcon(ICON_USER, { filled: Boolean(authUser) }));
+      if (!authUser && typeof onPrefetchAuth === "function") {
+        const warm = () => onPrefetchAuth();
+        authBtn.addEventListener("pointerenter", warm, { passive: true });
+        authBtn.addEventListener("pointerdown", warm, { passive: true });
+        authBtn.addEventListener("focus", warm, { passive: true });
+      }
       authBtn.addEventListener("click", () => onOpenAuth());
       actions.appendChild(authBtn);
     }
@@ -432,7 +441,9 @@ export function createLibraryController({
           p.dataset.cat = c.id;
           p.className = "cloud-tag" + (c.cycle ? " is-cycle" : "") + (libTab === "catalog" && libCat === c.id ? " active" : "");
           if (isScaled) {
-            p.style.setProperty("--tag-scale", String(calcCloudTagScale(item.count, minCnt, maxCnt)));
+            const sc = calcCloudTagScale(item.count, minCnt, maxCnt);
+            p.style.setProperty("--tag-scale", String(sc));
+            if (sc >= 1.25) p.classList.add("is-heavy");
           }
           if (c.cycle) {
             const star = makeSvgIcon(ICON_STAR, { size: 10, filled: true, viewBox: "0 0 12 12", strokeWidth: "0" });
@@ -585,13 +596,70 @@ export function createLibraryController({
 
     const list = document.createElement("div");
     list.className = "lib-list";
+    const pageSize = Math.max(1, Number(catalog?.pageSize) || 100);
+
+    function renderPagedRows(allItems, buildRow) {
+      const page = sliceCatalogPage(allItems, visibleLimit);
+      let rendered = page.shown;
+      for (const item of page.items) list.appendChild(buildRow(item));
+      if (page.remaining <= 0) return;
+
+      const pager = document.createElement("div");
+      pager.className = "lib-pager";
+      const meta = document.createElement("span");
+      meta.className = "lib-pager-meta";
+      const btns = document.createElement("div");
+      btns.className = "lib-pager-btns";
+
+      const moreBtn = document.createElement("button");
+      moreBtn.type = "button";
+      moreBtn.className = "u-btn u-btn-sm";
+
+      const allBtn = document.createElement("button");
+      allBtn.type = "button";
+      allBtn.className = "u-btn u-btn-sm";
+
+      const syncPager = () => {
+        const rem = allItems.length - rendered;
+        if (rem <= 0) {
+          pager.remove();
+          return;
+        }
+        meta.textContent = `Показано ${rendered} из ${allItems.length}`;
+        const step = Math.min(pageSize, rem);
+        moreBtn.textContent = `Показать ещё ${step}`;
+        allBtn.textContent = `Показать все (${allItems.length})`;
+        allBtn.classList.toggle("hidden", rem <= pageSize);
+      };
+
+      const appendUntil = (nextLimit) => {
+        const target = Math.min(allItems.length, nextLimit);
+        const batch = document.createDocumentFragment();
+        for (let i = rendered; i < target; ++i) batch.appendChild(buildRow(allItems[i]));
+        list.insertBefore(batch, pager);
+        rendered = target;
+        visibleLimit = Math.max(visibleLimit, rendered);
+        syncPager();
+      };
+
+      moreBtn.addEventListener("click", () => appendUntil(rendered + pageSize));
+      allBtn.addEventListener("click", () => appendUntil(allItems.length));
+
+      btns.append(moreBtn, allBtn);
+      pager.append(meta, btns);
+      syncPager();
+      list.appendChild(pager);
+    }
 
     function fillList() {
       list.innerHTML = "";
+      const listKey = `${libTab}|${libCat}|${libQuery.trim().toLowerCase()}`;
+      if (listKey !== lastListKey || visibleLimit < pageSize) {
+        lastListKey = listKey;
+        visibleLimit = pageSize;
+      }
       if (libTab === "recent") {
-        for (const item of recent) {
-          list.appendChild(makeGameRow(item.game, item.finished ? "завершена" : "", catMap));
-        }
+        renderPagedRows(recent, (item) => makeGameRow(item.game, item.finished ? "завершена" : "", catMap));
       } else if (libTab === "fav") {
         if (!favGames.length) {
           const empty = document.createElement("div");
@@ -599,7 +667,7 @@ export function createLibraryController({
           empty.textContent = "В избранном пока пусто — нажмите на закладку справа от игры.";
           list.appendChild(empty);
         } else {
-          for (const g of favGames) list.appendChild(makeGameRow(g, "", catMap));
+          renderPagedRows(favGames, (g) => makeGameRow(g, "", catMap));
         }
       } else if (libTab === "done") {
         if (!doneGames.length) {
@@ -608,10 +676,10 @@ export function createLibraryController({
           empty.textContent = "Пройденных игр пока нет — нажмите на галочку справа от игры.";
           list.appendChild(empty);
         } else {
-          for (const g of doneGames) list.appendChild(makeGameRow(g, "", catMap));
+          renderPagedRows(doneGames, (g) => makeGameRow(g, "", catMap));
         }
       } else if (libTab === "uploads") {
-        for (const g of userList) list.appendChild(makeGameRow(g));
+        renderPagedRows(userList, (g) => makeGameRow(g));
       } else {
         const q = libQuery.trim().toLowerCase();
         let filtered = libCat === "all"
@@ -638,7 +706,7 @@ export function createLibraryController({
           empty.textContent = q ? "По запросу ничего не нашлось." : "В этом разделе пока нет игр.";
           list.appendChild(empty);
         } else {
-          for (const g of ordered) list.appendChild(makeGameRow(g, "", catMap));
+          renderPagedRows(ordered, (g) => makeGameRow(g, "", catMap));
         }
       }
     }

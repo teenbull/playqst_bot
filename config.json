@@ -68,7 +68,8 @@
   "miniApp": {
     "enabled": true,
     "baseUrl": "https://textgames.top/playqst/",
-    "menuButtonText": "Играть"
+    "menuButtonText": "Играть",
+    "pageSize": 100
   },
   "texts": {
     "btnContinue": "Продолжить: {title}",

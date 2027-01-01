@@ -468,9 +468,11 @@ export function createMiniAppApi({
         };
       });
     }
+    const cfg = getBotConfig?.();
     return {
       title: cat.title,
       greeting: cat.greeting || "",
+      pageSize: Number(cfg?.miniApp?.pageSize) || 100,
       categories: cat.categories.map((c) => ({
         id: c.id,
         title: c.title,

@@ -79,6 +79,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     enabled: true,
     baseUrl: "https://textgames.top/playqst/",
     menuButtonText: "Играть",
+    pageSize: 100,
   },
   texts: {
     btnContinue: "Продолжить: {title}",
@@ -313,6 +314,7 @@ export function loadBotConfig(configPath) {
         menuButtonText: typeof ma.menuButtonText === "string" && ma.menuButtonText.trim()
           ? ma.menuButtonText.trim().slice(0, 32)
           : DEFAULT_CONFIG.miniApp.menuButtonText,
+        pageSize: positiveNum(ma.pageSize, DEFAULT_CONFIG.miniApp.pageSize),
       },
       texts: mergedTexts,
     };

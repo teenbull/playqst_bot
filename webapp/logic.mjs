@@ -196,8 +196,21 @@ export function calcCloudTagScale(count, minCount, maxCount) {
   const hi = Math.max(lo, Number(maxCount) || lo);
   if (hi <= lo) return 1;
   const c = clamp(Number(count) || lo, lo, hi);
-  const t = Math.log(c / lo) / Math.log(hi / lo);
-  return Math.round((0.84 + t * 0.34) * 100) / 100;
+  const t = Math.sqrt((c - lo) / (hi - lo));
+  return Math.round((0.76 + t * 0.94) * 100) / 100;
+}
+
+export function sliceCatalogPage(items, limit = 100) {
+  const list = Array.isArray(items) ? items : [];
+  const n = Number.parseInt(String(limit ?? ""), 10);
+  const cap = Number.isInteger(n) && n > 0 ? n : 100;
+  const shown = Math.min(list.length, cap);
+  return {
+    items: list.slice(0, shown),
+    total: list.length,
+    shown,
+    remaining: Math.max(0, list.length - shown),
+  };
 }
 
 export const VALID_FX_NAMES = Object.freeze(["firework", "blast", "boom", "earthquake", "flash"]);

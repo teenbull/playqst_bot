@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Текстовые игры</title>
+  <link rel="dns-prefetch" href="https://telegram.org">
+  <link rel="dns-prefetch" href="https://oauth.telegram.org">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -28,19 +30,21 @@
           </svg>
         </button>
         <div id="fab-menu" class="fab-menu hidden" role="menu">
-          <div class="fab-top-row">
-            <button type="button" class="fab-chip" data-act="theme" aria-label="Сменить тему">
-              <span class="fab-chip-lbl">Тема</span><span id="mi-theme" class="fab-chip-val"></span>
-            </button>
+          <div class="fab-row">
+            <span>Тема</span>
+            <button type="button" id="mi-theme" class="fab-chip" data-act="theme" aria-label="Сменить тему"></button>
+          </div>
+          <div class="fab-row">
+            <span>Шрифт</span>
             <div class="fab-row-btns" role="group" aria-label="Размер шрифта">
               <button type="button" class="fab-mini" data-act="font-dec" title="Уменьшить шрифт" aria-label="Уменьшить шрифт">A−</button>
               <button type="button" class="fab-mini" data-act="font-inc" title="Увеличить шрифт" aria-label="Увеличить шрифт">A+</button>
             </div>
           </div>
-          <button type="button" id="mi-decor-btn" class="fab-chip fab-chip-wide hidden" data-act="decor">
-            <span class="fab-chip-lbl">Скин игры</span><span id="mi-decor" class="fab-chip-val"></span>
-          </button>
-          <div class="fab-sep"></div>
+          <div id="mi-decor-btn" class="fab-row hidden">
+            <span>Скин игры</span>
+            <button type="button" id="mi-decor" class="fab-chip" data-act="decor" aria-label="Сменить режим скина игры"></button>
+          </div>
           <div class="fab-toggles" role="group" aria-label="Параметры отображения">
             <button type="button" id="mi-topbar" class="fab-tgl" data-act="topbar" aria-pressed="false">Шапка</button>
             <button type="button" id="mi-autofit" class="fab-tgl" data-act="autofit" aria-pressed="false">Автоподгон</button>

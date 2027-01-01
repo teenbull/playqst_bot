@@ -2216,9 +2216,15 @@ it("reflows hard-wrapped murq_team prose via reflowSegments(joinLines) while pre
     assert.deepEqual(webappLogic.buildTagCloudOrder(tagItems, "count").map((x) => x.cat.id), ["b", "a", "c", "d"]);
     assert.deepEqual(webappLogic.buildTagCloudOrder(tagItems, "alpha").map((x) => x.cat.id), ["b", "a", "c", "d"]);
     assert.deepEqual(webappLogic.buildTagCloudOrder(tagItems, "hill").map((x) => x.cat.id), ["d", "a", "b", "c"]);
-    assert.equal(webappLogic.calcCloudTagScale(1, 1, 24), 0.84);
-    assert.equal(webappLogic.calcCloudTagScale(24, 1, 24), 1.18);
-    assert.ok(libSrc.includes("tag-cloud-wrap") && libSrc.includes("pendingCloudFlip") && libSrc.includes("el.animate("), "library.mjs must place mode button outside cloud in corner and FLIP-animate pills");
+    assert.equal(webappLogic.calcCloudTagScale(1, 1, 24), 0.76);
+    assert.equal(webappLogic.calcCloudTagScale(24, 1, 24), 1.7);
+    assert.ok(webappLogic.calcCloudTagScale(24, 1, 24) / webappLogic.calcCloudTagScale(1, 1, 24) >= 2.1, "tag cloud scale mode must provide strong >=2.1x visual size contrast");
+    const pg1 = webappLogic.sliceCatalogPage([1, 2, 3, 4, 5], 2);
+    assert.deepEqual(pg1, { items: [1, 2], total: 5, shown: 2, remaining: 3 });
+    assert.deepEqual(webappLogic.sliceCatalogPage([1, 2], 100), { items: [1, 2], total: 2, shown: 2, remaining: 0 });
+    assert.equal(botUploads.DEFAULT_CONFIG.miniApp.pageSize, 100);
+    assert.equal(botApp.getMiniAppCatalog(0).pageSize, 100);
+    assert.ok(libSrc.includes("tag-cloud-wrap") && libSrc.includes("pendingCloudFlip") && libSrc.includes("el.animate(") && libSrc.includes("renderPagedRows") && libSrc.includes("onPrefetchAuth"), "library.mjs must support corner FLIP cloud, incremental pagination and auth prefetch");
 
     /* 7. Telegram chat <pre> overflow + web header/gametitle + unified system modals & redesigned ≡ menu */
     assert.deepEqual(murqGame?.overflow, ["выход", "отрисовать_карту"]);
@@ -2243,10 +2249,12 @@ it("reflows hard-wrapped murq_team prose via reflowSegments(joinLines) while pre
     assert.match(css, /\.u-btn\.tg-login-btn\s*\{[^}]*width:\s*fit-content;/, "custom Telegram login button must size naturally to fit content");
     assert.equal(appSrc.includes("u-btn-block tg-login-btn"), false, "custom Telegram login button must not use u-btn-block");
     assert.ok(libSrc.includes('hTitle.textContent = "Текстовые игры"') && libSrc.includes("Библиотека urq-игр. Поддержка .qst, .qs1, .qs2, .qsz и архивов .zip, .rar, .7z"), "library.mjs must render updated title and subtitle");
-    assert.ok(htmlSrc.includes('class="fab-top-row"') && htmlSrc.includes('class="fab-chip-val"'), "index.html must place Theme chip and A-/A+ in compact top row");
+    assert.ok(htmlSrc.includes('class="fab-row"') && htmlSrc.includes('id="mi-theme" class="fab-chip"'), "index.html must preserve label/button separation in ≡ menu rows");
+    assert.match(css, /\.fab-chip::after\s*\{[^}]*color:\s*inherit;/, ".fab-chip chevron must inherit button color for high_contrast readability");
     assert.match(css, /\.fab-tgl,\s*\.fab-act\s*\{[^}]*flex:\s*1 1 auto;/, "toggles and action buttons must stretch evenly across row width");
+    assert.ok(css.includes(".tg-widget-cache") && css.includes(".lib-pager"), "style.css must style offscreen TG widget cache and library pager");
     assert.ok(ovSrc.includes('is-game-sheet", kind === "menu" || kind === "inv"') && ovSrc.includes("function toggleFabMenu()") && ovSrc.includes("function moveFabMenuFocus("), "overlays.mjs must keep %-menu/inv in game theme, move focus into menu and support arrow navigation");
-    assert.ok(appSrc.includes('classList.toggle("in-tg"') && appSrc.includes("curScreen?.title") && appSrc.includes("onToggleJoin") && appSrc.includes("onToggleFullscreen") && appSrc.includes("overlays.toggleFabMenu()") && appSrc.includes('!elFabMenu.classList.contains("hidden")'), "app.mjs must wire in-tg, gametitle header, joinLines, Fullscreen, Escape toggle and menu hotkey guard");
+    assert.ok(appSrc.includes('classList.toggle("in-tg"') && appSrc.includes("curScreen?.title") && appSrc.includes("onToggleJoin") && appSrc.includes("onToggleFullscreen") && appSrc.includes("overlays.toggleFabMenu()") && appSrc.includes('!elFabMenu.classList.contains("hidden")') && appSrc.includes("function prefetchTelegramAuth()"), "app.mjs must wire in-tg, gametitle header, joinLines, Fullscreen, Escape toggle, menu hotkey guard and TG auth prefetch");
 });
 
 it("wires Stage E2.2 pointer events (draggable, drag scaling, touch hover skip, click suppression & cancel on clear) in webapp/decor.mjs", async () => {

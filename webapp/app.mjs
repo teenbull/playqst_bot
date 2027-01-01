@@ -1483,6 +1483,76 @@ async function refreshCatalogAfterAuth() {
   }
 }
 
+let prefetchedBotLogin = null; // { promise, data, expiresAt }
+let cachedTgWidgetHost = null;
+let cachedTgWidgetBox = null;
+let cachedTgWidgetBot = "";
+
+function getAuthBotUsername() {
+  return String(catalog?.botUsername || "playqst_bot").replace(/^@/, "");
+}
+
+function ensureTgWidgetBox() {
+  if (!apiMode || tgInitData) return null;
+  const botUser = getAuthBotUsername();
+  if (cachedTgWidgetBox && cachedTgWidgetBot === botUser) return cachedTgWidgetBox;
+  if (!cachedTgWidgetHost) {
+    cachedTgWidgetHost = document.createElement("div");
+    cachedTgWidgetHost.className = "tg-widget-cache";
+    cachedTgWidgetHost.setAttribute("aria-hidden", "true");
+    document.body.appendChild(cachedTgWidgetHost);
+  }
+  cachedTgWidgetHost.innerHTML = "";
+  const box = document.createElement("div");
+  box.className = "tg-login-box";
+  const authCallbackUrl = new URL("./api/auth/telegram-callback", location.href).href;
+  const sc = document.createElement("script");
+  sc.async = true;
+  sc.src = "https://telegram.org/js/telegram-widget.js?22";
+  sc.setAttribute("data-telegram-login", botUser);
+  sc.setAttribute("data-size", "medium");
+  sc.setAttribute("data-radius", "8");
+  sc.setAttribute("data-auth-url", authCallbackUrl);
+  sc.setAttribute("data-request-access", "write");
+  box.appendChild(sc);
+  cachedTgWidgetHost.appendChild(box);
+  cachedTgWidgetBox = box;
+  cachedTgWidgetBot = botUser;
+  return box;
+}
+
+function prefetchBotLogin() {
+  if (!apiMode || tgInitData || webAuthUser) return null;
+  if (prefetchedBotLogin && Date.now() < prefetchedBotLogin.expiresAt) {
+    return prefetchedBotLogin;
+  }
+  const rec = { promise: null, data: null, expiresAt: Date.now() + 3 * 60 * 1000 };
+  rec.promise = fetch("./api/auth/bot-start", {
+    method: "POST",
+    headers: apiHeaders(),
+  })
+    .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
+    .then(({ ok, d }) => {
+      if (!ok || !d?.ok || !d.token || !d.secret || !d.botUrl) {
+        throw new Error(d?.error || "Не удалось подготовить вход");
+      }
+      rec.data = d;
+      return d;
+    })
+    .catch((err) => {
+      if (prefetchedBotLogin === rec) prefetchedBotLogin = null;
+      throw err;
+    });
+  prefetchedBotLogin = rec;
+  return rec;
+}
+
+function prefetchTelegramAuth() {
+  if (!apiMode || tgInitData || webAuthUser) return;
+  ensureTgWidgetBox();
+  prefetchBotLogin();
+}
+
 function openTelegramAuthSheet() {
   if (!apiMode || tgInitData) return;
   const frag = document.createDocumentFragment();
@@ -1505,6 +1575,7 @@ function openTelegramAuthSheet() {
         /* ignore */
       }
       webAuthUser = null;
+      prefetchedBotLogin = null;
       closeSheet();
       await refreshCatalogAfterAuth();
     });
@@ -1513,13 +1584,13 @@ function openTelegramAuthSheet() {
     return;
   }
 
-  const botUser = String(catalog?.botUsername || "playqst_bot").replace(/^@/, "");
+  const botUser = getAuthBotUsername();
   const p = document.createElement("p");
   p.className = "u-end-msg";
   p.textContent = "Нажмите кнопку ниже, затем «Запустить» в Telegram-боте — без ввода номера телефона. Сохранения, слоты, отметки и отзывы сразу синхронизируются.";
 
   const botBtn = document.createElement("a");
-  botBtn.className = "u-btn tg-login-btn is-disabled";
+  botBtn.className = "u-btn tg-login-btn";
   botBtn.target = "_blank";
   botBtn.rel = "noopener noreferrer";
   const tgPlaneSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -1532,9 +1603,8 @@ function openTelegramAuthSheet() {
   tgPlanePath.setAttribute("d", "M21.2 4.6L2.6 11.8c-1.2.5-1.2 1.2-.2 1.5l4.8 1.5 11.1-7c.5-.3 1-.1.6.2l-9 8.1-.3 4.9c.5 0 .7-.2 1-.5l2.4-2.3 4.9 3.6c.9.5 1.6.2 1.8-.8l3.2-15.1c.3-1.3-.5-1.9-1.9-1.3z");
   tgPlaneSvg.appendChild(tgPlanePath);
   const botBtnLbl = document.createElement("span");
-  botBtnLbl.textContent = "Готовлю ссылку…";
+  botBtnLbl.textContent = `Войти через @${botUser}`;
   botBtn.append(tgPlaneSvg, botBtnLbl);
-  botBtn.setAttribute("aria-disabled", "true");
 
   const st = document.createElement("div");
   st.className = "fb-status";
@@ -1545,6 +1615,8 @@ function openTelegramAuthSheet() {
   let loginTok = "";
   let loginSecret = "";
 
+  const widgetBox = ensureTgWidgetBox();
+
   const stopPolling = () => {
     closed = true;
     if (pollTimer) {
@@ -1553,6 +1625,9 @@ function openTelegramAuthSheet() {
     }
     window.removeEventListener("focus", onReturnFocus);
     document.removeEventListener("visibilitychange", onReturnVis);
+    if (widgetBox && cachedTgWidgetHost && widgetBox.parentNode !== cachedTgWidgetHost) {
+      cachedTgWidgetHost.appendChild(widgetBox);
+    }
   };
 
   async function pollOnce() {
@@ -1569,10 +1644,12 @@ function openTelegramAuthSheet() {
       if (data.status === "ok") {
         stopPolling();
         webAuthUser = data.user || null;
+        prefetchedBotLogin = null;
         closeSheet();
         await refreshCatalogAfterAuth();
       } else if (data.status === "expired" || data.status === "invalid") {
         stopPolling();
+        prefetchedBotLogin = null;
         st.textContent = "Ссылка для входа устарела — закройте окно и нажмите «Войти» снова.";
         st.className = "fb-status is-err";
       }
@@ -1592,6 +1669,7 @@ function openTelegramAuthSheet() {
 
   function beginPolling() {
     if (closed || pollTimer || !loginTok) return;
+    prefetchedBotLogin = null;
     st.textContent = `Жду нажатия «Запустить» в @${botUser}…`;
     st.className = "fb-status";
     pollTimer = setInterval(() => void pollOnce(), 1500);
@@ -1607,53 +1685,43 @@ function openTelegramAuthSheet() {
     beginPolling();
   });
 
-  fetch("./api/auth/bot-start", {
-    method: "POST",
-    headers: apiHeaders(),
-  })
-    .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
-    .then(({ ok, d }) => {
-      if (closed) return;
-      if (!ok || !d?.ok || !d.token || !d.secret || !d.botUrl) {
-        throw new Error(d?.error || "Не удалось подготовить вход");
-      }
-      loginTok = d.token;
-      loginSecret = d.secret;
-      botBtn.href = d.botUrl;
-      botBtnLbl.textContent = `Войти через @${botUser}`;
-      botBtn.classList.remove("is-disabled");
-      botBtn.removeAttribute("aria-disabled");
-    })
-    .catch((err) => {
-      if (closed) return;
-      botBtnLbl.textContent = "Не удалось получить ссылку";
-      st.textContent = err?.message || "Ошибка подключения к серверу";
-      st.className = "fb-status is-err";
-    });
+  const applyLoginData = (d) => {
+    loginTok = d.token;
+    loginSecret = d.secret;
+    botBtn.href = d.botUrl;
+    botBtn.classList.remove("is-disabled");
+    botBtn.removeAttribute("aria-disabled");
+  };
+
+  const loginRec = prefetchBotLogin();
+  if (loginRec?.data) {
+    applyLoginData(loginRec.data);
+  } else if (loginRec?.promise) {
+    botBtn.classList.add("is-disabled");
+    botBtn.setAttribute("aria-disabled", "true");
+    loginRec.promise
+      .then((d) => {
+        if (!closed) applyLoginData(d);
+      })
+      .catch((err) => {
+        if (closed) return;
+        st.textContent = err?.message || "Ошибка подключения к серверу";
+        st.className = "fb-status is-err";
+      });
+  }
 
   const sep = document.createElement("div");
   sep.className = "tg-auth-sep";
   sep.textContent = "или по номеру телефона";
 
-  const box = document.createElement("div");
-  box.className = "tg-login-box";
-  const authCallbackUrl = new URL("./api/auth/telegram-callback", location.href).href;
   try {
     sessionStorage.setItem("playqst_auth_ret", curGame && !curGame.isLocal ? curGame.id : "");
   } catch {
     /* ignore */
   }
-  const sc = document.createElement("script");
-  sc.async = true;
-  sc.src = "https://telegram.org/js/telegram-widget.js?22";
-  sc.setAttribute("data-telegram-login", botUser);
-  sc.setAttribute("data-size", "medium");
-  sc.setAttribute("data-radius", "8");
-  sc.setAttribute("data-auth-url", authCallbackUrl);
-  sc.setAttribute("data-request-access", "write");
-  box.appendChild(sc);
 
-  frag.append(p, botBtn, st, sep, box);
+  frag.append(p, botBtn, st, sep);
+  if (widgetBox) frag.appendChild(widgetBox);
   overlays.openSheet("Вход через Telegram", frag, stopPolling, "auth");
 }
 
@@ -1955,6 +2023,7 @@ const libraryCtrl = createLibraryController({
   isTelegram: () => Boolean(tgInitData),
   getAuthUser: () => webAuthUser,
   onOpenAuth: () => openTelegramAuthSheet(),
+  onPrefetchAuth: () => prefetchTelegramAuth(),
   getCurGame: () => curGame,
   hasSession: () => Boolean(sess),
   getGameDoneState,
@@ -2934,6 +3003,9 @@ async function boot() {
       await startGame(target);
     } else {
       showLibrary();
+    }
+    if (apiMode && !tgInitData && !webAuthUser) {
+      setTimeout(() => ensureTgWidgetBox(), 600);
     }
   } catch (err) {
     console.error("[playqst-web] boot error:", err);
