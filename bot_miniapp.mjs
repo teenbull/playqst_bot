@@ -189,6 +189,109 @@ export function verifyTelegramInitData(rawInitData, botToken, nowSec = Math.floo
   return { chatId, user };
 }
 
+export function verifyTelegramLoginData(payload, botToken, nowSec = Math.floor(Date.now() / 1000)) {
+  const token = String(botToken || "").trim();
+  if (!token || !payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  const hash = String(payload.hash || "").trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(hash)) return null;
+  const authDate = Number.parseInt(String(payload.auth_date || "0"), 10);
+  if (!Number.isFinite(authDate) || authDate <= 0) return null;
+  if (Math.abs(nowSec - authDate) > 86400) return null;
+  const chatId = Number(payload.id);
+  if (!Number.isSafeInteger(chatId) || chatId <= 0) return null;
+
+  const pairs = [];
+  for (const [k, v] of Object.entries(payload)) {
+    if (k === "hash" || v === undefined || v === null) continue;
+    pairs.push([k, String(v)]);
+  }
+  pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const checkStr = pairs.map(([k, v]) => `${k}=${v}`).join("\n");
+  const secretKey = crypto.createHash("sha256").update(token).digest();
+  const calc = crypto.createHmac("sha256", secretKey).update(checkStr).digest("hex");
+  if (!safeEqualHex(calc, hash)) return null;
+
+  return {
+    chatId,
+    user: {
+      id: chatId,
+      first_name: String(payload.first_name || "").slice(0, 64),
+      last_name: String(payload.last_name || "").slice(0, 64),
+      username: String(payload.username || "").slice(0, 64),
+    },
+  };
+}
+
+export function createWebSessionToken(
+  auth,
+  botToken,
+  nowSec = Math.floor(Date.now() / 1000),
+  ttlSec = 30 * 86400
+) {
+  const token = String(botToken || "").trim();
+  const chatId = Number(auth?.chatId);
+  if (!token || !Number.isSafeInteger(chatId) || chatId <= 0) return "";
+  const u = auth?.user || {};
+  const bodyObj = {
+    cid: chatId,
+    u: {
+      id: chatId,
+      first_name: String(u.first_name || "").slice(0, 64),
+      last_name: String(u.last_name || "").slice(0, 64),
+      username: String(u.username || "").slice(0, 64),
+    },
+    iat: nowSec,
+    exp: nowSec + Math.max(60, Number(ttlSec) || 30 * 86400),
+  };
+  const bodyB64 = Buffer.from(JSON.stringify(bodyObj), "utf8").toString("base64url");
+  const secret = crypto.createHmac("sha256", "PlayQstWebSession").update(token).digest();
+  const sigB64 = crypto.createHmac("sha256", secret).update(bodyB64).digest("base64url");
+  return `${bodyB64}.${sigB64}`;
+}
+
+export function verifyWebSessionToken(rawToken, botToken, nowSec = Math.floor(Date.now() / 1000)) {
+  const token = String(botToken || "").trim();
+  const raw = String(rawToken || "").trim();
+  if (!token || !raw || raw.length > 2048) return null;
+  const dot = raw.indexOf(".");
+  if (dot <= 0 || dot !== raw.lastIndexOf(".") || dot >= raw.length - 1) return null;
+  const bodyB64 = raw.slice(0, dot);
+  const sigB64 = raw.slice(dot + 1);
+  const secret = crypto.createHmac("sha256", "PlayQstWebSession").update(token).digest();
+  const expected = crypto.createHmac("sha256", secret).update(bodyB64).digest("base64url");
+  if (!safeEqualHex(expected, sigB64)) return null;
+  let data = null;
+  try {
+    data = JSON.parse(Buffer.from(bodyB64, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+  const chatId = Number(data?.cid);
+  const exp = Number(data?.exp);
+  if (!Number.isSafeInteger(chatId) || chatId <= 0) return null;
+  if (!Number.isFinite(exp) || nowSec > exp) return null;
+  return { chatId, user: data.u && typeof data.u === "object" ? data.u : { id: chatId } };
+}
+
+export function parseCookieHeader(rawHeader) {
+  const out = {};
+  const str = String(rawHeader || "");
+  if (!str) return out;
+  for (const part of str.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq <= 0) continue;
+    const k = part.slice(0, eq).trim();
+    const v = part.slice(eq + 1).trim();
+    if (!k) continue;
+    try {
+      out[k] = decodeURIComponent(v);
+    } catch {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
 function parseScreenJson(raw) {
   if (!raw) return null;
   try {
@@ -730,8 +833,14 @@ export function createMiniAppApi({
     };
   }
 
+  function touchMiniAppPlayer(chatId, user = null) {
+    if (!chatId) return 0;
+    return audit.ensurePlayer(chatId, user);
+  }
+
   return {
     syncMiniAppMenuButton,
+    touchMiniAppPlayer,
     getMiniAppCatalog,
     getMiniAppQuestBytes,
     getMiniAppAsset,

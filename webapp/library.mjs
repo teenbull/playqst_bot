@@ -34,6 +34,7 @@ const ICON_SEARCH = ["M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z", "M20 20l-3.5-3.5"];
 const ICON_FOLDER = ["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"];
 const ICON_LINK = ["M10 13a5 5 0 0 0 7.54.54l2.5-2.5a5 5 0 0 0-7.07-7.07l-1.5 1.5", "M14 11a5 5 0 0 0-7.54-.54l-2.5 2.5a5 5 0 0 0 7.07 7.07l1.5-1.5"];
 const ICON_TG = ["M21 5L2 12.5l7 2.5M21 5l-2.5 15L9 15M21 5L9 15m0 0v5l3.5-3.5"];
+const ICON_USER = ["M20 21a8 8 0 0 0-16 0", "M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"];
 
 export function createLibraryController({
   elLibrary,
@@ -41,6 +42,8 @@ export function createLibraryController({
   getCatalog,
   isApiMode,
   isTelegram = () => false,
+  getAuthUser = () => null,
+  onOpenAuth = null,
   getCurGame,
   hasSession,
   getGameDoneState,
@@ -362,6 +365,21 @@ export function createLibraryController({
         if (drawerMode === "url") elLibrary.querySelector(".lib-drawer-input")?.focus();
       });
       actions.appendChild(urlBtn);
+    }
+
+    if (!isTelegram() && isApiMode() && onOpenAuth) {
+      const authUser = getAuthUser?.() || null;
+      const authBtn = document.createElement("button");
+      authBtn.type = "button";
+      authBtn.className = "lib-icon-btn" + (authUser ? " is-authed" : "");
+      const who = authUser
+        ? (authUser.username ? `@${authUser.username}` : (authUser.first_name || "Telegram"))
+        : "";
+      authBtn.title = authUser ? `Аккаунт: ${who}` : "Войти через Telegram";
+      authBtn.setAttribute("aria-label", authBtn.title);
+      authBtn.appendChild(makeSvgIcon(ICON_USER, { filled: Boolean(authUser) }));
+      authBtn.addEventListener("click", () => onOpenAuth());
+      actions.appendChild(authBtn);
     }
 
     if (!isTelegram()) {

@@ -1938,4 +1938,93 @@ it("enforces P1 stability (archive extractor semaphore, SQLite busy_timeout, pre
     assert.equal(botApp.getMiniAppAsset(0, "mines", "win.mp3").mime, "audio/mpeg");
     assert.equal(botApp.getMiniAppAsset(0, "mines", "explosion.mp3").mime, "audio/mpeg");
 });
+
+it("verifies Telegram Login Widget HMAC-SHA256, signed web session cookies and manual slots 1..7", async () => {
+    const cryptoMod = await import("node:crypto");
+    const token = "987654:TEST_LOGIN_WIDGET_TOKEN";
+    const now = 1_750_000_000;
+    const makeLoginPayload = (fields) => {
+      const pairs = Object.entries(fields)
+        .filter(([, v]) => v !== undefined && v !== null)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      const checkStr = pairs.map(([k, v]) => `${k}=${String(v)}`).join("\n");
+      const secret = cryptoMod.createHash("sha256").update(token).digest();
+      const hash = cryptoMod.createHmac("sha256", secret).update(checkStr).digest("hex");
+      return { ...fields, hash };
+    };
+
+    const validLogin = makeLoginPayload({
+      id: 424242,
+      first_name: "Evg",
+      username: "evg_if",
+      auth_date: now - 30,
+    });
+    const verified = botMiniApp.verifyTelegramLoginData(validLogin, token, now);
+    assert.equal(verified?.chatId, 424242);
+    assert.equal(verified?.user?.username, "evg_if");
+
+    assert.equal(botMiniApp.verifyTelegramLoginData({ ...validLogin, first_name: "Evil" }, token, now), null);
+    assert.equal(botMiniApp.verifyTelegramLoginData(validLogin, "wrong:token", now), null);
+    const expiredLogin = makeLoginPayload({ id: 424242, auth_date: now - 100000 });
+    assert.equal(botMiniApp.verifyTelegramLoginData(expiredLogin, token, now), null);
+
+    const sessTok = botMiniApp.createWebSessionToken(verified, token, now, 3600);
+    assert.ok(sessTok.includes("."));
+    const parsedSess = botMiniApp.verifyWebSessionToken(sessTok, token, now + 100);
+    assert.equal(parsedSess?.chatId, 424242);
+    assert.equal(parsedSess?.user?.username, "evg_if");
+    assert.equal(botMiniApp.verifyWebSessionToken(sessTok + "x", token, now + 100), null);
+    assert.equal(botMiniApp.verifyWebSessionToken(sessTok, token, now + 4000), null);
+
+    const parsedCookies = botMiniApp.parseCookieHeader(`foo=1; playqst_sess=${encodeURIComponent(sessTok)}; bar=2`);
+    assert.equal(parsedCookies.playqst_sess, sessTok);
+
+    /* Локальные слоты 1..7 + remoteSaver с isAuthed (cookie-авторизация без initData) и extraSlots */
+    const map = new Map();
+    const st = {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+      removeItem: (k) => map.delete(k),
+    };
+    const fakeSess = {
+      _slots: new Map([[3, new Uint8Array([7, 8, 9])]]),
+      saveState: () => new Uint8Array([1, 2, 3]),
+      saveGss: () => new Uint8Array(0),
+      getSlot(n) { return this._slots.get(n) || null; },
+      getDirtySlots: () => [],
+      clearDirtySlots() {},
+    };
+    webappStorage.persistLocalSave("hamster1", fakeSess, st);
+    const loadedLocal = webappStorage.readLocalSave("hamster1", st);
+    assert.ok(loadedLocal.slots["3"]);
+    assert.deepEqual(webappLogic.b64ToBytes(loadedLocal.slots["3"]), new Uint8Array([7, 8, 9]));
+
+    const sentSaves = [];
+    const saver = webappStorage.createRemoteSaver({
+      isApiMode: () => true,
+      getInitData: () => "",
+      isAuthed: () => true,
+      getTurn: () => 5,
+      getQuestSha: () => "sha",
+      apiHeaders: (x) => x,
+      fetchFn: async (_u, init) => {
+        sentSaves.push(JSON.parse(init.body));
+        return { ok: true };
+      },
+    });
+    saver.schedule({ id: "hamster1" }, fakeSess, { state: "end" }, null, {
+      immediate: true,
+      extraSlots: { 3: new Uint8Array([7, 8, 9]) },
+    });
+    await saver.flush();
+    assert.equal(sentSaves.length, 1);
+    assert.ok(sentSaves[0].slots["3"]);
+
+    const html = fs.readFileSync(path.join(ROOT_DIR, "webapp", "index.html"), "utf8");
+    const libSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "library.mjs"), "utf8");
+    const ovSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "overlays.mjs"), "utf8");
+    assert.ok(html.includes('data-act="slots"'), "index.html must expose Сохранения in ≡ menu");
+    assert.ok(libSrc.includes("onOpenAuth") && libSrc.includes("ICON_USER"), "library.mjs must include Telegram login button");
+    assert.ok(ovSrc.includes("openSlotsSheet") && ovSrc.includes("fb-auth-row"), "overlays.mjs must support slots sheet & auth prompt");
+});
 });

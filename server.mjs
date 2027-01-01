@@ -11,8 +11,12 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+  createWebSessionToken,
   parseByteRange,
+  parseCookieHeader,
   verifyTelegramInitData as verifyInitDataWithToken,
+  verifyTelegramLoginData as verifyLoginDataWithToken,
+  verifyWebSessionToken,
 } from "./bot_miniapp.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -221,8 +225,51 @@ async function getHandlers() {
   return cachedHandlers;
 }
 
+const SESSION_COOKIE = "playqst_sess";
+const SESSION_TTL_SEC = 30 * 86400;
+let cachedBotUsername = (process.env.TG_BOT_USERNAME || "").trim().replace(/^@/, "");
+
 function verifyTelegramInitData(rawInitData) {
   return verifyInitDataWithToken(rawInitData, BOT_TOKEN);
+}
+
+function resolveRequestAuth(req) {
+  const initDataHdr = req.headers["x-telegram-init-data"] || "";
+  if (initDataHdr) {
+    const wa = verifyTelegramInitData(initDataHdr);
+    if (wa) return { ...wa, via: "webapp" };
+  }
+  const cookies = parseCookieHeader(req.headers.cookie || "");
+  if (cookies[SESSION_COOKIE]) {
+    const ck = verifyWebSessionToken(cookies[SESSION_COOKIE], BOT_TOKEN);
+    if (ck) return { ...ck, via: "cookie" };
+  }
+  return null;
+}
+
+function assertSameOrigin(req) {
+  const host = String(req.headers.host || "").trim().toLowerCase();
+  const origin = String(req.headers.origin || "").trim();
+  if (origin && host) {
+    let originHost = "";
+    try {
+      originHost = new URL(origin).host.toLowerCase();
+    } catch {
+      throw Object.assign(new Error("Forbidden origin"), { statusCode: 403 });
+    }
+    if (originHost !== host) {
+      throw Object.assign(new Error("Forbidden origin"), { statusCode: 403 });
+    }
+  }
+  const sfs = String(req.headers["sec-fetch-site"] || "").trim().toLowerCase();
+  if (sfs && sfs !== "same-origin" && sfs !== "same-site" && sfs !== "none") {
+    throw Object.assign(new Error("Cross-site request blocked"), { statusCode: 403 });
+  }
+}
+
+function buildSessionCookieHeader(req, value, maxAgeSec) {
+  const isHttps = String(req.headers["x-forwarded-proto"] || "").toLowerCase() === "https";
+  return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${isHttps ? "; Secure" : ""}`;
 }
 
 function decodeUriSegment(raw) {
@@ -519,10 +566,36 @@ const server = http.createServer(async (req, res) => {
       if (subPath.startsWith("api/")) {
         const handlers = await getHandlers();
         if (!handlers) return sendJson(res, 503, { ok: false, error: "handlers_unavailable" });
-        const initDataHdr = req.headers["x-telegram-init-data"] || "";
-        const auth = initDataHdr ? verifyTelegramInitData(initDataHdr) : null;
+        const auth = resolveRequestAuth(req);
 
         const noStore = { "cache-control": "no-store" };
+        if (req.method === "POST" && subPath === "api/auth/telegram") {
+          assertSameOrigin(req);
+          const body = await readJsonBody(req, MAX_BODY_BYTES);
+          const verified = verifyLoginDataWithToken(body, BOT_TOKEN);
+          if (!verified) {
+            return sendJson(res, 401, { ok: false, error: "Не удалось проверить подпись Telegram." }, noStore);
+          }
+          handlers.touchMiniAppPlayer?.(verified.chatId, verified.user);
+          const tok = createWebSessionToken(verified, BOT_TOKEN, undefined, SESSION_TTL_SEC);
+          return sendJson(
+            res,
+            200,
+            { ok: true, user: verified.user },
+            { ...noStore, "set-cookie": buildSessionCookieHeader(req, tok, SESSION_TTL_SEC) }
+          );
+        }
+
+        if (req.method === "POST" && subPath === "api/auth/logout") {
+          assertSameOrigin(req);
+          return sendJson(
+            res,
+            200,
+            { ok: true },
+            { ...noStore, "set-cookie": buildSessionCookieHeader(req, "", 0) }
+          );
+        }
+
         if (req.method === "GET" && subPath === "api/catalog") {
           let wasmRev = "";
           try {
@@ -531,7 +604,24 @@ const server = http.createServer(async (req, res) => {
           } catch {
             /* ignore */
           }
-          return sendJson(res, 200, { ...handlers.getMiniAppCatalog(auth?.chatId || 0), wasmRev }, noStore);
+          const authUser = auth?.user
+            ? {
+                id: auth.chatId,
+                first_name: String(auth.user.first_name || ""),
+                username: String(auth.user.username || ""),
+              }
+            : null;
+          return sendJson(
+            res,
+            200,
+            {
+              ...handlers.getMiniAppCatalog(auth?.chatId || 0),
+              wasmRev,
+              botUsername: cachedBotUsername || "playqst_bot",
+              authUser,
+            },
+            noStore
+          );
         }
 
         if (req.method === "GET" && subPath.startsWith("api/quest/")) {
@@ -585,6 +675,7 @@ const server = http.createServer(async (req, res) => {
             return sendJson(res, 200, { ok: true, save }, noStore);
           }
           if (req.method === "PUT") {
+            if (auth.via === "cookie") assertSameOrigin(req);
             const body = await readJsonBody(req, MAX_SAVE_BODY_BYTES);
             const result = handlers.putMiniAppSave(auth.chatId, questId, body, auth.user);
             return sendJson(res, 200, result, noStore);
@@ -593,6 +684,7 @@ const server = http.createServer(async (req, res) => {
 
         if (req.method === "PUT" && subPath.startsWith("api/mark/")) {
           if (!auth) return sendJson(res, 401, { ok: false, error: "unauthorized" }, noStore);
+          if (auth.via === "cookie") assertSameOrigin(req);
           const questId = decodeUriSegment(subPath.slice("api/mark/".length));
           const body = await readJsonBody(req, MAX_BODY_BYTES);
           const result = handlers.putMiniAppMark(auth.chatId, questId, body, auth.user);
@@ -601,6 +693,7 @@ const server = http.createServer(async (req, res) => {
 
         if (req.method === "POST" && subPath === "api/audit") {
           if (!auth) return sendJson(res, 401, { ok: false, error: "unauthorized" }, noStore);
+          if (auth.via === "cookie") assertSameOrigin(req);
           const body = await readJsonBody(req, MAX_BODY_BYTES);
           const result = handlers.postMiniAppAudit(auth.chatId, body, auth.user);
           return sendJson(res, 200, result, noStore);
@@ -608,6 +701,7 @@ const server = http.createServer(async (req, res) => {
 
         if (req.method === "POST" && subPath === "api/feedback") {
           if (!auth) return sendJson(res, 401, { ok: false, error: "unauthorized" }, noStore);
+          if (auth.via === "cookie") assertSameOrigin(req);
           const body = await readJsonBody(req, MAX_BODY_BYTES);
           const result = await handlers.postMiniAppFeedback(api, auth.chatId, body, auth.user);
           return sendJson(res, 200, result, noStore);
@@ -670,6 +764,16 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`[playqst-bot] listening on http://${HOST}:${PORT}${WEBHOOK_PATH}`);
+  if (!cachedBotUsername) {
+    api.getMe()
+      .then((me) => {
+        if (me?.username) {
+          cachedBotUsername = String(me.username).trim();
+          console.log(`[playqst-bot] bot username: @${cachedBotUsername}`);
+        }
+      })
+      .catch((err) => console.warn("[playqst-bot] getMe failed:", redact(err?.message || err)));
+  }
   if (typeof cachedHandlers?.syncMiniAppMenuButton === "function") {
     cachedHandlers
       .syncMiniAppMenuButton(api)

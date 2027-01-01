@@ -42,8 +42,13 @@ import { createOverlaysController } from "./overlays.mjs";
 const tg = window.Telegram?.WebApp || null;
 const tgInitData = tg?.initData || "";
 let apiMode = false;
+let webAuthUser = null;
 let curQuestSha = "";
 let curTurn = 0;
+
+function isAuthed() {
+  return Boolean(tgInitData || webAuthUser);
+}
 
 const params = new URLSearchParams(location.search);
 const BENCH = params.get("bench") === "1";
@@ -86,6 +91,7 @@ window.__playqstPerf = perf;
 const marksStore = createMarksStore(undefined, {
   isApiMode: () => apiMode,
   getInitData: () => tgInitData,
+  isAuthed,
   apiHeaders,
 });
 const getGameDoneState = (g) => marksStore.getDoneState(g);
@@ -627,12 +633,14 @@ function apiHeaders(extra = {}) {
 const playlog = createPlaylogClient({
   isApiMode: () => apiMode,
   getInitData: () => tgInitData,
+  isAuthed,
   apiHeaders,
 });
 
 const remoteSaver = createRemoteSaver({
   isApiMode: () => apiMode,
   getInitData: () => tgInitData,
+  isAuthed,
   getTurn: () => curTurn,
   getQuestSha: () => curQuestSha,
   getAuditRunId: () => playlog.getRunId(),
@@ -1257,10 +1265,200 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
   updateBench();
 }
 
+function listManualSlots() {
+  const out = [];
+  for (let slot = 1; slot <= 7; ++slot) {
+    const bytes = sess?.getSlot?.(slot);
+    if (bytes && bytes.length) {
+      let desc = "";
+      try {
+        desc = String(sess.peekSaveInfo?.(bytes)?.description || "").trim();
+      } catch {
+        /* ignore */
+      }
+      out.push({ slot, occupied: true, desc: desc || "Сохранено" });
+    } else {
+      out.push({ slot, occupied: false, desc: "" });
+    }
+  }
+  return out;
+}
+
+function saveManualSlot(slot) {
+  if (!sess || !curGame || libraryOpen) return false;
+  const loc = primaryScreenLoc(curScreen);
+  const desc = [loc ? `:${loc}` : "", curTurn ? `ход ${curTurn}` : ""].filter(Boolean).join(" · ") || "Сохранение";
+  const bytes = sess.saveState(desc);
+  if (!bytes || !bytes.length) return false;
+  sess.setSlot(slot, bytes);
+  persistLocalSave(curGame.id, sess);
+  if (!curGame.isLocal) {
+    scheduleRemoteSave(curGame, sess, curScreen, curEnding, {
+      immediate: true,
+      extraSlots: { [slot]: bytes },
+    });
+  }
+  return true;
+}
+
+function loadManualSlot(slot) {
+  if (!sess || !curGame || libraryOpen) return false;
+  const bytes = sess.getSlot?.(slot);
+  if (!bytes || !bytes.length) return false;
+  if (curScreen) {
+    const curState = sess.saveState("");
+    if (curState && curState.length) {
+      undoStack.push({ state: curState, turn: curTurn, loc: primaryScreenLoc(curScreen) });
+    }
+  }
+  clearTimers();
+  const locFrom = primaryScreenLoc(curScreen);
+  const restored = sess.loadState(bytes, true);
+  if (!restored || !restored.ok || !restored.screen) {
+    syncToolsUI();
+    return false;
+  }
+  const locTo = primaryScreenLoc(restored.screen);
+  const ending = detectEnding(curGame, restored.screen);
+  if (!curGame.isLocal) {
+    playlog.recordEvent({
+      eventType: "slot_load",
+      turn: curTurn,
+      locFrom,
+      locTo,
+      visitedLocs: Array.isArray(restored.screen.visited_locs) ? restored.screen.visited_locs : [],
+      actionArg: String(slot),
+      vmState: restored.screen.state || "",
+      endingKind: ending?.source || "",
+      endingLoc: ending?.label || (ending ? locTo : ""),
+    });
+  }
+  persistLocalSave(curGame.id, sess);
+  if (!curGame.isLocal) {
+    scheduleRemoteSave(curGame, sess, restored.screen, ending, { immediate: true });
+  }
+  renderScreen(restored.screen, { isInitial: true });
+  syncToolsUI();
+  return true;
+}
+
+function openSlotsMenu() {
+  if (!sess || !curGame || libraryOpen) return;
+  overlays.openSlotsSheet({
+    listSlots: listManualSlots,
+    onSaveSlot: saveManualSlot,
+    onLoadSlot: loadManualSlot,
+  });
+}
+
+async function refreshCatalogAfterAuth() {
+  if (!apiMode) return;
+  try {
+    const r = await fetch("./api/catalog", { headers: apiHeaders() });
+    if (!r.ok) return;
+    catalog = await r.json();
+    webAuthUser = catalog?.authUser || null;
+    if (isAuthed()) {
+      marksStore.syncFromCatalog(catalog?.marks || {});
+    }
+    if (libraryOpen) renderLibrary();
+  } catch {
+    /* ignore */
+  }
+}
+
+function openTelegramAuthSheet() {
+  if (!apiMode || tgInitData) return;
+  const frag = document.createDocumentFragment();
+  if (webAuthUser) {
+    const name = [webAuthUser.first_name, webAuthUser.username ? `(@${webAuthUser.username})` : ""]
+      .filter(Boolean)
+      .join(" ") || `ID ${webAuthUser.id}`;
+    const p = document.createElement("p");
+    p.className = "u-end-msg";
+    p.textContent = `Вы вошли как ${name}. Сохранения, слоты, отметки и отзывы синхронизируются с Telegram-ботом.`;
+    const bOut = document.createElement("button");
+    bOut.type = "button";
+    bOut.className = "u-btn u-btn-block";
+    bOut.textContent = "Выйти";
+    bOut.addEventListener("click", async () => {
+      bOut.disabled = true;
+      try {
+        await fetch("./api/auth/logout", { method: "POST", headers: apiHeaders() });
+      } catch {
+        /* ignore */
+      }
+      webAuthUser = null;
+      closeSheet();
+      await refreshCatalogAfterAuth();
+    });
+    frag.append(p, bOut);
+    overlays.openSheet("Аккаунт Telegram", frag, null, "auth");
+    return;
+  }
+
+  const p = document.createElement("p");
+  p.className = "u-end-msg";
+  p.textContent = "Войдите через Telegram, чтобы синхронизировать сохранения, слоты и пройденные игры между сайтом и ботом, а также отправлять отзывы.";
+
+  const box = document.createElement("div");
+  box.className = "tg-login-box";
+  const st = document.createElement("div");
+  st.className = "fb-status";
+
+  const botUser = String(catalog?.botUsername || "playqst_bot").replace(/^@/, "");
+  const cleanupAuthCb = () => {
+    try {
+      delete globalThis.__playqstTgAuth;
+    } catch {
+      globalThis.__playqstTgAuth = undefined;
+    }
+  };
+  globalThis.__playqstTgAuth = async (tgUser) => {
+    st.textContent = "Проверяю вход…";
+    st.className = "fb-status";
+    try {
+      const res = await fetch("./api/auth/telegram", {
+        method: "POST",
+        headers: apiHeaders({ "content-type": "application/json" }),
+        body: JSON.stringify(tgUser || {}),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || `HTTP ${res.status}`);
+      }
+      webAuthUser = data.user || null;
+      cleanupAuthCb();
+      closeSheet();
+      await refreshCatalogAfterAuth();
+    } catch (err) {
+      st.textContent = `Не удалось войти: ${err?.message || "ошибка сети"}`;
+      st.className = "fb-status is-err";
+    }
+  };
+
+  const sc = document.createElement("script");
+  sc.async = true;
+  sc.src = "https://telegram.org/js/telegram-widget.js?22";
+  sc.setAttribute("data-telegram-login", botUser);
+  sc.setAttribute("data-size", "large");
+  sc.setAttribute("data-radius", "8");
+  sc.setAttribute("data-onauth", "__playqstTgAuth(user)");
+  sc.setAttribute("data-request-access", "write");
+  box.appendChild(sc);
+
+  const hint = document.createElement("p");
+  hint.className = "u-end-msg";
+  hint.textContent = `Если кнопка не появилась, проверьте блокировщик или откройте @${botUser} в Telegram.`;
+
+  frag.append(p, box, st, hint);
+  overlays.openSheet("Вход через Telegram", frag, cleanupAuthCb, "auth");
+}
+
 function performUndo() {
   if (!sess || !curGame || libraryOpen || !undoStack.canUndo()) return false;
   const sk = overlays.getSheetKind();
-  if (sk === "menu" || sk === "inv" || sk === "endmenu") {
+  if (sk === "menu" || sk === "inv" || sk === "endmenu" || sk === "slots") {
     overlays.closeSheet();
   }
   clearTimers();
@@ -1398,6 +1596,7 @@ const overlays = createOverlaysController({
   tg,
   tgInitData,
   isApiMode: () => apiMode,
+  isAuthed,
   apiHeaders,
   getCurGame: () => curGame,
   getCurScreen: () => curScreen,
@@ -1463,6 +1662,8 @@ const overlays = createOverlaysController({
     savePrefs();
     applyPrefs(document.documentElement.dataset.theme);
   },
+  onOpenSlots: () => openSlotsMenu(),
+  onOpenAuth: () => openTelegramAuthSheet(),
   onRestart: () => {
     if (curGame) startGame(curGame, { fresh: true });
   },
@@ -1514,6 +1715,8 @@ const libraryCtrl = createLibraryController({
   getCatalog: () => catalog,
   isApiMode: () => apiMode,
   isTelegram: () => Boolean(tgInitData),
+  getAuthUser: () => webAuthUser,
+  onOpenAuth: () => openTelegramAuthSheet(),
   getCurGame: () => curGame,
   hasSession: () => Boolean(sess),
   getGameDoneState,
@@ -1657,7 +1860,7 @@ async function ensureCore() {
 }
 
 async function fetchInitialSave(gameId) {
-  if (apiMode && tgInitData) {
+  if (apiMode && isAuthed()) {
     try {
       const r = await fetch(`./api/save/${encodeURIComponent(gameId)}`, { headers: apiHeaders() });
       if (r.ok) {
@@ -1692,6 +1895,13 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
   libraryOpen = false;
   elLibrary.classList.add("hidden");
   elLog.classList.remove("hidden");
+  const preservedSlots = new Map();
+  if (fresh && curGame && curGame.id === game.id && sess && typeof sess.getSlot === "function") {
+    for (let i = 1; i <= 7; ++i) {
+      const sb = sess.getSlot(i);
+      if (sb && sb.length) preservedSlots.set(i, new Uint8Array(sb));
+    }
+  }
   if (sess) {
     sess.destroy();
     sess = null;
@@ -1776,7 +1986,20 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
   let isFreshRun = false;
   const ts0 = performance.now();
   if (fresh) {
+    if (preservedSlots.size === 0) {
+      const prevLocal = readLocalSave(game.id);
+      if (prevLocal?.slots) {
+        for (const [k, b64] of Object.entries(prevLocal.slots)) {
+          const n = Number(k);
+          const sb = b64ToBytes(b64);
+          if (n >= 1 && n <= 7 && sb && sb.length) preservedSlots.set(n, sb);
+        }
+      }
+    }
     clearLocalSave(game.id);
+    for (const [k, sb] of preservedSlots.entries()) {
+      sess.setSlot(k, sb);
+    }
     screen = sess.start().screen;
     curTurn = 1;
     isFreshRun = true;
@@ -1847,7 +2070,7 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
   persistLocalSave(game.id, sess);
   if (!game.isLocal) {
     if (fresh) {
-      scheduleRemoteSave(curGame, sess, screen, ending, { resetSlots: true, immediate: true });
+      scheduleRemoteSave(curGame, sess, screen, ending, { immediate: true });
     } else if (!saved?.state) {
       scheduleRemoteSave(curGame, sess, screen, ending, { immediate: Boolean(ending) });
     }
@@ -2315,7 +2538,8 @@ async function boot() {
       if (apiRes.ok) {
         catalog = await apiRes.json();
         apiMode = true;
-        if (tgInitData) {
+        webAuthUser = catalog?.authUser || null;
+        if (isAuthed()) {
           marksStore.syncFromCatalog(catalog?.marks || {});
         }
       }

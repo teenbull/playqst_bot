@@ -1199,6 +1199,73 @@ html[data-theme="urq_dos"] .u-input:focus {
   color: var(--danger);
 }
 
+.fb-auth-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.tg-login-box {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 2.8rem;
+  padding: 0.35rem 0;
+}
+
+.slot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.48rem 0.6rem;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+}
+
+.slot-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.slot-num {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.slot-desc {
+  font-size: 0.76rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slot-desc.is-empty {
+  opacity: 0.6;
+}
+
+.slot-acts {
+  flex-shrink: 0;
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
 /* Верхняя шапка с названием по центру между кнопками TG; в игре клик открывает модалку */
 .safe-top-mask {
   display: none;
@@ -1801,6 +1868,10 @@ html.in-library .stage {
   text-decoration: none;
   cursor: pointer;
   transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+.lib-icon-btn.is-authed {
+  color: var(--ok);
 }
 
 .lib-icon-btn:hover,

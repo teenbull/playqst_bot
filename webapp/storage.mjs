@@ -53,7 +53,10 @@ export function createMarksStore(storage = globalThis.localStorage, remoteOpts =
   let syncQueue = Promise.resolve();
 
   function canRemote() {
-    return Boolean(remoteOpts && remoteOpts.isApiMode?.() && remoteOpts.getInitData?.());
+    if (!remoteOpts || !remoteOpts.isApiMode?.()) return false;
+    return typeof remoteOpts.isAuthed === "function"
+      ? Boolean(remoteOpts.isAuthed())
+      : Boolean(remoteOpts.getInitData?.());
   }
 
   function pushMark(questId, patch) {
@@ -167,14 +170,20 @@ export function persistLocalSave(gameId, session, storage = globalThis.localStor
   try {
     const st = session.saveState("");
     const gss = session.saveGss();
-    storage?.setItem(
-      SAVE_PREFIX + gameId,
-      JSON.stringify({
-        ts: Date.now(),
-        state: bytesToB64(st),
-        gss: bytesToB64(gss),
-      })
-    );
+    const slots = {};
+    if (typeof session.getSlot === "function") {
+      for (let i = 1; i <= 7; ++i) {
+        const sb = session.getSlot(i);
+        if (sb && sb.length) slots[String(i)] = bytesToB64(sb);
+      }
+    }
+    const rec = {
+      ts: Date.now(),
+      state: bytesToB64(st),
+      gss: bytesToB64(gss),
+    };
+    if (Object.keys(slots).length > 0) rec.slots = slots;
+    storage?.setItem(SAVE_PREFIX + gameId, JSON.stringify(rec));
   } catch {
     /* ignore quota errors */
   }
@@ -187,6 +196,7 @@ export function readLocalSave(gameId, storage = globalThis.localStorage) {
     return {
       state: b64ToBytes(raw.state),
       gss: b64ToBytes(raw.gss),
+      slots: raw.slots && typeof raw.slots === "object" && !Array.isArray(raw.slots) ? raw.slots : {},
     };
   } catch {
     return null;
@@ -204,6 +214,7 @@ export function clearLocalSave(gameId, storage = globalThis.localStorage) {
 export function createRemoteSaver({
   isApiMode,
   getInitData,
+  isAuthed = null,
   getTurn,
   getQuestSha,
   getAuditRunId = null,
@@ -247,9 +258,10 @@ export function createRemoteSaver({
     session,
     screen,
     ending,
-    { resetSlots = false, immediate = false, deltaPlayMs = 0 } = {}
+    { resetSlots = false, immediate = false, deltaPlayMs = 0, extraSlots = null } = {}
   ) {
-    if (!isApiMode() || !getInitData() || !game || !session) return;
+    const authed = typeof isAuthed === "function" ? Boolean(isAuthed()) : Boolean(getInitData?.());
+    if (!isApiMode() || !authed || !game || !session) return;
     const st = session.saveState("");
     if (!st || !st.length) return;
     const gss = session.saveGss();
@@ -261,6 +273,16 @@ export function createRemoteSaver({
       if (ds?.data?.length) {
         mergedSlots[String(ds.slot)] = bytesToB64(ds.data);
         hasDirtySlots = true;
+      }
+    }
+    if (extraSlots && typeof extraSlots === "object") {
+      for (const [k, v] of Object.entries(extraSlots)) {
+        if (!v) continue;
+        const b64 = typeof v === "string" ? v : (v.length ? bytesToB64(v) : "");
+        if (b64) {
+          mergedSlots[String(k)] = b64;
+          hasDirtySlots = true;
+        }
       }
     }
     session.clearDirtySlots();
@@ -309,6 +331,7 @@ export function createRemoteSaver({
 export function createPlaylogClient({
   isApiMode,
   getInitData,
+  isAuthed = null,
   apiHeaders,
   storage = globalThis.localStorage,
   fetchFn = globalThis.fetch,
@@ -385,7 +408,8 @@ export function createPlaylogClient({
     }
     if (!activeRun || pending.length === 0) return queue;
     const batch = pending.splice(0, pending.length);
-    if (!isApiMode() || !getInitData() || typeof fetchFn !== "function") {
+    const authed = typeof isAuthed === "function" ? Boolean(isAuthed()) : Boolean(getInitData?.());
+    if (!isApiMode() || !authed || typeof fetchFn !== "function") {
       return queue;
     }
     const runSnap = activeRun;

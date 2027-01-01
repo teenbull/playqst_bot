@@ -1950,6 +1950,7 @@ const miniAppApi = createMiniAppApi({
 });
 
 export const syncMiniAppMenuButton = miniAppApi.syncMiniAppMenuButton;
+export const touchMiniAppPlayer = miniAppApi.touchMiniAppPlayer;
 export const getMiniAppCatalog = miniAppApi.getMiniAppCatalog;
 export const getMiniAppQuestBytes = miniAppApi.getMiniAppQuestBytes;
 export const getMiniAppAsset = miniAppApi.getMiniAppAsset;

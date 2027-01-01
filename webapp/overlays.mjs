@@ -28,6 +28,7 @@ export function createOverlaysController({
   tg,
   tgInitData,
   isApiMode,
+  isAuthed = null,
   apiHeaders,
   getCurGame,
   getCurScreen,
@@ -48,6 +49,8 @@ export function createOverlaysController({
   onToggleIndent,
   onCycleDecorMode,
   onToggleClip,
+  onOpenSlots = null,
+  onOpenAuth = null,
   onRestart,
   onShowLibrary,
   onStartGame,
@@ -568,13 +571,38 @@ export function createOverlaysController({
       }
     });
 
+    const canSendFeedback = () =>
+      isApiMode() && (typeof isAuthed === "function" ? Boolean(isAuthed()) : Boolean(tgInitData));
+
+    if (isApiMode() && !canSendFeedback() && onOpenAuth) {
+      const authRow = document.createElement("div");
+      authRow.className = "fb-auth-row";
+      const note = document.createElement("span");
+      note.textContent = "Войдите через Telegram, чтобы отправить отзыв.";
+      const loginBtn = document.createElement("button");
+      loginBtn.type = "button";
+      loginBtn.className = "u-btn u-btn-sm";
+      loginBtn.textContent = "Войти";
+      loginBtn.addEventListener("click", () => {
+        closeSheet();
+        onOpenAuth();
+      });
+      authRow.append(note, loginBtn);
+      fbInner.appendChild(authRow);
+    }
+
     fbInner.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const txt = ta.value.trim();
       if (!txt) return;
-      if (!isApiMode() || !tgInitData) {
-        fbStatus.textContent = "Отправка отзывов работает при запуске внутри Telegram.";
-        fbStatus.className = "fb-status is-err";
+      if (!canSendFeedback()) {
+        if (isApiMode() && onOpenAuth) {
+          fbStatus.textContent = "Чтобы отправить отзыв, войдите через Telegram.";
+          fbStatus.className = "fb-status is-err";
+        } else {
+          fbStatus.textContent = "Отправка отзывов работает при подключении к серверу.";
+          fbStatus.className = "fb-status is-err";
+        }
         return;
       }
       sendBtn.disabled = true;
@@ -650,6 +678,60 @@ export function createOverlaysController({
         }
       });
     }
+  }
+
+  function openSlotsSheet({ listSlots, onSaveSlot, onLoadSlot }) {
+    const curGame = getCurGame();
+    if (!curGame || !hasSession()) return;
+    const frag = document.createDocumentFragment();
+    const list = document.createElement("div");
+    list.className = "slot-list";
+    const rows = typeof listSlots === "function" ? listSlots() : [];
+    for (const item of rows) {
+      const row = document.createElement("div");
+      row.className = "slot-row";
+
+      const info = document.createElement("div");
+      info.className = "slot-info";
+      const num = document.createElement("div");
+      num.className = "slot-num";
+      num.textContent = `Слот ${item.slot}`;
+      const desc = document.createElement("div");
+      desc.className = "slot-desc" + (item.occupied ? "" : " is-empty");
+      desc.textContent = item.occupied ? (item.desc || "Сохранено") : "Пусто";
+      info.append(num, desc);
+
+      const acts = document.createElement("div");
+      acts.className = "slot-acts";
+
+      const bSave = document.createElement("button");
+      bSave.type = "button";
+      bSave.className = "u-btn u-btn-sm";
+      bSave.textContent = "Сохр.";
+      bSave.addEventListener("click", () => {
+        if (onSaveSlot?.(item.slot)) {
+          openSlotsSheet({ listSlots, onSaveSlot, onLoadSlot });
+        }
+      });
+      acts.appendChild(bSave);
+
+      if (item.occupied) {
+        const bLoad = document.createElement("button");
+        bLoad.type = "button";
+        bLoad.className = "u-btn u-btn-sm u-btn-primary";
+        bLoad.textContent = "Загр.";
+        bLoad.addEventListener("click", () => {
+          closeSheet();
+          onLoadSlot?.(item.slot);
+        });
+        acts.appendChild(bLoad);
+      }
+
+      row.append(info, acts);
+      list.appendChild(row);
+    }
+    frag.appendChild(list);
+    openSheet("Сохранения", frag, null, "slots", curGame.title || "");
   }
 
   function hasOverflowingUnbrokenLines() {
@@ -808,6 +890,9 @@ export function createOverlaysController({
       onCycleDecorMode?.();
     } else if (act === "clip") {
       onToggleClip?.();
+    } else if (act === "slots") {
+      closeFabMenu();
+      onOpenSlots?.();
     } else if (act === "restart") {
       closeFabMenu();
       onRestart?.();
@@ -830,6 +915,7 @@ export function createOverlaysController({
     openChoiceMenu,
     openInventory,
     openEndingMenu,
+    openSlotsSheet,
     syncGamePillUI,
     onEndingTransition,
     stopEndingNudge,
