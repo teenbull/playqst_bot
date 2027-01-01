@@ -324,18 +324,23 @@ html[data-theme="urq_dos"] .log {
 
 .u-line {
   white-space: pre-wrap;
-  margin-bottom: var(--urq-line-gap, 0px);
-}
-
-.u-line-blank {
   margin-bottom: var(--urq-para-gap, 0px);
 }
 
-html.text-indent .log .u-line:not(.u-line-blank):not(.u-line-no-indent):not([data-align="center"]):not([data-align="right"]) {
+.u-line:last-child {
+  margin-bottom: 0;
+}
+
+.u-line,
+.u-line .u-sz {
+  line-height: calc(1em * var(--line-h) + var(--urq-line-gap, 0px));
+}
+
+html.text-indent .log:not(.u-canvas-textpane) .u-line:not(.u-line-blank):not(.u-line-no-indent):not([data-align="center"]):not([data-align="right"]) {
   text-indent: 1.5em;
 }
 
-html.text-indent .log .u-line:not(.u-line-blank):not(.u-line-no-indent):not([data-align="center"]):not([data-align="right"]) > .u-lead-ws {
+html.text-indent .log:not(.u-canvas-textpane) .u-line:not(.u-line-blank):not(.u-line-no-indent):not([data-align="center"]):not([data-align="right"]) > .u-lead-ws {
   display: none;
 }
 
@@ -2861,15 +2866,17 @@ html.show-topbar .stage.is-decor-canvas {
   background: var(--bg);
 }
 
-.log.u-canvas-textpane {
+html[data-theme] .log.u-canvas-textpane {
   position: absolute;
   max-width: none;
   margin: 0;
   overflow-y: auto;
   overflow-x: hidden;
   z-index: 2;
-  font-size: calc(17px * var(--font-scale));
-  line-height: 1.32;
+  font-family: var(--u-canvas-font, Georgia, "Times New Roman", serif);
+  font-size: calc(var(--u-canvas-font-size, 19px) * var(--font-scale));
+  --line-h: 1.22;
+  line-height: 1.22;
 }
 
 .log.u-canvas-textpane .u-choices {
@@ -3023,7 +3030,7 @@ html:not([data-theme="high_contrast"]):not([data-urq-btnlayout="list"]) .log.u-h
 
 .u-decor-text-box {
   white-space: pre-wrap;
-  line-height: 1.3;
+  line-height: 1.18;
   pointer-events: none;
 }
 

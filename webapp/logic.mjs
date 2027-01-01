@@ -125,7 +125,13 @@ export function detectEnding(game, screen) {
     const hasInvActions = typeof screen.has_inventory_actions === "boolean"
       ? screen.has_inventory_actions
       : Boolean(screen.has_inventory);
-    if (!btns.length && !lnks.length && !hasInvActions) {
+    const hasDecorActions = Array.isArray(screen.decors) && screen.decors.some((d) =>
+      d && d.enabled !== false && (
+        Boolean(d.action_id) ||
+        (Array.isArray(d.text_segs) && d.text_segs.some((sg) => sg && sg.is_link && sg.action_id))
+      )
+    );
+    if (!btns.length && !lnks.length && !hasInvActions && !hasDecorActions) {
       return { source: "deadend", label: "", hook: null };
     }
   }
@@ -573,8 +579,8 @@ export const STYLE_VAR_CSS_MAP = Object.freeze({
   style_dos_btn_text: { kind: "color", themeOnly: "urq_dos", vars: ["--btn-fg"] },
   style_dos_btn_hl_bg: { kind: "color", themeOnly: "urq_dos", vars: ["--btn-h-bg", "--btn-f-bg"] },
   style_dos_btn_hl_text: { kind: "color", themeOnly: "urq_dos", vars: ["--btn-h-fg"] },
-  style_linespacing: { kind: "px", min: 0, max: 16, vars: ["--urq-line-gap"] },
-  style_paraspacing: { kind: "px", min: 0, max: 24, vars: ["--urq-para-gap"] },
+  style_linespacing: { kind: "px", min: 0, max: 64, vars: ["--urq-line-gap"] },
+  style_paraspacing: { kind: "px", min: 0, max: 128, vars: ["--urq-para-gap"] },
   style_colors_linkunderline: { kind: "attr", attr: "data-urq-underline", min: 0, max: 3 },
   style_btnlayout: { kind: "btnlayout", attr: "data-urq-btnlayout" },
   style_buttons_hotkey_pos: { kind: "hotkeypos", attr: "data-urq-hotkeys" },
@@ -718,6 +724,7 @@ export function mapUrqlStyleToCss(styleObj, activeTheme = "urq_dos", opts = {}) 
     return { vars, attrs, bg };
   }
   const hasButtonFrame = Boolean(opts?.hasButtonFrame);
+  const hasSkinCanvas = Boolean(opts?.hasSkinCanvas);
   const surfaces = THEME_SURFACES[activeTheme] || THEME_SURFACES.urq_dos;
   for (const [key, rawVal] of Object.entries(styleObj)) {
     const spec = STYLE_VAR_CSS_MAP[key];
@@ -729,8 +736,11 @@ export function mapUrqlStyleToCss(styleObj, activeTheme = "urq_dos", opts = {}) 
       if (!isValidCssHexColor(rawVal)) continue;
       const hex = rawVal.trim();
       const check = UNPAIRED_TEXT_BG_CHECK[key];
-      const skipBtnContrast = hasButtonFrame && check && (check.surface === "btnBg" || check.surface === "btnFocusBg");
-      if (check && !skipBtnContrast && !isValidCssHexColor(styleObj[check.pairKey])) {
+      const skipContrast = check && (
+        (hasSkinCanvas && check.surface === "bg") ||
+        (hasButtonFrame && (check.surface === "btnBg" || check.surface === "btnFocusBg"))
+      );
+      if (check && !skipContrast && !isValidCssHexColor(styleObj[check.pairKey])) {
         const effBg = (check.surface === "bg" && isValidCssHexColor(styleObj.style_colors_bgcolor))
           ? styleObj.style_colors_bgcolor.trim()
           : surfaces[check.surface];
@@ -767,18 +777,77 @@ export function mapUrqlStyleToCss(styleObj, activeTheme = "urq_dos", opts = {}) 
   return { vars, attrs, bg };
 }
 
+function parseFontSpecParams(rawFont) {
+  const out = { size: null, bold: false, italic: false, underline: false };
+  const raw = String(rawFont || "");
+  const br = raw.indexOf("[");
+  if (br < 0) return out;
+  const end = raw.indexOf("]", br + 1);
+  const inner = end >= 0 ? raw.slice(br + 1, end) : raw.slice(br + 1);
+  const parseBool = (v) => {
+    const low = String(v || "").trim().toLowerCase();
+    if (low === "true" || low === "yes" || low === "on") return true;
+    if (low === "false" || low === "no" || low === "off") return false;
+    const n = Number(low);
+    return Number.isFinite(n) && Math.abs(n) > 1e-9;
+  };
+  let posIdx = 0;
+  for (const part of inner.split(",")) {
+    const tok = part.trim();
+    if (!tok) {
+      posIdx++;
+      continue;
+    }
+    const eq = tok.indexOf("=");
+    if (eq >= 0) {
+      const k = tok.slice(0, eq).trim().toLowerCase();
+      const v = tok.slice(eq + 1).trim();
+      if (k === "s" || k === "size" || k === "pt") {
+        const n = Number(v);
+        if (Number.isFinite(n) && n >= 8 && n <= 96) out.size = n;
+      } else if (k === "b" || k === "bold") {
+        out.bold = parseBool(v);
+      } else if (k === "i" || k === "italic") {
+        out.italic = parseBool(v);
+      } else if (k === "u" || k === "underline") {
+        out.underline = parseBool(v);
+      }
+      continue;
+    }
+    const low = tok.toLowerCase();
+    if (low === "bold" || low === "b") {
+      out.bold = true;
+    } else if (low === "italic" || low === "i") {
+      out.italic = true;
+    } else if (low === "underline" || low === "u") {
+      out.underline = true;
+    } else if (low === "regular" || low === "normal") {
+      out.bold = false;
+      out.italic = false;
+    } else {
+      if (posIdx === 0) {
+        const n = Number(tok);
+        if (Number.isFinite(n) && n >= 8 && n <= 96) out.size = n;
+      }
+      posIdx++;
+    }
+  }
+  return out;
+}
+
 export function resolveFontFamilyCss(rawFont) {
+  const params = parseFontSpecParams(rawFont);
   const s = String(rawFont || "").replace(/\s*\[[^\]]*\]\s*$/, "").trim();
-  if (!s) return { cssFamily: "", loadFile: "", familyId: "" };
+  if (!s) return { cssFamily: "", loadFile: "", familyId: "", ...params };
   const low = s.toLowerCase();
   if (low === "serif" || low === "pt serif" || low === "ptserif" || low === "georgia") {
-    return { cssFamily: 'Georgia, "Times New Roman", serif', loadFile: "", familyId: "" };
+    return { cssFamily: 'Georgia, "Times New Roman", serif', loadFile: "", familyId: "", ...params };
   }
   if (low === "sans" || low === "sans-serif" || low === "pt sans" || low === "ptsans" || low === "arial") {
-    return { cssFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', loadFile: "", familyId: "" };
+    return { cssFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', loadFile: "", familyId: "", ...params };
   }
   if (low === "mono" || low === "monospace" || low === "pt mono" || low === "ptmono" || low === "consolas" || low === "courier" || low === "courier new") {
-    return { cssFamily: "var(--font-mono)", loadFile: "", familyId: "" };
+    return { cssFamily: "var(--font-mono)", loadFile: "", familyId: "", ...params };
   }
   if (/\.(?:ttf|otf|woff2?)$/i.test(s)) {
     const cleanId = "urq-font-" + low.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
@@ -786,11 +855,11 @@ export function resolveFontFamilyCss(rawFont) {
     const fb = base.startsWith("georgia")
       ? 'Georgia, "Times New Roman", serif'
       : (base.startsWith("arial") ? '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' : "var(--font-text)");
-    return { cssFamily: `"${cleanId}", ${fb}`, loadFile: s, familyId: cleanId };
+    return { cssFamily: `"${cleanId}", ${fb}`, loadFile: s, familyId: cleanId, ...params };
   }
   const safeName = s.replace(/["\\;\r\n]/g, "").trim().slice(0, 64);
-  if (!safeName) return { cssFamily: "", loadFile: "", familyId: "" };
-  return { cssFamily: `"${safeName}", var(--font-text)`, loadFile: "", familyId: "" };
+  if (!safeName) return { cssFamily: "", loadFile: "", familyId: "", ...params };
+  return { cssFamily: `"${safeName}", var(--font-text)`, loadFile: "", familyId: "", ...params };
 }
 
 export function resolveDecorRenderMode({

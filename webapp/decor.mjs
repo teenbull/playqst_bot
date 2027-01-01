@@ -50,13 +50,27 @@ function buildTextSegsSig(segs) {
   return sig;
 }
 
-function applyCommonDecorStyles(el, d, entry = null) {
+function isAutoWidthTextDecor(d, parsedFont) {
+  if (!d || String(d.type || "").toUpperCase() !== "TEXT") return false;
+  if (d.auto_w === true) return true;
+  if (d.auto_w === false || Array.isArray(d.clip)) return false;
+  // Совместимость со сборками WASM до v0.2.124 (где auto_w ещё не выгружался и оценка ширины была max_cp * 9px)
+  if (!d.align && parsedFont?.size && parsedFont.size > 20 && typeof d.w === "number" && d.w > 0) {
+    const maxLine = String(d.text || "").split("\n").reduce((m, ln) => Math.max(m, ln.length), 0);
+    if (maxLine > 0 && d.w <= Math.ceil(maxLine * 9.5)) return true;
+  }
+  return false;
+}
+
+function applyCommonDecorStyles(el, d, entry = null, parsedFont = null) {
   const hotx = Number(d.hotx) || 0;
   const hoty = Number(d.hoty) || 0;
   const left = (Number(d.x) || 0) - hotx;
   const top = (Number(d.y) || 0) - hoty;
-  const wCss = (typeof d.w === "number" && d.w > 0) ? `${d.w}px` : "";
-  const hCss = (typeof d.h === "number" && d.h > 0) ? `${d.h}px` : "";
+  const isText = String(d.type || "").toUpperCase() === "TEXT";
+  const autoW = isText && isAutoWidthTextDecor(d, parsedFont);
+  const wCss = (!autoW && typeof d.w === "number" && d.w > 0) ? `${d.w}px` : "";
+  const hCss = (!isText && typeof d.h === "number" && d.h > 0) ? `${d.h}px` : "";
   const originCss = (hotx || hoty) ? `${hotx}px ${hoty}px` : "0 0";
   const tfCss = buildDecorTransform(d, left, top);
   const opCss = (typeof d.alpha === "number" && d.alpha >= 0 && d.alpha < 255)
@@ -371,6 +385,8 @@ export function createDecorController({
     elLog.style.backgroundColor = "";
     elLog.style.border = "";
     elLog.style.zIndex = "";
+    elLog.style.removeProperty?.("--u-canvas-font");
+    elLog.style.removeProperty?.("--u-canvas-font-size");
   }
 
   function restoreLogToStage() {
@@ -580,7 +596,10 @@ export function createDecorController({
     entry.caption = d.text || "";
     entry.isMenu = Boolean(d.is_menu);
 
-    applyCommonDecorStyles(el, d, entry);
+    const parsedFont = (type === "TEXT" || type === "TEXTBUTTON") && d.font
+      ? resolveFontFamilyCss(d.font)
+      : null;
+    applyCommonDecorStyles(el, d, entry, parsedFont);
     el.classList.toggle("is-draggable", Boolean(d.draggable && d.enabled !== false));
     el.classList.toggle("is-dragging", Boolean(d.dragging));
 
@@ -645,12 +664,20 @@ export function createDecorController({
     if (type === "TEXT") {
       el.style.color = isValidCssHexColor(d.color) ? d.color : "";
       el.style.textAlign = (d.align === "center" || d.align === "right" || d.align === "left") ? d.align : "";
-      if (d.font) {
-        const rf = resolveFontFamilyCss(d.font);
-        el.style.fontFamily = rf.cssFamily || "";
-        if (rf.loadFile && rf.familyId) onEnsureCustomFont?.(rf.familyId, rf.loadFile);
+      el.style.whiteSpace = isAutoWidthTextDecor(d, parsedFont) ? "pre" : "";
+      if (parsedFont) {
+        el.style.fontFamily = parsedFont.cssFamily || "";
+        el.style.fontSize = parsedFont.size ? `${parsedFont.size}px` : "";
+        el.style.fontWeight = parsedFont.bold ? "700" : "";
+        el.style.fontStyle = parsedFont.italic ? "italic" : "";
+        el.style.textDecoration = parsedFont.underline ? "underline" : "";
+        if (parsedFont.loadFile && parsedFont.familyId) onEnsureCustomFont?.(parsedFont.familyId, parsedFont.loadFile);
       } else {
         el.style.fontFamily = "";
+        el.style.fontSize = "";
+        el.style.fontWeight = "";
+        el.style.fontStyle = "";
+        el.style.textDecoration = "";
       }
       const hasSegs = Array.isArray(d.text_segs) && d.text_segs.length > 0 && typeof renderTextSegments === "function";
       const nextSig = hasSegs ? buildTextSegsSig(d.text_segs) : `T:${String(d.text || "")}`;
@@ -674,12 +701,19 @@ export function createDecorController({
         el.style.justifyContent = "";
         el.style.textAlign = "";
       }
-      if (d.font) {
-        const rf = resolveFontFamilyCss(d.font);
-        el.style.fontFamily = rf.cssFamily || "";
-        if (rf.loadFile && rf.familyId) onEnsureCustomFont?.(rf.familyId, rf.loadFile);
+      if (parsedFont) {
+        el.style.fontFamily = parsedFont.cssFamily || "";
+        el.style.fontSize = parsedFont.size ? `${parsedFont.size}px` : "";
+        el.style.fontWeight = parsedFont.bold ? "700" : "";
+        el.style.fontStyle = parsedFont.italic ? "italic" : "";
+        el.style.textDecoration = parsedFont.underline ? "underline" : "";
+        if (parsedFont.loadFile && parsedFont.familyId) onEnsureCustomFont?.(parsedFont.familyId, parsedFont.loadFile);
       } else {
         el.style.fontFamily = "";
+        el.style.fontSize = "";
+        el.style.fontWeight = "";
+        el.style.fontStyle = "";
+        el.style.textDecoration = "";
       }
       const iUrl = d.icon ? resolveDecorAssetUrl(assetResolver, d.icon) : "";
       const txt = String(d.text || "");
@@ -871,11 +905,12 @@ export function createDecorController({
     w = Math.min(w, maxW);
     h = Math.min(h, maxH);
     const pad = scene?.textpane_pad;
-    const px = Array.isArray(pad) && pad.length >= 2 ? Number(pad[0]) || 0 : 4;
-    const py = Array.isArray(pad) && pad.length >= 2 ? Number(pad[1]) || 0 : 4;
+    const px = Array.isArray(pad) && pad.length >= 2 ? Number(pad[0]) || 0 : 0;
+    const py = Array.isArray(pad) && pad.length >= 2 ? Number(pad[1]) || 0 : 0;
     const bgc = isValidCssHexColor(scene?.textpane_bgcolor) ? scene.textpane_bgcolor : "";
     const bdc = isValidCssHexColor(scene?.textpane_bordercolor) ? scene.textpane_bordercolor : "";
-    const sig = `${hide}|${left},${top},${w},${h}|${px},${py}|${bgc}|${bdc}`;
+    const tfont = String(scene?.text_font || "");
+    const sig = `${hide}|${left},${top},${w},${h}|${px},${py}|${bgc}|${bdc}|${tfont}`;
     if (sig === lastTextpaneSig) return;
     lastTextpaneSig = sig;
 
@@ -887,6 +922,17 @@ export function createDecorController({
     elLog.style.padding = `${Math.max(0, py)}px ${Math.max(0, px)}px`;
     elLog.style.backgroundColor = bgc;
     elLog.style.border = bdc ? `1px solid ${bdc}` : "";
+    if (tfont && typeof elLog.style?.setProperty === "function") {
+      const rf = resolveFontFamilyCss(tfont);
+      if (rf.cssFamily) elLog.style.setProperty("--u-canvas-font", rf.cssFamily);
+      else elLog.style.removeProperty?.("--u-canvas-font");
+      if (rf.size) elLog.style.setProperty("--u-canvas-font-size", `${rf.size}px`);
+      else elLog.style.removeProperty?.("--u-canvas-font-size");
+      if (rf.loadFile && rf.familyId) onEnsureCustomFont?.(rf.familyId, rf.loadFile);
+    } else if (typeof elLog.style?.removeProperty === "function") {
+      elLog.style.removeProperty("--u-canvas-font");
+      elLog.style.removeProperty("--u-canvas-font-size");
+    }
   }
 
   function syncStaticSkinDecors(scene, tpZ, bgTarget, fgTarget) {

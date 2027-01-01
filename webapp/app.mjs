@@ -320,7 +320,8 @@ function applyUrqlStyleDelta(styleObj) {
   const root = document.documentElement;
   const activeTheme = root.dataset.theme || prefs.theme;
   const hasButtonFrame = Boolean(decorCtrl?.hasButtonFrame?.());
-  const { vars, attrs, bg } = mapUrqlStyleToCss(styleObj, activeTheme, { hasButtonFrame });
+  const hasSkinCanvas = !libraryOpen && isFixedSkinMode(getEffectiveDecorMode(curScreen));
+  const { vars, attrs, bg } = mapUrqlStyleToCss(styleObj, activeTheme, { hasButtonFrame, hasSkinCanvas });
 
   for (const prev of Array.from(appliedUrqlCssVars)) {
     if (!Object.prototype.hasOwnProperty.call(vars, prev)) {
@@ -663,10 +664,16 @@ function syncScreenDecors(screen) {
   const mode = libraryOpen ? "off" : getEffectiveDecorMode(screen);
   if (mode === "off") {
     decorCtrl?.clear?.();
+    if (!libraryOpen) {
+      applyUrqlStyleDelta(screen?.style || null);
+      refreshInlineTextColors();
+    }
     return;
   }
   if (decorCtrl) {
     decorCtrl.render(screen, mode);
+    applyUrqlStyleDelta(screen?.style || null);
+    refreshInlineTextColors();
     return;
   }
   const runSeq = startGameSeq;
@@ -904,25 +911,32 @@ function clearTimers() {
   }
 }
 
-function getEffectiveLogContrastContext() {
+function getEffectiveLogContrastContext(screen = curScreen) {
   const th = document.documentElement.dataset.theme || prefs.theme || "urq_dos";
-  if (th === "high_contrast") return { bg: "#000000", minContrast: 7.0 };
-  if (decorCtrl?.isCanvasActive?.() && isValidCssHexColor(curScreen?.scene?.textpane_bgcolor)) {
-    return { bg: curScreen.scene.textpane_bgcolor.trim(), minContrast: 4.8 };
+  if (th === "high_contrast") return { bg: "#000000", minContrast: 7.0, enabled: true };
+  const inSkinCanvas = !libraryOpen && (
+    Boolean(decorCtrl?.isCanvasActive?.()) || isFixedSkinMode(getEffectiveDecorMode(screen))
+  );
+  if (inSkinCanvas) {
+    return { bg: "", minContrast: 0, enabled: false };
   }
-  if (appliedUrqlCssVars.has("--bg") && isValidCssHexColor(curScreen?.style?.style_colors_bgcolor)) {
-    return { bg: curScreen.style.style_colors_bgcolor.trim(), minContrast: 4.8 };
+  if (appliedUrqlCssVars.has("--bg") && isValidCssHexColor(screen?.style?.style_colors_bgcolor)) {
+    return { bg: screen.style.style_colors_bgcolor.trim(), minContrast: 4.8, enabled: false };
   }
   const info = THEMES.find((t) => t.id === th) || THEMES[0];
-  return { bg: info?.bg || "#22252a", minContrast: 4.8 };
+  return { bg: info?.bg || "#22252a", minContrast: 4.8, enabled: true };
 }
 
 function refreshInlineTextColors() {
   if (!elLog) return;
-  const { bg, minContrast } = getEffectiveLogContrastContext();
+  const { bg, minContrast, enabled } = getEffectiveLogContrastContext();
   for (const el of elLog.querySelectorAll("[data-raw-color]")) {
     const rawFg = el.dataset.rawColor;
     if (!rawFg) continue;
+    if (!enabled) {
+      el.style.color = rawFg;
+      continue;
+    }
     const rawBg = el.dataset.rawBg;
     const effBg = (rawBg && isValidCssHexColor(rawBg)) ? rawBg : bg;
     el.style.color = adjustTextColorForBg(rawFg, effBg, minContrast);
@@ -970,14 +984,19 @@ function buildStyledSpan(text, fmt, url, sg = null, { autoContrast = true } = {}
     const span = document.createElement("span");
     const hasBg = Boolean(sg.bg && isValidCssHexColor(sg.bg));
     if (sg.color && isValidCssHexColor(sg.color)) {
+      const rawFg = sg.color.trim();
       if (autoContrast) {
-        const { bg, minContrast } = getEffectiveLogContrastContext();
-        const effBg = hasBg ? sg.bg.trim() : bg;
-        span.dataset.rawColor = sg.color.trim();
+        const { bg, minContrast, enabled } = getEffectiveLogContrastContext();
+        span.dataset.rawColor = rawFg;
         if (hasBg) span.dataset.rawBg = sg.bg.trim();
-        span.style.color = adjustTextColorForBg(sg.color.trim(), effBg, minContrast);
+        if (enabled) {
+          const effBg = hasBg ? sg.bg.trim() : bg;
+          span.style.color = adjustTextColorForBg(rawFg, effBg, minContrast);
+        } else {
+          span.style.color = rawFg;
+        }
       } else {
-        span.style.color = sg.color;
+        span.style.color = rawFg;
       }
     } else if (sg.color_token === "accent" || sg.color_token === "muted" || sg.color_token === "error") {
       span.classList.add(`u-tok-${sg.color_token}`);
@@ -987,8 +1006,13 @@ function buildStyledSpan(text, fmt, url, sg = null, { autoContrast = true } = {}
       span.style.backgroundColor = sg.bg;
     }
     if (typeof sg.size === "number" && sg.size >= 8 && sg.size <= 96) {
-      span.style.fontSize = `${(sg.size / 19).toFixed(3)}em`;
+      span.classList.add("u-sz");
+      const inSkinCanvas = !libraryOpen && isFixedSkinMode(getEffectiveDecorMode(curScreen));
+      span.style.fontSize = inSkinCanvas
+        ? `calc(${sg.size}px * var(--font-scale))`
+        : `${(sg.size / 19).toFixed(3)}em`;
     } else if (typeof sg.size_rel === "number" && Number.isFinite(sg.size_rel) && sg.size_rel !== 0) {
+      span.classList.add("u-sz");
       const ratio = clamp((19 + sg.size_rel) / 19, 0.55, 2.5);
       span.style.fontSize = `${ratio.toFixed(3)}em`;
     }

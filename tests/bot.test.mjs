@@ -2505,7 +2505,7 @@ it("clamps overflowing skin textpane to canvas bounds and skips duplicate auto m
     const css = fs.readFileSync(path.join(ROOT_DIR, "webapp", "style.css"), "utf8");
     assert.ok(appSrc.includes('.filter((c) => !c || c !== autoCat)'), "onCycleDecorMode must skip duplicate autoCat step");
     assert.ok(appSrc.includes('.filter((m) => !m || m !== autoLayout)'), "onCycleBtnLayout must skip duplicate autoLayout step");
-    assert.match(css, /\.log\.u-canvas-textpane\s*\{[^}]*line-height:\s*1\.32;/, "canvas textpane must use compact desktop-faithful line-height");
+    assert.match(css, /\.log\.u-canvas-textpane\s*\{[^}]*line-height:\s*1\.22;/, "canvas textpane must use compact desktop-faithful line-height");
 });
 
 it("slices 3-slice skin.xml <buttonframe> states in webapp/decor.mjs, unlocks button text contrast and respects high_contrast", async () => {
@@ -2902,5 +2902,72 @@ it("supports fit/fit-w/fit-h skin modes, resetView on transitions and perceptual
     assert.match(css, /\.bottombar\s*\{[^}]*position:\s*fixed;[^}]*background:\s*transparent;[^}]*pointer-events:\s*none;/, ".bottombar must float transparently with click-through empty space");
     assert.match(css, /\.safe-top-mask\s*\{[^}]*position:\s*fixed;[^}]*pointer-events:\s*none;/, ".safe-top-mask must float with click-through sides");
     assert.ok(css.includes("calc(3.2rem + var(--safe-bottom))") && css.includes(".log.u-canvas-textpane .u-turn:last-child"), "text log and skin textpane must reserve bottom scroll clearance so choices never sit under floating controls");
+
+    /* 4. Регрессии скина «Игра»: точные цвета, кегль TEXT-декораторов, paraspacing=28, запрет text-indent на холсте и нет ложного Финала при IMGBUTTON */
+    const gf46 = webappLogic.resolveFontFamilyCss("georgia.ttf[46,1,0,0xffefcf8f]");
+    assert.equal(gf46.size, 46);
+    assert.equal(gf46.bold, false);
+    const gfSty = webappLogic.resolveFontFamilyCss("serif[22, bold, italic, u=1]");
+    assert.equal(gfSty.size, 22);
+    assert.equal(gfSty.bold, true);
+    assert.equal(gfSty.italic, true);
+    assert.equal(gfSty.underline, true);
+
+    const skinMap = webappLogic.mapUrqlStyleToCss(
+      { style_colors_textcolor: "#2a1b10", style_paraspacing: 28, style_linespacing: 8 },
+      "urq_dos",
+      { hasSkinCanvas: true }
+    );
+    assert.equal(skinMap.vars["--fg"], "#2a1b10", "explicit author textcolor on skin canvas must never be dropped");
+    assert.equal(skinMap.vars["--urq-para-gap"], "28px", "paraspacing=28 must not be clamped to 24px");
+    assert.equal(skinMap.vars["--urq-line-gap"], "8px");
+
+    assert.equal(
+      webappLogic.detectEnding({}, {
+        state: "end",
+        buttons: [],
+        links: [],
+        decors: [{ name: "btn", type: "imgbutton", action_id: "4", enabled: true }],
+      }),
+      null,
+      "interactive decorator buttons must prevent false deadend ending"
+    );
+
+    assert.ok(css.includes("html.text-indent .log:not(.u-canvas-textpane)"), "text-indent must not strip author drop-cap spaces on skin canvases");
+    assert.ok(appSrc.includes("if (inSkinCanvas)") && appSrc.includes("enabled: false"), "auto-contrast must never mutate explicit author colors on skin canvases");
+
+    /* Проверка размера шрифта и auto_w у TEXT-декоратора в decor.mjs */
+    const stage2 = makeMockNode("main", 1280, 800);
+    const log2 = makeMockNode("div");
+    stage2.appendChild(log2);
+    const ctrl2 = decorMod.createDecorController({
+      elStage: stage2,
+      elLog: log2,
+      elLibrary: null,
+      assetResolver: { resolveUrl: () => "" },
+      doc: mockDoc,
+    });
+    ctrl2.render({
+      scene: { w: 1280, h: 800, textpane: [400, 170, 525, 600] },
+      decors: [{
+        name: "t",
+        type: "text",
+        x: 521,
+        y: 603,
+        z: 0,
+        w: 117,
+        h: 18,
+        color: "#3c2e1a",
+        text: "Выбрать героя",
+        font: "georgia.ttf[46,1,0,0xffefcf8f]",
+        auto_w: true,
+      }],
+    }, "fit");
+    const bg2 = stage2.children[0].children[0].children[0].children[0];
+    const txtEl = bg2.children[0];
+    assert.equal(txtEl.style.fontSize, "46px", "TEXT decor must apply exact font size from font spec");
+    assert.equal(txtEl.style.width, "", "auto_w TEXT decor must not clamp to narrow headless width estimate");
+    assert.equal(txtEl.style.whiteSpace, "pre");
+    ctrl2.clear();
 });
 });
