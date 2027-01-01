@@ -931,3 +931,24 @@ export function resolveDecorRenderMode({
   if (chosen === "adaptive") return "adaptive";
   return hasSkinCanvas ? "fit" : "adaptive";
 }
+
+export function classifyScreenUpdate(prevScreen, screen, { isInitial = false } = {}) {
+  const cleared = Boolean(screen?.cleared);
+  const deltaText = String(screen?.text || "");
+  const hasNewText = deltaText.length > 0;
+  const prevLoc = String(prevScreen?.location_text || "");
+  const curLoc = String(screen?.location_text || "");
+  const keptLocation = !isInitial && !cleared &&
+    prevLoc.length > 0 &&
+    curLoc.length >= prevLoc.length &&
+    curLoc.startsWith(prevLoc) &&
+    curLoc.length > deltaText.length;
+  const curSegs = Array.isArray(screen?.segments) ? screen.segments : [];
+  const prevSegs = Array.isArray(prevScreen?.segments) ? prevScreen.segments : [];
+  const sameBackfilledImgOnly = !isInitial && !cleared && !hasNewText && !curLoc && !prevLoc &&
+    curSegs.length > 0 && curSegs.length === prevSegs.length &&
+    curSegs.every((sg, i) => Boolean(sg?.image) && sg.image === prevSegs[i]?.image);
+  const isNoTextLocal = (keptLocation && !hasNewText) || sameBackfilledImgOnly;
+  const keepActiveLinks = keptLocation || sameBackfilledImgOnly;
+  return { cleared, hasNewText, keptLocation, isNoTextLocal, keepActiveLinks };
+}

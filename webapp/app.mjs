@@ -12,6 +12,7 @@ import {
   normalizeHotkeyPos,
   b64ToBytes,
   clamp,
+  classifyScreenUpdate,
   detectEnding,
   extractScreenEffects,
   extractScreenHookSfx,
@@ -590,7 +591,7 @@ function ensureDecorController() {
           elLibrary,
           assetResolver,
           renderTextSegments: (targetEl, segs) => {
-            renderSegmentsInto(targetEl, { segments: segs }, { allowFallback: false, autoContrast: false });
+            renderSegmentsInto(targetEl, { segments: segs }, { allowFallback: false, autoContrast: false, inDecor: true });
           },
           onEnsureCustomFont: ensureCustomFont,
           onAction: (actionId, caption, isMenu) => {
@@ -1090,7 +1091,7 @@ function createImageEl(rel, imgRect = null, { align = "", alpha = 0 } = {}) {
   return outEl;
 }
 
-function renderSegmentsInto(container, screen, { allowFallback = true, joinLines = 0, autoContrast = true } = {}) {
+function renderSegmentsInto(container, screen, { allowFallback = true, joinLines = 0, autoContrast = true, inDecor = false } = {}) {
   const hasSegs = Array.isArray(screen?.segments) && screen.segments.length > 0;
   let segs = null;
   if (hasSegs) {
@@ -1102,6 +1103,8 @@ function renderSegmentsInto(container, screen, { allowFallback = true, joinLines
   if (!segs || !segs.length) return 0;
   if (joinLines > 0) segs = reflowSegments(segs, joinLines);
 
+  const savedLogLineEl = inDecor ? curLineEl : null;
+  if (inDecor) curLineEl = null;
   let curLinkEl = null;
   let curLinkIdx = -1;
   let inlineImages = 0;
@@ -1193,10 +1196,10 @@ function renderSegmentsInto(container, screen, { allowFallback = true, joinLines
             ev.preventDefault();
             const label = linkBtn.textContent.trim();
             doStep(() => sess.action(actionId, label), {
-              echoText: isMenuLink ? "" : label,
+              echoText: (isMenuLink || inDecor) ? "" : label,
               isUserMove: !isMenuLink,
               isMenuOp: isMenuLink,
-              auditType: "link",
+              auditType: inDecor ? "decor" : "link",
               actionText: label,
               actionArg: actionId,
             });
@@ -1214,6 +1217,7 @@ function renderSegmentsInto(container, screen, { allowFallback = true, joinLines
     }
   }
   syncLineIndentClass(curLineEl);
+  if (inDecor) curLineEl = savedLogLineEl;
   return inlineImages;
 }
 
@@ -1227,9 +1231,17 @@ function removeActiveControls() {
   }
 }
 
-function freezeOldInteractive() {
+function freezeOldInteractive(keepScreen = null) {
   removeActiveControls();
+  const activeAids = keepScreen
+    ? new Set(
+      (keepScreen.links || [])
+        .filter((l) => l && !l.is_phantom && l.action_id)
+        .map((l) => String(l.action_id))
+    )
+    : null;
   for (const lnk of elLog.querySelectorAll(".u-link")) {
+    if (activeAids && lnk.dataset.aid && activeAids.has(lnk.dataset.aid)) continue;
     const span = document.createElement("span");
     span.className = "u-link-old";
     span.innerHTML = lnk.innerHTML;
@@ -1310,13 +1322,14 @@ function syncInventoryUI({ skipFitCheck = false } = {}) {
 function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = false, isMenuOp = false } = {}) {
   const t0 = performance.now();
   clearTimers();
+  const prevScreen = curScreen;
   curScreen = screen;
   if (!libraryOpen) {
     applyUrqlStyleDelta(screen?.style || null);
   }
 
-  const cleared = Boolean(screen?.cleared);
-  const sameFlow = !isInitial && !cleared && (isPauseTick || isMenuOp) && Boolean(curTurnEl && curTurnEl.parentNode === elLog);
+  const { cleared, hasNewText, isNoTextLocal, keepActiveLinks } = classifyScreenUpdate(prevScreen, screen, { isInitial });
+  const sameFlow = !isInitial && !cleared && (isPauseTick || isMenuOp || isNoTextLocal) && Boolean(curTurnEl && curTurnEl.parentNode === elLog);
   const prevPauseFitted = isPauseTick && (getCurOverflowWrap()?.dataset.fitted === "1");
 
   if (cleared || isInitial) {
@@ -1327,7 +1340,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
   } else if (sameFlow) {
     removeActiveControls();
   } else {
-    freezeOldInteractive();
+    freezeOldInteractive(keepActiveLinks ? screen : null);
     if (echoText) {
       const prevTurn = elLog.lastElementChild;
       const echo = document.createElement("div");
@@ -1354,8 +1367,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
   }
 
   const turnEl = curTurnEl;
-  const hasNewText = Boolean(screen?.text);
-  const shouldEmitSegments = !sameFlow || hasNewText;
+  const shouldEmitSegments = !isNoTextLocal && (!sameFlow || hasNewText);
   let wrap = turnEl.querySelector(":scope > .u-overflow-wrap");
   if (!wrap) {
     wrap = document.createElement("div");
@@ -1378,7 +1390,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
   if (shouldEmitSegments) {
     inlineImages = renderSegmentsInto(textTarget, screen, { allowFallback: !sameFlow, joinLines: joinCols });
   }
-  if (!isMenuOp && inlineImages === 0) {
+  if (!isMenuOp && !isNoTextLocal && inlineImages === 0) {
     renderImagesInto(turnEl, screen, wrap);
   }
 
@@ -1572,13 +1584,13 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
 
   if (!libraryOpen) {
     const inCanvas = Boolean(decorCtrl?.isCanvasActive?.());
-    if (inCanvas && !isInitial && !isPauseTick && !isMenuOp && prefs.resetView) {
+    if (inCanvas && cleared && !isInitial && !isPauseTick && !isMenuOp && prefs.resetView) {
       decorCtrl.resetView();
     }
     const scrollTarget = inCanvas ? elLog : elStage;
     if (cleared || isInitial) {
       if (!isPauseTick || !overlays.getSheetKind()) scrollTarget.scrollTop = 0;
-    } else if (!sameFlow) {
+    } else if (!sameFlow && (hasNewText || (Array.isArray(screen?.segments) && screen.segments.length > 0) || btns.length > 0 || st === "input" || st === "anykey")) {
       if (inCanvas) {
         if (typeof elLog.scrollTo === "function") {
           elLog.scrollTo({ top: turnEl.offsetTop, behavior: "smooth" });

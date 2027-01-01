@@ -1049,7 +1049,7 @@ html[data-theme="urq_dos"] .log .u-input:focus {
 }
 
 .center-pill.is-shown {
-  opacity: 0.36;
+  opacity: 0.56;
   visibility: visible;
   pointer-events: auto;
   transition:
@@ -1064,57 +1064,57 @@ html[data-theme="urq_dos"] .log .u-input:focus {
   width: 100%;
   height: 0.48rem;
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--fg) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--muted) 46%, transparent);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--fg) 9%, transparent);
+  background: color-mix(in srgb, var(--muted) 32%, transparent);
   overflow: hidden;
   transition: height 240ms ease, width 240ms ease, padding 220ms ease, border-color 180ms ease, background-color 180ms ease;
 }
 
 .center-pill.is-shown:focus-visible {
-  opacity: 0.72;
+  opacity: 0.82;
   outline: none;
 }
 
 @media (hover: hover) {
   .center-pill.is-shown:hover {
-    opacity: 0.78;
+    opacity: 0.88;
   }
   .center-pill.is-shown:hover .pill-body {
-    background: color-mix(in srgb, var(--fg) 14%, transparent);
-    border-color: color-mix(in srgb, var(--fg) 26%, transparent);
+    background: color-mix(in srgb, var(--muted) 44%, transparent);
+    border-color: color-mix(in srgb, var(--muted) 62%, transparent);
   }
 }
 
 .center-pill.is-shown:active,
 .center-pill.is-shown.is-tapped {
-  opacity: 0.9;
+  opacity: 0.96;
 }
 
 .center-pill.is-shown:active .pill-body,
 .center-pill.is-shown.is-tapped .pill-body {
-  background: color-mix(in srgb, var(--fg) 18%, transparent);
-  border-color: color-mix(in srgb, var(--fg) 34%, transparent);
+  background: color-mix(in srgb, var(--muted) 52%, transparent);
+  border-color: color-mix(in srgb, var(--muted) 72%, transparent);
 }
 
 .center-pill.is-shown.is-ending-awake {
-  opacity: 0.92;
+  opacity: 0.94;
 }
 
 .center-pill.is-shown.is-ending-awake .pill-body {
   height: 1.44rem;
   padding: 0 0.65rem;
-  border-color: color-mix(in srgb, var(--fg) 26%, transparent);
-  background: color-mix(in srgb, var(--fg) 13%, transparent);
+  border-color: color-mix(in srgb, var(--muted) 56%, transparent);
+  background: color-mix(in srgb, var(--muted) 26%, transparent);
 }
 
 .center-pill.is-shown.is-tools-open {
-  opacity: 0.62;
+  opacity: 0.78;
 }
 
 .center-pill.is-shown.is-tools-open .pill-body {
-  border-color: color-mix(in srgb, var(--fg) 28%, transparent);
-  background: color-mix(in srgb, var(--fg) 14%, transparent);
+  border-color: color-mix(in srgb, var(--muted) 58%, transparent);
+  background: color-mix(in srgb, var(--muted) 38%, transparent);
 }
 
 .center-pill.is-shown.is-ending-awake.is-nudging .pill-body {

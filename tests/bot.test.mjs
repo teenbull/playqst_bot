@@ -3088,5 +3088,41 @@ it("supports fit/fit-w/fit-h skin modes, resetView on transitions and perceptual
     assert.ok(!css.includes("data-bar-style") && !css.includes("pointer: coarse"), "no overengineered barStyle presets or mobile touch hacks");
     assert.ok(!html.includes("mi-barstyle") && html.includes('id="mi-bar"') && html.includes('data-act="bar"'), "index.html keeps only simple Панель toggle");
     assert.ok(ovSrc.includes('act === "bar"') && !ovSrc.includes("barstyle"), "overlays.mjs dispatches only simple bar toggle");
+
+  /* 7. Локальные (!) клики по декораторам без текста не дублируют/не скроллят #log и не гасят активные ссылки; пилюля видна без теней */
+  const prevLocScr = {
+    location_text: "Дорога привела героя в Каменный Брод.",
+    text: "Дорога привела героя в Каменный Брод.",
+    segments: [{ text: "Дорога привела героя в Каменный Брод." }],
+  };
+  const localNoText = webappLogic.classifyScreenUpdate(prevLocScr, {
+    cleared: false,
+    text: "",
+    location_text: "Дорога привела героя в Каменный Брод.",
+    segments: [{ text: "Дорога привела героя в Каменный Брод." }],
+  });
+  assert.equal(localNoText.isNoTextLocal, true, "local ! action with backfilled segments must not re-render or scroll #log");
+  assert.equal(localNoText.keepActiveLinks, true, "local ! action must keep active links clickable");
+
+  const localWithText = webappLogic.classifyScreenUpdate(prevLocScr, {
+    cleared: false,
+    text: "\nВы осмотрелись.",
+    location_text: "Дорога привела героя в Каменный Брод.\nВы осмотрелись.",
+    segments: [{ text: "\nВы осмотрелись." }],
+  });
+  assert.equal(localWithText.isNoTextLocal, false);
+  assert.equal(localWithText.hasNewText, true);
+  assert.equal(localWithText.keepActiveLinks, true);
+
+  const finalNoCls = webappLogic.classifyScreenUpdate(prevLocScr, {
+    cleared: false,
+    text: "\nСтароста кивнул.",
+    location_text: "\nСтароста кивнул.",
+    segments: [{ text: "\nСтароста кивнул." }],
+  });
+  assert.equal(finalNoCls.isNoTextLocal, false);
+  assert.equal(finalNoCls.keepActiveLinks, false, "final action without cls must freeze old links");
+
+  assert.ok(css.includes("color-mix(in srgb, var(--muted) 32%, transparent)"), "center pill must be clearly visible on light and dark backgrounds without shadows");
 });
 });
