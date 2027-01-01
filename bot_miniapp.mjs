@@ -292,6 +292,85 @@ export function parseCookieHeader(rawHeader) {
   return out;
 }
 
+export function createBotLoginStore({
+  ttlMs = 5 * 60 * 1000,
+  maxPending = 500,
+  nowFn = () => Date.now(),
+} = {}) {
+  const pending = new Map();
+
+  function prune(now = nowFn()) {
+    for (const [k, rec] of pending.entries()) {
+      if (now >= rec.expiresAt) pending.delete(k);
+    }
+    while (pending.size >= maxPending) {
+      const oldest = pending.keys().next().value;
+      if (oldest === undefined) break;
+      pending.delete(oldest);
+    }
+  }
+
+  function start() {
+    const now = nowFn();
+    prune(now);
+    const token = crypto.randomBytes(16).toString("base64url");
+    const pollSecret = crypto.randomBytes(16).toString("base64url");
+    pending.set(token, {
+      pollSecret,
+      expiresAt: now + ttlMs,
+      auth: null,
+    });
+    return { token, pollSecret, expiresInMs: ttlMs };
+  }
+
+  function approve(token, chatId, user = null) {
+    const tok = String(token || "").trim();
+    const cid = Number(chatId);
+    if (!tok || !Number.isSafeInteger(cid) || cid <= 0) return false;
+    const rec = pending.get(tok);
+    if (!rec) return false;
+    if (nowFn() >= rec.expiresAt) {
+      pending.delete(tok);
+      return false;
+    }
+    if (rec.auth) return false;
+    rec.auth = {
+      chatId: cid,
+      user: {
+        id: cid,
+        first_name: String(user?.first_name || "").slice(0, 64),
+        last_name: String(user?.last_name || "").slice(0, 64),
+        username: String(user?.username || "").slice(0, 64),
+      },
+    };
+    return true;
+  }
+
+  function poll(token, pollSecret) {
+    const tok = String(token || "").trim();
+    if (!tok) return { status: "expired" };
+    const rec = pending.get(tok);
+    if (!rec) return { status: "expired" };
+    if (nowFn() >= rec.expiresAt) {
+      pending.delete(tok);
+      return { status: "expired" };
+    }
+    if (!safeEqualHex(rec.pollSecret, String(pollSecret || ""))) {
+      return { status: "invalid" };
+    }
+    if (!rec.auth) return { status: "pending" };
+    const auth = rec.auth;
+    pending.delete(tok);
+    return { status: "ok", auth };
+  }
+
+  function clear() {
+    pending.clear();
+  }
+
+  return { start, approve, poll, clear };
+}
+
 function parseScreenJson(raw) {
   if (!raw) return null;
   try {
@@ -833,6 +912,8 @@ export function createMiniAppApi({
     };
   }
 
+  const botLogins = createBotLoginStore();
+
   function touchMiniAppPlayer(chatId, user = null) {
     if (!chatId) return 0;
     return audit.ensurePlayer(chatId, user);
@@ -841,6 +922,10 @@ export function createMiniAppApi({
   return {
     syncMiniAppMenuButton,
     touchMiniAppPlayer,
+    startBotWebLogin: botLogins.start,
+    approveBotWebLogin: botLogins.approve,
+    pollBotWebLogin: botLogins.poll,
+    clearBotWebLogins: botLogins.clear,
     getMiniAppCatalog,
     getMiniAppQuestBytes,
     getMiniAppAsset,

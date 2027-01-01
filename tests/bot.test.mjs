@@ -2033,6 +2033,26 @@ it("verifies Telegram Login Widget HMAC-SHA256, signed web session cookies and m
     const srvSrc = fs.readFileSync(path.join(ROOT_DIR, "server.mjs"), "utf8");
     const appSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "app.mjs"), "utf8");
     assert.ok(srvSrc.includes('subPath === "api/auth/telegram-callback"'), "server.mjs must expose GET redirect auth callback");
-    assert.ok(appSrc.includes('setAttribute("data-auth-url"'), "app.mjs must use data-auth-url redirect mode for Telegram Login Widget");
+    assert.ok(srvSrc.includes('subPath === "api/auth/bot-start"') && srvSrc.includes('subPath === "api/auth/bot-poll"'), "server.mjs must expose phone-free bot login endpoints");
+    assert.ok(appSrc.includes('setAttribute("data-auth-url"') && appSrc.includes("./api/auth/bot-start"), "app.mjs must support bot deep-link login & widget fallback");
+
+    let fakeNow = 1_750_000_000_000;
+    const store = botMiniApp.createBotLoginStore({ ttlMs: 60_000, nowFn: () => fakeNow });
+    const started = store.start();
+    assert.ok(started.token.length >= 16 && started.pollSecret.length >= 16);
+    assert.deepEqual(store.poll(started.token, started.pollSecret), { status: "pending" });
+    assert.deepEqual(store.poll(started.token, "wrong_secret"), { status: "invalid" });
+    assert.equal(store.approve(started.token, 777001, { first_name: "Evg", username: "evg" }), true);
+    assert.equal(store.approve(started.token, 777002, { first_name: "Other" }), false, "approved token cannot be overwritten");
+    const done = store.poll(started.token, started.pollSecret);
+    assert.equal(done.status, "ok");
+    assert.equal(done.auth.chatId, 777001);
+    assert.equal(done.auth.user.username, "evg");
+    assert.deepEqual(store.poll(started.token, started.pollSecret), { status: "expired" }, "token must be single-use");
+
+    const started2 = store.start();
+    fakeNow += 65_000;
+    assert.equal(store.approve(started2.token, 777001), false, "expired token must reject approve");
+    assert.deepEqual(store.poll(started2.token, started2.pollSecret), { status: "expired" });
 });
 });

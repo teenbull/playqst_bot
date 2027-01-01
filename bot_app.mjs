@@ -157,6 +157,7 @@ export function closeAll() {
   chatRateLimitUntil.clear();
   chatLastActionAt.clear();
   pendingUrlChoices.clear();
+  miniAppApi.clearBotWebLogins?.();
   try {
     audit.close();
   } catch {
@@ -1951,6 +1952,9 @@ const miniAppApi = createMiniAppApi({
 
 export const syncMiniAppMenuButton = miniAppApi.syncMiniAppMenuButton;
 export const touchMiniAppPlayer = miniAppApi.touchMiniAppPlayer;
+export const startBotWebLogin = miniAppApi.startBotWebLogin;
+export const pollBotWebLogin = miniAppApi.pollBotWebLogin;
+export const approveBotWebLogin = miniAppApi.approveBotWebLogin;
 export const getMiniAppCatalog = miniAppApi.getMiniAppCatalog;
 export const getMiniAppQuestBytes = miniAppApi.getMiniAppQuestBytes;
 export const getMiniAppAsset = miniAppApi.getMiniAppAsset;
@@ -2075,6 +2079,17 @@ export async function handleStartOrText(api, message) {
       if (cmd === "/start") {
         cancelChatEndingCard(chatId);
         const startPayload = txt.slice(firstToken.length).trim();
+        if (startPayload && startPayload.startsWith("login_")) {
+          const loginToken = startPayload.slice("login_".length).trim();
+          const ok = approveBotWebLogin(loginToken, chatId, user);
+          await api.sendMessage({
+            chat_id: chatId,
+            text: ok
+              ? "✓ Вход на сайт подтверждён! Можно вернуться в браузер."
+              : "Ссылка для входа устарела. Нажмите «Войти» на сайте ещё раз.",
+          });
+          return;
+        }
         if (startPayload) {
           const target = resolveDeepLink(startPayload, getBotConfig());
           if (target?.kind === "game") {

@@ -569,6 +569,42 @@ const server = http.createServer(async (req, res) => {
         const auth = resolveRequestAuth(req);
 
         const noStore = { "cache-control": "no-store" };
+        if (req.method === "POST" && subPath === "api/auth/bot-start") {
+          assertSameOrigin(req);
+          checkImportRateLimit(req);
+          const st = handlers.startBotWebLogin();
+          const botUser = cachedBotUsername || "playqst_bot";
+          return sendJson(
+            res,
+            200,
+            {
+              ok: true,
+              token: st.token,
+              secret: st.pollSecret,
+              botUrl: `https://t.me/${botUser}?start=login_${st.token}`,
+              expiresInMs: st.expiresInMs,
+            },
+            noStore
+          );
+        }
+
+        if (req.method === "POST" && subPath === "api/auth/bot-poll") {
+          assertSameOrigin(req);
+          const body = await readJsonBody(req, MAX_BODY_BYTES);
+          const r = handlers.pollBotWebLogin(body?.token, body?.secret);
+          if (r.status === "ok" && r.auth) {
+            handlers.touchMiniAppPlayer?.(r.auth.chatId, r.auth.user);
+            const tok = createWebSessionToken(r.auth, BOT_TOKEN, undefined, SESSION_TTL_SEC);
+            return sendJson(
+              res,
+              200,
+              { ok: true, status: "ok", user: r.auth.user },
+              { ...noStore, "set-cookie": buildSessionCookieHeader(req, tok, SESSION_TTL_SEC) }
+            );
+          }
+          return sendJson(res, 200, { ok: true, status: r.status }, noStore);
+        }
+
         if (req.method === "GET" && subPath === "api/auth/telegram-callback") {
           const payload = {};
           for (const [k, v] of reqUrl.searchParams.entries()) {
