@@ -73,13 +73,10 @@ const elMiTheme = document.getElementById("mi-theme");
 const elMiTopBar = document.getElementById("mi-topbar");
 const elMiAutofit = document.getElementById("mi-autofit");
 const elMiIndent = document.getElementById("mi-indent");
-const elMiJoinBtn = document.getElementById("mi-join-btn");
 const elMiJoin = document.getElementById("mi-join");
 const elMiDecorBtn = document.getElementById("mi-decor-btn");
 const elMiDecor = document.getElementById("mi-decor");
-const elMiClipBtn = document.getElementById("mi-clip-btn");
 const elMiClip = document.getElementById("mi-clip");
-const elMiFsBtn = document.getElementById("mi-fs-btn");
 const elMiFs = document.getElementById("mi-fs");
 const elBackdrop = document.getElementById("backdrop");
 const elSheet = document.getElementById("sheet");
@@ -606,8 +603,8 @@ function triggerScreenFx(effects) {
 function setToggleUi(el, on) {
   if (!el) return;
   const active = Boolean(on);
-  el.textContent = active ? "Вкл" : "Выкл";
   el.classList.toggle("is-on", active);
+  el.setAttribute("aria-pressed", active ? "true" : "false");
 }
 
 function hasGameJoinLines(game) {
@@ -635,9 +632,9 @@ function getEffectiveJoinCols(locEff) {
 }
 
 function syncJoinMenuUI(locEff = null) {
-  if (!elMiJoinBtn || !elMiJoin) return;
+  if (!elMiJoin) return;
   const show = !libraryOpen && Boolean(sess) && hasGameJoinLines(curGame);
-  elMiJoinBtn.classList.toggle("hidden", !show);
+  elMiJoin.classList.toggle("hidden", !show);
   if (!show) return;
   const eff = locEff || resolveEffectiveGameSettings({
     game: curGame,
@@ -652,10 +649,10 @@ function syncJoinMenuUI(locEff = null) {
 }
 
 function syncFullscreenMenuUI() {
-  if (!elMiFsBtn || !elMiFs) return;
+  if (!elMiFs) return;
   const supported = !tgInitData && Boolean(document.fullscreenEnabled) &&
     typeof document.documentElement?.requestFullscreen === "function";
-  elMiFsBtn.classList.toggle("hidden", !supported);
+  elMiFs.classList.toggle("hidden", !supported);
   if (!supported) return;
   setToggleUi(elMiFs, Boolean(document.fullscreenElement));
 }
@@ -672,9 +669,9 @@ function syncTopBarTitle() {
   const scrTitle = inGame ? String(curScreen?.title || "").trim() : "";
   const text = inGame
     ? (scrTitle || curGame.title || "")
-    : (catalog?.title || "Каталог URQ");
+    : (catalog?.title || "Текстовые игры");
   if (elTopTitle) elTopTitle.textContent = text;
-  document.title = inGame ? (text || "Каталог URQ") : "Каталог URQ";
+  document.title = inGame ? (text || "Текстовые игры") : "Текстовые игры";
 }
 const prefs = loadPrefs();
 const savePrefs = () => savePrefsStore(prefs);
@@ -1522,7 +1519,7 @@ function openTelegramAuthSheet() {
   p.textContent = "Нажмите кнопку ниже, затем «Запустить» в Telegram-боте — без ввода номера телефона. Сохранения, слоты, отметки и отзывы сразу синхронизируются.";
 
   const botBtn = document.createElement("a");
-  botBtn.className = "u-btn u-btn-block tg-login-btn is-disabled";
+  botBtn.className = "u-btn tg-login-btn is-disabled";
   botBtn.target = "_blank";
   botBtn.rel = "noopener noreferrer";
   const tgPlaneSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -1794,7 +1791,6 @@ const overlays = createOverlaysController({
   elSheetClose,
   elFab,
   elFabMenu,
-  elMiClipBtn,
   elMiClip,
   elEndBtn,
   elInvBtn,
@@ -2171,7 +2167,7 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
   lastSentSafeSig = "";
   decorCtrl?.clear?.();
   overlays.setToolsOpen(false);
-  document.title = game.title || "Каталог URQ";
+  document.title = game.title || "Текстовые игры";
   syncTopBarTitle();
 
   // Обновляем ?game= в адресной строке для быстрого F5 (кроме локальных/разовых файлов)
@@ -2754,13 +2750,26 @@ document.addEventListener("focusout", (ev) => {
 
 document.addEventListener("keydown", (ev) => {
   audioCtrl?.unlock?.();
-  if (ev.target && (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA")) return;
+  const isTextTarget = Boolean(ev.target && (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA"));
   if (ev.key === "Escape") {
-    if (!elSheet.classList.contains("hidden")) closeSheet(true);
-    else if (libraryOpen && curGame && sess) hideLibrary();
-    else closeFabMenu();
+    if (!elSheet.classList.contains("hidden")) {
+      ev.preventDefault();
+      closeSheet(true);
+    } else if (libraryOpen) {
+      if (!isTextTarget && curGame && sess) {
+        ev.preventDefault();
+        hideLibrary();
+      }
+    } else if (sess && curGame) {
+      ev.preventDefault();
+      if (isTextTarget) ev.target.blur?.();
+      overlays.toggleFabMenu();
+    } else {
+      closeFabMenu();
+    }
     return;
   }
+  if (isTextTarget) return;
   if (!elSheet.classList.contains("hidden") || libraryOpen) return;
   if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey &&
       (ev.code === "KeyZ" || ev.key === "z" || ev.key === "Z" || ev.key === "я" || ev.key === "Я")) {

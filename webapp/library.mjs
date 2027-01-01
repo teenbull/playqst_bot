@@ -318,7 +318,7 @@ export function createLibraryController({
 
     const hTitle = document.createElement("h1");
     hTitle.className = "lib-title";
-    hTitle.textContent = "Каталог URQ";
+    hTitle.textContent = "Текстовые игры";
 
     const actions = document.createElement("div");
     actions.className = "lib-actions";
@@ -387,7 +387,7 @@ export function createLibraryController({
 
     const hDesc = document.createElement("p");
     hDesc.className = "lib-desc";
-    hDesc.textContent = "Текстовые квесты · Поддержка .qst, .qs1, .qs2, .qsz и архивов .zip, .rar, .7z";
+    hDesc.textContent = "Библиотека urq-игр. Поддержка .qst, .qs1, .qs2, .qsz и архивов .zip, .rar, .7z";
     hero.append(headRow, hDesc);
     frag.appendChild(hero);
 
@@ -560,6 +560,7 @@ export function createLibraryController({
       });
       searchEl.addEventListener("keydown", (ev) => {
         if (ev.key === "Escape") {
+          ev.stopPropagation();
           drawerMode = "";
           libQuery = "";
           render();

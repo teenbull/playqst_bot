@@ -1226,15 +1226,19 @@ a.u-btn.is-disabled {
 }
 
 .u-btn.tg-login-btn {
+  align-self: center;
+  width: fit-content;
+  max-width: 100%;
+  justify-content: center;
   background: #54a9eb;
   border-color: #54a9eb;
   color: #ffffff;
   border-radius: 8px;
   font-family: var(--font-ui);
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   font-weight: 600;
   line-height: 1.3;
-  padding: 0.56rem 0.95rem;
+  padding: 0.5rem 1.05rem;
   box-shadow: none;
 }
 
@@ -1494,6 +1498,8 @@ html:not([data-theme="high_contrast"]) .sheet:not(.is-game-sheet) {
   --btn-f-shadow: none;
   --accent: #ffffff;
   --accent-fg: #1a1c1f;
+  --tgl-on-bg: #1d74f5;
+  --tgl-on-fg: #ffffff;
   --ok: #22c55e;
   --danger: #f87171;
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -1507,88 +1513,52 @@ html:not([data-theme="high_contrast"]) .sheet:not(.is-game-sheet) {
   bottom: calc(100% + 0.4rem);
   left: 0;
   z-index: 50;
-  width: max-content;
-  min-width: 14.5rem;
-  max-width: calc(100vw - 1.5rem);
-  padding: 0.4rem;
+  width: min(17.5rem, calc(100vw - 1.5rem));
+  padding: 0.45rem;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   border-radius: calc(var(--radius) + 2px);
   box-shadow: var(--panel-shadow);
   display: flex;
   flex-direction: column;
-  gap: 0.14rem;
+  gap: 0.28rem;
 }
 
-.fab-item, .fab-row {
+.fab-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.9rem;
+  gap: 0.65rem;
   width: 100%;
-  padding: 0.44rem 0.6rem;
+  padding: 0.28rem 0.42rem;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--fg);
   font-family: var(--font-ui);
-  font-size: 0.88rem;
+  font-size: 0.85rem;
   white-space: nowrap;
   text-align: left;
 }
 
-.fab-item {
+.fab-row-btn {
   cursor: pointer;
-  transition: background-color 0.12s ease, color 0.12s ease;
+  transition: background-color 0.12s ease;
 }
 
-.fab-item:hover:not(:disabled),
-.fab-item:focus-visible:not(:disabled) {
-  background: color-mix(in srgb, var(--fg) 7%, transparent);
-  color: var(--fg);
+.fab-row-btn:hover,
+.fab-row-btn:focus-visible {
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
   outline: none;
 }
 
-.fab-item:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.fab-toggle, .fab-chip {
+.fab-chip,
+.fab-mini {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 3.1rem;
-  padding: 0.18rem 0.56rem;
-  border: 1px solid var(--btn-border);
-  border-radius: 999px;
-  background: var(--btn-bg);
-  color: var(--muted);
-  font-family: var(--font-ui);
-  font-size: 0.74rem;
-  font-weight: 600;
-  line-height: 1.25;
-  white-space: nowrap;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
-
-.fab-chip {
-  color: var(--fg);
-}
-
-.fab-toggle.is-on {
-  border-color: color-mix(in srgb, var(--ok) 55%, transparent);
-  background: color-mix(in srgb, var(--ok) 18%, transparent);
-  color: var(--ok);
-}
-
-.fab-row-btns {
-  display: flex;
   gap: 0.3rem;
-}
-
-.fab-mini {
-  padding: 0.18rem 0.54rem;
+  padding: 0.2rem 0.56rem;
   border: 1px solid var(--btn-border);
   border-radius: 6px;
   background: var(--btn-bg);
@@ -1596,10 +1566,20 @@ html:not([data-theme="high_contrast"]) .sheet:not(.is-game-sheet) {
   font-family: var(--font-ui);
   font-size: 0.78rem;
   font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  line-height: 1.25;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
+.fab-chip::after {
+  content: "›";
+  color: var(--muted);
+  font-size: 0.95em;
+  line-height: 1;
+}
+
+.fab-row-btn:hover .fab-chip,
+.fab-row-btn:focus-visible .fab-chip,
 .fab-mini:hover,
 .fab-mini:focus-visible {
   background: var(--btn-h-bg);
@@ -1608,10 +1588,95 @@ html:not([data-theme="high_contrast"]) .sheet:not(.is-game-sheet) {
   outline: none;
 }
 
+.fab-row-btns {
+  display: flex;
+  gap: 0.28rem;
+}
+
+.fab-mini {
+  cursor: pointer;
+}
+
+.fab-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.22rem;
+  padding: 0.24rem;
+  margin-top: 0.1rem;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+
+.fab-tgl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.32rem 0.56rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.79rem;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.fab-tgl:hover,
+.fab-tgl:focus-visible {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg);
+  outline: none;
+}
+
+.fab-tgl.is-on,
+.fab-tgl.is-on:hover,
+.fab-tgl.is-on:focus-visible {
+  background: var(--tgl-on-bg, var(--accent));
+  color: var(--tgl-on-fg, var(--accent-fg));
+  font-weight: 600;
+}
+
 .fab-sep {
   height: 1px;
-  margin: 0.25rem 0.45rem;
+  margin: 0.12rem 0.2rem;
   background: var(--panel-border);
+}
+
+.fab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+
+.fab-act {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.38rem 0.52rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.fab-act:hover,
+.fab-act:focus-visible {
+  background: var(--btn-bg);
+  border-color: var(--btn-border);
+  color: var(--btn-h-fg);
+  outline: none;
 }
 
 /* Оверлей-лист (инвентарь, %-меню, выбор игры) */
@@ -1953,9 +2018,9 @@ html.in-library .stage {
 
 .lib-title {
   margin: 0;
-  font-size: 1.35rem;
-  font-weight: 700;
-  letter-spacing: -0.015em;
+  font-size: 1.12rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
   color: var(--fg);
 }
 
@@ -2240,7 +2305,7 @@ html.in-library .stage {
 
 @media (min-width: 900px) {
   .library { max-width: 48rem; gap: 1.3rem; }
-  .lib-title { font-size: 1.6rem; }
+  .lib-title { font-size: 1.25rem; }
   .lib-desc { font-size: 0.92rem; }
   .cloud-tag { font-size: 0.9rem; padding: 0.38rem 0.82rem; }
   .tag-cloud.is-scaled .cloud-tag { font-size: calc(0.9rem * var(--tag-scale, 1)); padding: 0.32em 0.72em; }

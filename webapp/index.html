@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <title>Каталог URQ</title>
+  <title>Текстовые игры</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -28,7 +28,7 @@
           </svg>
         </button>
         <div id="fab-menu" class="fab-menu hidden" role="menu">
-          <button type="button" class="fab-item" data-act="theme">
+          <button type="button" class="fab-row fab-row-btn" data-act="theme">
             <span>Тема</span><span id="mi-theme" class="fab-chip"></span>
           </button>
           <div class="fab-row">
@@ -38,31 +38,23 @@
               <button type="button" class="fab-mini" data-act="font-inc" aria-label="Увеличить шрифт">A+</button>
             </div>
           </div>
-          <button type="button" class="fab-item" data-act="topbar">
-            <span>Шапка</span><span id="mi-topbar" class="fab-toggle"></span>
-          </button>
-          <button type="button" class="fab-item" data-act="autofit">
-            <span>Автоподгон</span><span id="mi-autofit" class="fab-toggle"></span>
-          </button>
-          <button type="button" class="fab-item" data-act="indent">
-            <span>Красная строка</span><span id="mi-indent" class="fab-toggle"></span>
-          </button>
-          <button type="button" id="mi-join-btn" class="fab-item hidden" data-act="join">
-            <span>Склейка строк</span><span id="mi-join" class="fab-toggle"></span>
-          </button>
-          <button type="button" id="mi-decor-btn" class="fab-item hidden" data-act="decor">
+          <button type="button" id="mi-decor-btn" class="fab-row fab-row-btn hidden" data-act="decor">
             <span>Скин игры</span><span id="mi-decor" class="fab-chip"></span>
           </button>
-          <button type="button" id="mi-clip-btn" class="fab-item hidden" data-act="clip">
-            <span>Обрезать строки</span><span id="mi-clip" class="fab-toggle"></span>
-          </button>
-          <button type="button" id="mi-fs-btn" class="fab-item hidden" data-act="fullscreen" title="Полный экран (F11)">
-            <span>Полный экран</span><span id="mi-fs" class="fab-toggle"></span>
-          </button>
+          <div class="fab-toggles" role="group" aria-label="Параметры отображения">
+            <button type="button" id="mi-topbar" class="fab-tgl" data-act="topbar" aria-pressed="false">Шапка</button>
+            <button type="button" id="mi-autofit" class="fab-tgl" data-act="autofit" aria-pressed="false">Автоподгон</button>
+            <button type="button" id="mi-indent" class="fab-tgl" data-act="indent" aria-pressed="false">Красная строка</button>
+            <button type="button" id="mi-join" class="fab-tgl hidden" data-act="join" aria-pressed="false">Склейка строк</button>
+            <button type="button" id="mi-clip" class="fab-tgl hidden" data-act="clip" aria-pressed="false">Обрезать строки</button>
+            <button type="button" id="mi-fs" class="fab-tgl hidden" data-act="fullscreen" aria-pressed="false" title="Полный экран (F11)">Полный экран</button>
+          </div>
           <div class="fab-sep"></div>
-          <button type="button" class="fab-item" data-act="slots"><span>Сохранения</span></button>
-          <button type="button" class="fab-item" data-act="restart"><span>Заново</span></button>
-          <button type="button" class="fab-item" data-act="games"><span>Игры</span></button>
+          <div class="fab-actions">
+            <button type="button" class="fab-act" data-act="slots">Сохранения</button>
+            <button type="button" class="fab-act" data-act="restart">Заново</button>
+            <button type="button" class="fab-act" data-act="games">Игры</button>
+          </div>
         </div>
       </div>
 

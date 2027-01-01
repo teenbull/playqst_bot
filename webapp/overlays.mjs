@@ -21,7 +21,6 @@ export function createOverlaysController({
   elSheetClose,
   elFab,
   elFabMenu,
-  elMiClipBtn,
   elMiClip,
   elEndBtn,
   elInvBtn,
@@ -117,6 +116,14 @@ export function createOverlaysController({
   function closeFabMenu() {
     elFabMenu?.classList.add("hidden");
     elFab?.setAttribute("aria-expanded", "false");
+  }
+
+  function toggleFabMenu() {
+    if (!elFabMenu) return false;
+    const open = elFabMenu.classList.toggle("hidden") === false;
+    if (open) syncClipMenuItem();
+    elFab?.setAttribute("aria-expanded", String(open));
+    return open;
   }
 
   function stopEndingNudge() {
@@ -762,14 +769,12 @@ export function createOverlaysController({
   }
 
   function syncClipMenuItem() {
-    if (!elMiClipBtn) return;
+    if (!elMiClip) return;
     const show = hasOverflowingUnbrokenLines();
-    elMiClipBtn.classList.toggle("hidden", !show);
-    if (elMiClip) {
-      const on = Boolean(getPrefs()?.clipLong);
-      elMiClip.textContent = on ? "Вкл" : "Выкл";
-      elMiClip.classList.toggle("is-on", on);
-    }
+    elMiClip.classList.toggle("hidden", !show);
+    const on = Boolean(getPrefs()?.clipLong);
+    elMiClip.classList.toggle("is-on", on);
+    elMiClip.setAttribute("aria-pressed", on ? "true" : "false");
   }
 
   function cancelLongPress() {
@@ -861,9 +866,7 @@ export function createOverlaysController({
 
   elFab?.addEventListener("click", (ev) => {
     ev.stopPropagation();
-    const open = elFabMenu.classList.toggle("hidden") === false;
-    if (open) syncClipMenuItem();
-    elFab.setAttribute("aria-expanded", String(open));
+    toggleFabMenu();
   });
 
   document.addEventListener("click", (ev) => {
@@ -921,6 +924,7 @@ export function createOverlaysController({
     setToolsOpen,
     toggleTools,
     closeFabMenu,
+    toggleFabMenu,
     openSheet,
     closeSheet,
     openChoiceMenu,

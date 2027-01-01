@@ -2237,10 +2237,14 @@ it("reflows hard-wrapped murq_team prose via reflowSegments(joinLines) while pre
     assert.ok(preChunks.length >= 3 && preChunks[0].endsWith("</pre>") && preChunks[1].startsWith("<pre>"), "splitHtmlSafely must balance <pre> across chunks");
 
     const htmlSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "index.html"), "utf8");
-    assert.ok(htmlSrc.includes('data-act="join"') && htmlSrc.includes('data-act="fullscreen"') && htmlSrc.includes('class="fab-toggle"'), "index.html must expose toggle pills, lazy joinLines and web Fullscreen in ≡ menu");
-    assert.ok(css.includes("html.in-tg .safe-top-mask") && css.includes(".sheet:not(.is-game-sheet)") && css.includes(".fab-toggle.is-on") && css.includes(".tag-cloud-wrap"), "style.css must scope TG header padding to in-tg, unify system modals/menu and style corner cloud button");
-    assert.ok(ovSrc.includes('is-game-sheet", kind === "menu" || kind === "inv"'), "overlays.mjs must keep %-menu and inventory in game theme while unifying system sheets");
-    assert.ok(appSrc.includes('classList.toggle("in-tg"') && appSrc.includes("curScreen?.title") && appSrc.includes("onToggleJoin") && appSrc.includes("onToggleFullscreen"), "app.mjs must wire in-tg, gametitle header, joinLines toggle and Fullscreen");
+    assert.ok(htmlSrc.includes("<title>Текстовые игры</title>"), "index.html title must be Текстовые игры");
+    assert.ok(htmlSrc.includes('class="fab-toggles"') && htmlSrc.includes('data-act="join"') && htmlSrc.includes('data-act="fullscreen"') && htmlSrc.includes('class="fab-tgl"'), "index.html must expose compact label-only toggle tray with lazy joinLines and Fullscreen");
+    assert.ok(css.includes("html.in-tg .safe-top-mask") && css.includes(".sheet:not(.is-game-sheet)") && css.includes(".fab-tgl.is-on") && css.includes(".tag-cloud-wrap"), "style.css must scope TG header padding to in-tg, unify system modals/menu, style flat/filled toggles and corner cloud button");
+    assert.match(css, /\.u-btn\.tg-login-btn\s*\{[^}]*width:\s*fit-content;/, "custom Telegram login button must size naturally to fit content");
+    assert.equal(appSrc.includes("u-btn-block tg-login-btn"), false, "custom Telegram login button must not use u-btn-block");
+    assert.ok(libSrc.includes('hTitle.textContent = "Текстовые игры"') && libSrc.includes("Библиотека urq-игр. Поддержка .qst, .qs1, .qs2, .qsz и архивов .zip, .rar, .7z"), "library.mjs must render updated title and subtitle");
+    assert.ok(ovSrc.includes('is-game-sheet", kind === "menu" || kind === "inv"') && ovSrc.includes("function toggleFabMenu()"), "overlays.mjs must keep %-menu/inv in game theme and export toggleFabMenu");
+    assert.ok(appSrc.includes('classList.toggle("in-tg"') && appSrc.includes("curScreen?.title") && appSrc.includes("onToggleJoin") && appSrc.includes("onToggleFullscreen") && appSrc.includes("overlays.toggleFabMenu()"), "app.mjs must wire in-tg, gametitle header, joinLines, Fullscreen and Escape menu toggle");
 });
 
 it("wires Stage E2.2 pointer events (draggable, drag scaling, touch hover skip, click suppression & cancel on clear) in webapp/decor.mjs", async () => {
