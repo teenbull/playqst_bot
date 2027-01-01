@@ -438,7 +438,7 @@ export function createOverlaysController({
     navRow.className = "sheet-row-2";
 
     const bRest = document.createElement("button");
-    bRest.className = "sys-btn";
+    bRest.className = "u-btn u-btn-block";
     bRest.type = "button";
     bRest.textContent = "Заново";
     bRest.addEventListener("click", () => {
@@ -447,7 +447,7 @@ export function createOverlaysController({
     });
 
     const bLib = document.createElement("button");
-    bLib.className = "sys-btn";
+    bLib.className = "u-btn u-btn-block";
     bLib.type = "button";
     bLib.textContent = "Игры";
     bLib.addEventListener("click", () => {
@@ -461,7 +461,7 @@ export function createOverlaysController({
     const nextGame = ending ? resolveNextGame(curGame, ending) : null;
     if (nextGame && (isApiMode() || nextGame.file)) {
       const bNext = document.createElement("button");
-      bNext.className = "sys-btn sys-btn-primary";
+      bNext.className = "u-btn u-btn-block u-btn-primary";
       bNext.type = "button";
       bNext.textContent = `Далее: «${nextGame.title}» →`;
       bNext.addEventListener("click", () => {
@@ -541,7 +541,7 @@ export function createOverlaysController({
 
     const sendBtn = document.createElement("button");
     sendBtn.type = "submit";
-    sendBtn.className = "fb-send";
+    sendBtn.className = "u-btn u-btn-sm u-btn-primary";
     sendBtn.textContent = "Отправить";
     sendBtn.disabled = true;
 

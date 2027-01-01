@@ -1672,4 +1672,22 @@ describe("Stage C (GAME_SETTING_RULES, URQL style delta CSS mapping & FontFace r
       SUB: 64,
     });
 });
+
+it("enforces UI/CSS refactor invariants (unified .u-btn, lowercase urq_dos, theme echo-prefix, no dead markup)", () => {
+    const dosTheme = webappLogic.THEMES.find((t) => t.id === "urq_dos");
+    assert.equal(dosTheme?.label, "urq_dos");
+
+    const html = fs.readFileSync(path.join(ROOT_DIR, "webapp", "index.html"), "utf8");
+    const css = fs.readFileSync(path.join(ROOT_DIR, "webapp", "style.css"), "utf8");
+    const appSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "app.mjs"), "utf8");
+    const ovSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "overlays.mjs"), "utf8");
+
+    assert.equal(html.includes("data-game-only"), false, "dead data-game-only must be removed");
+    assert.equal(css.includes(".sys-btn"), false, "modals must reuse .u-btn instead of .sys-btn");
+    assert.equal(css.includes("--cycle:"), false, "unused --cycle token must be removed");
+    assert.equal(ovSrc.includes("sys-btn"), false, "overlays.mjs must reuse .u-btn");
+    assert.equal(appSrc.includes("style.cssText"), false, "app.mjs must not use inline style.cssText");
+    assert.ok(css.includes('--echo-prefix: "> ";'), "urq_dos must define > echo prefix");
+    assert.ok(css.includes("width: fit-content;"), "fireurq choices must size to widest button");
+});
 });

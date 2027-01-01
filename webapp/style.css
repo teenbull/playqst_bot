@@ -59,13 +59,14 @@
   --panel-bg: #ffffff;
   --panel-border: #e5e7eb;
   --panel-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  --echo-prefix: "→ ";
   --accent: #3b82f6;
+  --accent-fg: #ffffff;
   --sel-bg: #e5e7eb;
   --sel-fg: #111827;
   --caret: #3b82f6;
   --danger: #ef4444;
-  --ok: #48b758;
-  --cycle: #7c3aed;
+  --ok: #1c9a4c;
   --fav: #d97706;
   color-scheme: light;
 }
@@ -98,7 +99,6 @@ html[data-theme="paper"] {
   --caret: #8c4216;
   --danger: #b02424;
   --ok: #2e7d32;
-  --cycle: #9a3412;
   --fav: #b45309;
   color-scheme: light;
 }
@@ -133,7 +133,6 @@ html[data-theme="fireurq"] {
   --caret: #7ea6ff;
   --danger: #d06060;
   --ok: #46c978;
-  --cycle: #7ab8ff;
   --fav: #eab308;
   color-scheme: dark;
 }
@@ -145,6 +144,7 @@ html[data-theme="urq_dos"] {
   --stage-pad-x: clamp(0.45rem, 2.2vw, 1.5rem);
   --line-h: 1.38;
   --radius: 0px;
+  --echo-prefix: "> ";
   --bg: #22252a;
   --fg: #c8cdd2;
   --echo: #80868e;
@@ -166,16 +166,16 @@ html[data-theme="urq_dos"] {
   --panel-bg: #1c1f24;
   --panel-border: #666c74;
   --panel-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
-  --accent: #ffffff;
+  --accent: #a6aaa9;
+  --accent-fg: #1a1d20;
   --sel-bg: #495057;
   --sel-fg: #e6eaee;
   --caret: #c8cdd2;
   --danger: #d06060;
   --ok: #55cc66;
-  --cycle: #7ec8e3;
   --fav: #e6c25a;
   color-scheme: dark;
-  accent-color: #a6aaa9;
+  accent-color: var(--btn-h-bg);
 }
 
 html[data-theme="high_contrast"] {
@@ -203,12 +203,12 @@ html[data-theme="high_contrast"] {
   --panel-border: #ffee00;
   --panel-shadow: 0 0 0 1px #ffee00;
   --accent: #ffee00;
+  --accent-fg: #000000;
   --sel-bg: #ffee00;
   --sel-fg: #000000;
   --caret: #ffee00;
   --danger: #ff5555;
   --ok: #00ff66;
-  --cycle: #00ffff;
   --fav: #ffee00;
   color-scheme: dark;
 }
@@ -251,12 +251,20 @@ body {
   display: none !important;
 }
 
-/* Скрытые скроллбары (чистый экран без полос прокрутки) */
-.stage, .sheet-body {
+/* Скрытые скроллбары (единый список прокручиваемых контейнеров) */
+.stage,
+.sheet-body,
+.u-overflow-wrap.is-overflow,
+.u-canvas-scroll,
+.log.u-canvas-textpane {
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
-.stage::-webkit-scrollbar, .sheet-body::-webkit-scrollbar {
+.stage::-webkit-scrollbar,
+.sheet-body::-webkit-scrollbar,
+.u-overflow-wrap.is-overflow::-webkit-scrollbar,
+.u-canvas-scroll::-webkit-scrollbar,
+.log.u-canvas-textpane::-webkit-scrollbar {
   display: none;
 }
 
@@ -309,6 +317,10 @@ html[data-theme="urq_dos"] .log {
   margin: 0.45rem 0 0;
 }
 
+.u-echo::before {
+  content: var(--echo-prefix, "→ ");
+}
+
 .u-line {
   white-space: pre-wrap;
   margin-bottom: var(--urq-line-gap, 0px);
@@ -336,12 +348,6 @@ html.clip-long .u-line:not(.u-has-links) {
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.u-overflow-wrap.is-overflow::-webkit-scrollbar {
-  display: none;
 }
 
 .u-overflow-wrap.is-overflow.is-fitted {
@@ -412,18 +418,14 @@ html.clip-long .u-overflow-wrap.is-overflow .u-line {
 
 html[data-theme="urq_dos"] .u-link {
   text-decoration: none;
-}
-
-html[data-theme="urq_dos"] .u-link:hover,
-html[data-theme="urq_dos"] .u-link:focus-visible {
-  font-weight: 700;
+  transition: none;
 }
 
 .u-link-old {
   color: var(--echo);
 }
 
-/* Кнопки действий */
+/* Единая кнопка (.u-btn) для выборов, модалок, инвентаря и форм */
 .u-choices {
   display: flex;
   flex-wrap: wrap;
@@ -457,6 +459,30 @@ html[data-theme="urq_dos"] .u-link:focus-visible {
   transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
+.u-btn-block {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+}
+
+.u-btn-sm {
+  flex-shrink: 0;
+  padding: 0.42rem 0.88rem;
+  font-size: 0.84rem;
+}
+
+.u-btn-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+.u-btn-block.u-btn-primary {
+  background: var(--btn-bg);
+  color: var(--accent);
+}
+
 .u-btn.is-focused {
   background: var(--btn-f-bg, var(--btn-h-bg));
   border-color: var(--btn-f-border, var(--btn-h-border));
@@ -464,7 +490,8 @@ html[data-theme="urq_dos"] .u-link:focus-visible {
   box-shadow: var(--btn-f-shadow, var(--btn-shadow-h));
 }
 
-.u-btn:hover, .u-btn:focus-visible {
+.u-btn:hover:not(:disabled),
+.u-btn:focus-visible:not(:disabled) {
   background: var(--btn-h-bg);
   border-color: var(--btn-h-border);
   color: var(--btn-h-fg);
@@ -472,35 +499,49 @@ html[data-theme="urq_dos"] .u-link:focus-visible {
   outline: none;
 }
 
+.u-btn-sm.u-btn-primary:hover:not(:disabled),
+.u-btn-sm.u-btn-primary:focus-visible:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+  opacity: 0.9;
+}
+
+.u-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.u-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.u-btn-key {
+  font-family: var(--font-mono);
+  font-size: 0.78em;
+  color: var(--muted);
+  opacity: 0.75;
+}
+
 html[data-theme="jurq"] .u-link {
   color: inherit;
   text-decoration: none;
-  border-bottom: 1px dotted #9ca3af;
+  border-bottom: 1px dotted var(--btn-h-border);
   border-radius: 0.25rem;
 }
 
 html[data-theme="jurq"] .u-link:hover,
 html[data-theme="jurq"] .u-link:focus-visible {
   border-bottom-color: transparent;
-  background: #ffe288;
-  color: #1f2937;
+  background: var(--link-h-bg);
+  color: var(--link-h);
   filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.1));
 }
 
-html[data-theme="jurq"] .done-toggle.is-done .done-badge {
-  border-color: #48b758;
-  background: #dcfce7;
-  color: #1c9a4c;
-}
-
-html[data-theme="jurq"] .done-toggle.is-done .done-toggle-hint {
-  color: #1c9a4c;
-}
-
 html[data-theme="jurq"] .fb-kind.is-active {
-  background: #f3f4f6;
-  border-color: #d1d5db;
-  color: #111827;
+  background: var(--btn-h-bg);
+  border-color: var(--btn-h-border);
+  color: var(--btn-h-fg);
 }
 
 html[data-theme="jurq"] .u-choices {
@@ -515,7 +556,7 @@ html[data-theme="paper"] .u-choices .u-btn {
   text-align: center;
 }
 
-html[data-theme="jurq"] .u-btn {
+html[data-theme="jurq"] .u-choices .u-btn {
   padding: 0.75rem 1rem;
   font-size: calc(1rem * var(--font-scale));
   box-shadow: none;
@@ -523,9 +564,9 @@ html[data-theme="jurq"] .u-btn {
   transition: all 0.2s ease-out;
 }
 
-html[data-theme="jurq"] .u-btn.is-focused,
-html[data-theme="jurq"] .u-btn:hover,
-html[data-theme="jurq"] .u-btn:focus-visible {
+html[data-theme="jurq"] .u-choices .u-btn.is-focused,
+html[data-theme="jurq"] .u-choices .u-btn:hover,
+html[data-theme="jurq"] .u-choices .u-btn:focus-visible {
   background: var(--btn-f-bg);
   border-color: var(--btn-f-border);
   color: var(--btn-h-fg);
@@ -533,48 +574,46 @@ html[data-theme="jurq"] .u-btn:focus-visible {
   filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.1));
 }
 
-html[data-theme="jurq"] .u-btn:hover {
+html[data-theme="jurq"] .u-choices .u-btn:hover {
   transform: translateY(-2px);
 }
 
-.u-btn:active {
-  transform: translateY(1px);
+/* FireURQ: пилюли 999px, ширина колонки по самой широкой кнопке, текст по центру */
+html[data-theme="fireurq"] .u-choices {
+  flex-direction: column;
+  align-items: stretch;
+  width: fit-content;
+  max-width: 100%;
+  gap: 0.4rem;
+}
+html[data-theme="fireurq"] .u-choices[data-align="center"] { margin-inline: auto; }
+html[data-theme="fireurq"] .u-choices[data-align="right"] { margin-left: auto; }
+html[data-theme="fireurq"] .u-choices:not([data-txt-align]) .u-btn {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+}
+html[data-theme="fireurq"] .u-btn {
+  border-radius: 999px;
+  padding-left: 1.15rem;
+  padding-right: 1.15rem;
 }
 
-.u-btn-key {
-  font-family: var(--font-mono);
-  font-size: 0.78em;
-  color: var(--muted);
-  opacity: 0.75;
-}
-
-/* Классическая раскладка кнопок (FireURQ с пилюлями 999px и Высокий контраст) */
-html[data-theme="fireurq"] .u-choices,
+/* Высокий контраст (A11Y) */
 html[data-theme="high_contrast"] .u-choices {
   flex-direction: column;
   gap: 0.4rem;
 }
-html[data-theme="fireurq"] .u-btn,
-html[data-theme="high_contrast"] .u-btn {
+html[data-theme="high_contrast"] .u-choices .u-btn {
   width: 100%;
   justify-content: flex-start;
-}
-html[data-theme="fireurq"] .u-btn,
-html[data-theme="fireurq"] .sys-btn,
-html[data-theme="fireurq"] .fb-send {
-  border-radius: 999px;
-  padding-left: 1.15rem;
-  padding-right: 1.15rem;
 }
 html[data-theme="high_contrast"] .u-link {
   text-decoration: underline;
   text-decoration-style: solid;
 }
-html[data-theme="high_contrast"] .fb-send {
-  color: #000000;
-}
 
-/* DOS раскладка кнопок (точно как в jurq ascii.css: padding 0 0.5em, выделение .is-focused) */
+/* urq_dos: мгновенная инверсия без мерцания (нет transition, нет скачка font-weight, нет конфликта :hover и .is-focused) */
 html[data-theme="urq_dos"] .u-choices {
   flex-direction: column;
   align-items: flex-start;
@@ -582,30 +621,35 @@ html[data-theme="urq_dos"] .u-choices {
   margin-top: 1em;
 }
 html[data-theme="urq_dos"] .u-btn {
+  transition: none;
+  font-weight: 400;
+}
+html[data-theme="urq_dos"] .u-choices .u-btn {
   padding: 0.05em 0.5em;
   margin: 0;
   border: 0;
-  border-radius: 0;
   background: transparent;
   color: var(--btn-fg);
   font-family: var(--font-mono);
   font-size: inherit;
   line-height: 1.3;
-  font-weight: 400;
 }
-html[data-theme="urq_dos"] .u-btn:hover,
-html[data-theme="urq_dos"] .u-btn:focus-visible,
-html[data-theme="urq_dos"] .u-btn.is-focused {
+html[data-theme="urq_dos"] .u-choices .u-btn:hover {
+  background: transparent;
+  color: var(--btn-fg);
+  box-shadow: none;
+}
+html[data-theme="urq_dos"] .u-choices .u-btn.is-focused,
+html[data-theme="urq_dos"] .u-choices .u-btn:focus-visible {
   background: var(--btn-h-bg);
   color: var(--btn-h-fg);
-  font-weight: 700;
   transform: none;
 }
 html[data-theme="urq_dos"] .u-btn:active {
   transform: none;
 }
-html[data-theme="urq_dos"] .u-btn:hover .u-btn-key,
-html[data-theme="urq_dos"] .u-btn.is-focused .u-btn-key {
+html[data-theme="urq_dos"] .u-choices .u-btn.is-focused .u-btn-key,
+html[data-theme="urq_dos"] .u-choices .u-btn:focus-visible .u-btn-key {
   color: var(--btn-h-fg);
 }
 
@@ -714,6 +758,21 @@ html[data-theme="urq_dos"] .u-input:focus {
   height: auto;
   margin: 0.75rem auto;
   border-radius: var(--radius);
+}
+
+.u-img-crop {
+  display: inline-block;
+  overflow: hidden;
+  max-width: 100%;
+  vertical-align: middle;
+  border-radius: var(--radius);
+}
+
+.u-img-crop > .u-img {
+  display: block;
+  max-width: none;
+  margin: 0;
+  border-radius: 0;
 }
 
 .u-img[data-align="left"],
@@ -1079,12 +1138,6 @@ html[data-theme="urq_dos"] .u-input:focus {
   gap: 0.45rem;
 }
 
-.sys-btn-primary {
-  border-color: var(--accent);
-  color: var(--accent);
-  font-weight: 600;
-}
-
 .done-toggle {
   display: flex;
   align-items: center;
@@ -1299,29 +1352,6 @@ html[data-theme="urq_dos"] .u-input:focus {
   white-space: nowrap;
 }
 
-.fb-send {
-  flex-shrink: 0;
-  padding: 0.42rem 0.88rem;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--accent);
-  color: #ffffff;
-  font-family: var(--font-ui);
-  font-size: 0.84rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: opacity 0.12s ease, transform 0.12s ease;
-}
-
-.fb-send:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.fb-send:active:not(:disabled) {
-  transform: scale(0.95);
-}
-
 .fb-status {
   font-size: 0.8rem;
   line-height: 1.35;
@@ -1338,32 +1368,6 @@ html[data-theme="urq_dos"] .u-input:focus {
 
 .fb-status.is-err {
   color: var(--danger);
-}
-
-.sys-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  padding: 0.62rem 0.9rem;
-  border: 1px solid var(--btn-border);
-  border-radius: var(--radius);
-  background: var(--btn-bg);
-  box-shadow: var(--btn-shadow, none);
-  color: var(--btn-fg);
-  font-family: var(--font-ui);
-  font-size: 0.94rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
-}
-
-.sys-btn:hover, .sys-btn:focus-visible {
-  background: var(--btn-h-bg);
-  border-color: var(--btn-h-border);
-  color: var(--btn-h-fg);
-  box-shadow: var(--btn-shadow-h, none);
-  outline: none;
 }
 
 /* Верхняя шапка с названием по центру между кнопками TG; в игре клик открывает модалку */
@@ -1711,8 +1715,9 @@ html.in-library {
   --btn-h-border: #3c434f;
   --btn-h-fg: #ffffff;
   --accent: #ffffff;
+  --accent-fg: #1a1c1f;
   --ok: #22c55e;
-  --fav: #f3f4f6;
+  --fav: #ef4444;
   --danger: #f87171;
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --stage-pad-x: clamp(0.9rem, 3.5vw, 1.8rem);
@@ -1747,7 +1752,7 @@ html.in-library .stage {
 
 .game-row:not(.is-disabled):hover,
 .game-row:not(.is-disabled):focus-within {
-  background: rgba(255, 255, 255, 0.03);
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
 }
 
 .game-row-main {
@@ -1973,7 +1978,7 @@ html.in-library .stage {
 .lib-icon-btn:focus-visible,
 .lib-icon-btn.is-active {
   color: var(--fg);
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
   outline: none;
 }
 
@@ -2008,23 +2013,8 @@ html.in-library .stage {
 }
 
 .lib-drawer-go {
-  flex-shrink: 0;
   padding: 0.35rem 0.7rem;
-  border: 1px solid var(--btn-border);
-  border-radius: 6px;
-  background: var(--btn-bg);
-  color: var(--fg);
   font-size: 0.9rem;
-  cursor: pointer;
-}
-
-.lib-drawer-go:hover:not(:disabled) {
-  background: var(--btn-h-bg);
-}
-
-.lib-drawer-go:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 
 .lib-resume {
@@ -2078,6 +2068,7 @@ html.in-library .stage {
 .lib-tabs {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 0.25rem 1.05rem;
   border-bottom: 1px solid color-mix(in srgb, var(--panel-border) 65%, transparent);
   padding-bottom: 0.1rem;
@@ -2201,33 +2192,29 @@ html[data-theme="urq_dos"] .inv-name {
   color: var(--muted);
 }
 
-html[data-theme="urq_dos"] .sys-btn {
+html[data-theme="urq_dos"] .sheet .u-btn {
   border: 1px solid color-mix(in srgb, var(--panel-border) 75%, transparent);
   background: color-mix(in srgb, var(--fg) 7%, transparent);
-  justify-content: center;
   padding: 0.42em 0.65em;
-  font-weight: 500;
   color: var(--btn-fg);
 }
 
-html[data-theme="urq_dos"] .sys-btn:hover,
-html[data-theme="urq_dos"] .sys-btn:focus-visible {
+html[data-theme="urq_dos"] .sheet .u-btn.u-btn-sm.u-btn-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+html[data-theme="urq_dos"] .sheet .u-btn:hover:not(:disabled),
+html[data-theme="urq_dos"] .sheet .u-btn:focus-visible:not(:disabled) {
   background: var(--btn-h-bg);
   border-color: var(--btn-h-bg);
   color: var(--btn-h-fg);
-  font-weight: 700;
 }
 
 html[data-theme="urq_dos"] .fab-mini {
   border: 0;
   padding: calc(0.2em * var(--font-scale)) calc(0.5em * var(--font-scale));
-}
-
-html[data-theme="urq_dos"] .done-toggle {
-  border: 0;
-  padding: 0.35em 0.1em;
-  border-radius: 0;
-  background: transparent;
 }
 
 html[data-theme="urq_dos"] .done-badge {
@@ -2255,13 +2242,6 @@ html[data-theme="urq_dos"] .fb-input {
   font-family: var(--font-mono);
 }
 
-html[data-theme="urq_dos"] .fb-send {
-  border: 0;
-  border-radius: 0;
-  background: var(--btn-h-bg);
-  color: var(--btn-h-fg);
-}
-
 /* HUD замеров скорости (?bench=1) */
 .bench {
   position: fixed;
@@ -2271,7 +2251,7 @@ html[data-theme="urq_dos"] .fb-send {
   padding: 0.25rem 0.5rem;
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.72);
-  color: #a7f3d0;
+  color: var(--ok);
   font-family: var(--font-mono);
   font-size: 11px;
   pointer-events: none;
@@ -2468,12 +2448,6 @@ html.show-topbar .stage.is-decor-canvas {
   justify-content: safe center;
   align-items: safe center;
   overscroll-behavior: contain;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.u-canvas-scroll::-webkit-scrollbar {
-  display: none;
 }
 
 .u-canvas-sizer {
@@ -2497,12 +2471,6 @@ html.show-topbar .stage.is-decor-canvas {
   overflow-x: hidden;
   z-index: 2;
   font-size: calc(1.0625rem * var(--font-scale));
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.log.u-canvas-textpane::-webkit-scrollbar {
-  display: none;
 }
 
 .log.u-canvas-textpane.u-textpane-hidden {

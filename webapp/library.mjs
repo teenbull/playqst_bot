@@ -432,7 +432,7 @@ export function createLibraryController({
 
       const goBtn = document.createElement("button");
       goBtn.type = "submit";
-      goBtn.className = "lib-drawer-go";
+      goBtn.className = "u-btn u-btn-sm lib-drawer-go";
       goBtn.textContent = "→";
       goBtn.title = "Открыть";
       goBtn.disabled = openBusy;

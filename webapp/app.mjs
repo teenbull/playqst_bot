@@ -599,7 +599,7 @@ function applyPrefs(themeOverride = "") {
   if (elMiIndent) elMiIndent.textContent = prefs.indent ? "Вкл" : "Выкл";
   if (elMiClip) elMiClip.textContent = prefs.clipLong ? "Вкл" : "Выкл";
   if (libraryOpen) {
-    syncTelegramChromeColor("#111315");
+    syncTelegramChromeColor("#1a1c1f");
   } else if (curScreen?.style) {
     applyUrqlStyleDelta(curScreen.style);
   } else if (info?.bg) {
@@ -761,11 +761,9 @@ function createImageEl(rel, imgRect = null, { align = "", alpha = 0 } = {}) {
     const [ix, iy, iw, ih] = imgRect;
     const crop = document.createElement("div");
     crop.className = "u-img-crop";
-    crop.style.cssText =
-      `display:inline-block;overflow:hidden;max-width:100%;width:${iw}px;height:${ih}px;` +
-      "vertical-align:middle;border-radius:var(--radius);";
-    img.style.cssText =
-      `display:block;max-width:none;margin:0;border-radius:0;transform:translate(${-ix}px,${-iy}px);`;
+    crop.style.width = `${iw}px`;
+    crop.style.height = `${ih}px`;
+    img.style.transform = `translate(${-ix}px,${-iy}px)`;
     crop.appendChild(img);
     outEl = crop;
   }
@@ -1005,7 +1003,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
       const prevTurn = elLog.lastElementChild;
       const echo = document.createElement("div");
       echo.className = "u-echo";
-      echo.textContent = `→ ${echoText}`;
+      echo.textContent = echoText;
       if (prevTurn) prevTurn.appendChild(echo);
       else elLog.appendChild(echo);
     }
