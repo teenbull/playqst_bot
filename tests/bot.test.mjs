@@ -1087,7 +1087,7 @@ describe("Audit fixes (contract, initData HMAC, SSRF/encoding, toggleDone & paus
     assert.deepEqual(geroj?.autofit, ["begin"]);
     assert.equal(murq?.clipLong, true);
     assert.deepEqual(murq?.joinLines, { default: 65, value: false, locs: ["выход", "отрисовать_карту", "автор"] });
-    assert.equal(mines?.overflow, true);
+    assert.equal(mines?.overflow, false);
   });
 
   it("imports every exported logic/storage function called directly by webapp/app.mjs and webapp/overlays.mjs", () => {

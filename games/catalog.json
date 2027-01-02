@@ -500,7 +500,6 @@
       "chat": false,
       "theme": "urq_dos",
       "monospace": true,
-      "overflow": true,
       "features": ["links_grid", "input", "audio"],
       "hooks": {
         "win": {

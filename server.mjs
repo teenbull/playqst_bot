@@ -824,7 +824,7 @@ const server = http.createServer(async (req, res) => {
 
       if (isReadMethod) {
         const rel = subPath || "index.html";
-        const cc = rel.startsWith("fonts/") ? "public, max-age=604800" : "no-cache";
+        const cc = rel.startsWith("fonts/") ? "public, max-age=604800" : "no-store, must-revalidate";
         return serveStaticFile(req, res, WEBAPP_DIR, rel, cc, headOnly);
       }
       return sendJson(res, 405, { ok: false, error: "method_not_allowed" });
