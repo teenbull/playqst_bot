@@ -2084,9 +2084,39 @@ function doStep(fn, optsOrEcho = "") {
 
 /* ===================== Оверлеи, пилюля и меню (webapp/overlays.mjs) ===================== */
 
+function buildViewUrl(game = null) {
+  const nextUrl = new URL(location.href);
+  if (!game || game.isLocal) nextUrl.searchParams.delete("game");
+  else nextUrl.searchParams.set("game", game.id);
+  return nextUrl;
+}
+
+function syncBrowserHistory(view, game = null, { push = false } = {}) {
+  if (tgInitData || typeof history === "undefined") return;
+  try {
+    const nextUrl = buildViewUrl(view === "game" ? game : null);
+    if (view === "game") {
+      const state = {
+        playqstView: "game",
+        gameId: game?.isLocal ? "" : (game?.id || ""),
+        fromLibrary: Boolean(history.state?.fromLibrary || push),
+      };
+      if (push && history.state?.playqstView !== "game") {
+        history.pushState(state, "", nextUrl);
+      } else {
+        history.replaceState(state, "", nextUrl);
+      }
+    } else {
+      history.replaceState({ playqstView: "library" }, "", nextUrl);
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 function syncBackButton() {
   if (!tg || !tgInitData) return;
-  const needBack = Boolean(overlays.getSheetKind()) || (libraryOpen && Boolean(curGame && sess));
+  const needBack = Boolean(overlays.getSheetKind()) || (!libraryOpen && Boolean(curGame));
   if (needBack) tg.BackButton?.show?.();
   else tg.BackButton?.hide?.();
 }
@@ -2432,14 +2462,14 @@ function prepareGameSwitch() {
   syncBackButton();
 }
 
-function launchGameFromLibrary(g) {
+function launchGameFromLibrary(g, { fromPopstate = false } = {}) {
   if (!g) return;
   if (curGame && curGame.id === g.id && sess) {
-    hideLibrary();
+    hideLibrary({ fromPopstate });
     return;
   }
   prepareGameSwitch();
-  startGame(g).catch((err) => {
+  startGame(g, { fromPopstate }).catch((err) => {
     console.error("[playqst-web] startGame error:", err);
     if (!sess) curGame = null;
     elLog.innerHTML = "";
@@ -2464,7 +2494,7 @@ function resumePendingTimers() {
   }
 }
 
-function showLibrary() {
+function showLibrary({ fromPopstate = false } = {}) {
   startGameSeq++;
   clearTimers();
   clearScreenFx();
@@ -2487,9 +2517,16 @@ function showLibrary() {
   syncBtnLayoutUI();
   syncInventoryUI();
   syncBackButton();
+  if (!fromPopstate && !tgInitData && typeof history !== "undefined") {
+    if (history.state?.playqstView === "game" && history.state?.fromLibrary) {
+      history.back();
+    } else {
+      syncBrowserHistory("library");
+    }
+  }
 }
 
-function hideLibrary() {
+function hideLibrary({ fromPopstate = false } = {}) {
   libraryOpen = false;
   applyPrefs();
   elLibrary.classList.add("hidden");
@@ -2502,6 +2539,9 @@ function hideLibrary() {
   syncTopBarTitle();
   syncInventoryUI();
   syncBackButton();
+  if (!fromPopstate) {
+    syncBrowserHistory("game", curGame, { push: true });
+  }
 }
 
 /* ===================== Загрузка ядра и запуск игры ===================== */
@@ -2544,7 +2584,7 @@ async function fetchInitialSave(gameId) {
   return readLocalSave(gameId);
 }
 
-async function startGame(game, { fresh = false, preloadedBytes = null, virtualFile = "", entry = "", questSha256 = "" } = {}) {
+async function startGame(game, { fresh = false, preloadedBytes = null, virtualFile = "", entry = "", questSha256 = "", fromPopstate = false } = {}) {
   const reuseLocalBytes = !preloadedBytes && Boolean(game?.isLocal) && curGame && curGame.id === game.id && curBytes;
   const directBytes = preloadedBytes || (reuseLocalBytes ? curBytes : null);
   if (!game || (!directBytes && !apiMode && !game.file)) return;
@@ -2598,15 +2638,17 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
   overlays.setToolsOpen(false);
   document.title = game.title || "Текстовые игры";
   syncTopBarTitle();
+  syncBackButton();
 
-  // Обновляем ?game= в адресной строке для быстрого F5 (кроме локальных/разовых файлов)
-  try {
-    const nextUrl = new URL(location.href);
-    if (game.isLocal) nextUrl.searchParams.delete("game");
-    else nextUrl.searchParams.set("game", game.id);
-    history.replaceState(null, "", nextUrl);
-  } catch {
-    /* ignore */
+  // Обновляем ?game= в адресной строке и историю браузера для кнопки «Назад» в каталог
+  if (tgInitData) {
+    try {
+      history.replaceState(null, "", buildViewUrl(game));
+    } catch {
+      /* ignore */
+    }
+  } else if (!fromPopstate) {
+    syncBrowserHistory("game", game, { push: true });
   }
 
   // Применяем единые игровые настройки (theme, cols, fontScale, indent) из GAME_SETTING_RULES
@@ -3415,11 +3457,32 @@ async function boot() {
       window.addEventListener("resize", syncTelegramSafeArea);
       tg.BackButton?.onClick?.(() => {
         if (!elSheet.classList.contains("hidden")) closeSheet(true);
-        else if (libraryOpen && curGame && sess) hideLibrary();
+        else if (elFabMenu && !elFabMenu.classList.contains("hidden")) closeFabMenu(true);
+        else if (!libraryOpen) showLibrary();
       });
     } catch {
       /* ignore */
     }
+  } else {
+    window.addEventListener("popstate", (ev) => {
+      const st = ev.state;
+      if (st?.playqstView === "game") {
+        if (libraryOpen) {
+          if (curGame && sess && (!st.gameId || curGame.id === st.gameId)) {
+            hideLibrary({ fromPopstate: true });
+          } else if (st.gameId && catalog) {
+            const games = (catalog.games || []).filter((g) => !g.disabled);
+            const userGames = Array.isArray(catalog.userQuests) ? catalog.userQuests : [];
+            const found = games.find((g) => g.id === st.gameId) || userGames.find((g) => g.id === st.gameId);
+            if (found) launchGameFromLibrary(found, { fromPopstate: true });
+          }
+        }
+        return;
+      }
+      if (!libraryOpen) {
+        showLibrary({ fromPopstate: true });
+      }
+    });
   }
   applyPrefs();
 
@@ -3472,6 +3535,9 @@ async function boot() {
       ? (games.find((g) => g.id === wanted && (apiMode || g.file)) || userGames.find((g) => g.id === wanted))
       : null;
     if (target) {
+      if (!tgInitData && history.state?.playqstView !== "game") {
+        syncBrowserHistory("library");
+      }
       await startGame(target);
     } else {
       showLibrary();

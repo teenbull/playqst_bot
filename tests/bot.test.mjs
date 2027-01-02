@@ -3273,5 +3273,18 @@ it("enforces landscape safe-area fit-w subtraction, responsive grid3/pill cap, c
   assert.equal(srvSrc.includes('subPath === "api/auth/telegram"'), false, "unused legacy POST /api/auth/telegram must be removed");
   assert.equal(typeof botImport.resolveQuestFromUrl, "function", "bot_import.mjs must export shared resolveQuestFromUrl()");
   assert.ok(botAppSrc.includes("resolveQuestFromUrl(") && botMiniSrc.includes("resolveQuestFromUrl("), "bot_app.mjs and bot_miniapp.mjs must share resolveQuestFromUrl()");
+
+  assert.ok(
+    appSrc.includes("(!libraryOpen && Boolean(curGame))") &&
+    appSrc.includes("else if (!libraryOpen) showLibrary();") &&
+    appSrc.includes('window.addEventListener("popstate"') &&
+    appSrc.includes("function syncBrowserHistory("),
+    "Back button in Telegram Mini App and browser must return from game to catalog"
+  );
+  assert.match(
+    css,
+    /html\[data-theme="jurq"\] \.log \.u-btn,\s*html\[data-theme="jurq"\] \.sheet\.is-game-sheet \.u-btn\s*\{[^}]*filter:\s*drop-shadow\(0 1px 2px rgba\(0, 0, 0, 0\.06\)\);/,
+    "jURQ default buttons (enabled & disabled) must have subtle resting drop-shadow smaller than hover"
+  );
 });
 });
