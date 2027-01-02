@@ -17,8 +17,8 @@ Telegram-бот и встроенный **Telegram Mini App** (клиентск�
   - `bot_uploads.mjs` — `config.json` (hot-reload по `mtime`), кэш пользовательских файлов (`data/uploads/`) и content-addressed кэш каталога (`data/catalog_cache/` с проверкой SHA-256).
   - `bot_import.mjs` — импорт по HTTP/HTTPS (SSRF-защита, парсинг ссылок с HTML-страниц) и безопасная перепаковка `.rar` / `.7z` / `.zip` в `.qsz` (с выбором `entry` и поддержкой CP866-имён).
   - `bot_audit.mjs` — изолированный журнал прохождений (схема v2: `data/audit/global.sqlite`, отдельные базы на каждую игру `data/audit/games/<id>.sqlite` с `think_ms`/`active_ms`/`sessions_count`/`client_run_key` и пакетным `recordBatch()`, gzip-версии квестов в `blobs/`, заметки `✍` и `/admin` / `/bug`).
-  - `tests/bot.test.mjs` — zero-deps unit-тесты на `node:test` (59 тестов: бэкенд-модули, Mini App API, веб-авторизация, ручные слоты 1–7, импорт файлов/URL, `/api/asset/` с `Range 206` и `.mid -> .mp3`, синхронизация `user_marks`, журнал прохождений, SSRF/HMAC, `webapp/logic.mjs`, `storage.mjs`, `overlays.mjs`, `assets.mjs`, `audio.mjs`, `fx.mjs` и `decor.mjs`).
-- **Слой Mini App (`Z:\vps\playqst_bot\webapp\`):** чистые HTML/CSS/ESM без сборщиков (`index.html`, `style.css`, `app.mjs`, `logic.mjs`, `storage.mjs`, `library.mjs`, `overlays.mjs`, `assets.mjs`, ленивые `audio.mjs`, `fx.mjs` и `decor.mjs`, `fonts/JetBrainsMono-*.woff2`), запускает клиентский `fireurq_core_wasm.wasm` и делит сохранения, отметки `user_marks` и журнал прохождений с чат-ботом через `/playqst/api/*` (единая раздача на `/` и `/playqst/`).
+  - `tests/bot.test.mjs` — zero-deps unit-тесты на `node:test` (63 теста: бэкенд-модули, Mini App API, веб-авторизация, ручные слоты 1–7, импорт файлов/URL и `x-quest-entry`, `/api/asset/` с `Range 206` и `.mid -> .mp3`, синхронизация `user_marks`, журнал прохождений, SSRF/HMAC, `webapp/logic.mjs`, `storage.mjs`, `overlays.mjs`, `assets.mjs`, `audio.mjs`, `fx.mjs` и `decor.mjs`).
+- **Слой Mini App (`Z:\vps\playqst_bot\webapp\`):** чистые HTML/CSS/ESM без сборщиков (`index.html`, `style.css`, `app.mjs`, `logic.mjs`, `storage.mjs`, `library.mjs`, `overlays.mjs`, `assets.mjs`, ленивые `audio.mjs`, `fx.mjs` + `lib/confetti.browser.min.js`, `decor.mjs`, `fonts/JetBrainsMono-*.woff2`), запускает клиентский `fireurq_core_wasm.wasm` и делит сохранения, отметки `user_marks` и журнал прохождений с чат-ботом через `/playqst/api/*` (единая раздача на `/` и `/playqst/`).
 - **Слой движка (`Z:\fireurq-sdl\`):** ядро URQL на C11 и headless WASM-сборка. Артефакты WASM выгружаются CI (`deploy-vps.yml`) отдельно в `/srv/bots/playqst_bot/deploy/wasm/`. Баги парсера/ВМ/разметки исправляются в `fireurq-sdl`, а не костылями в боте.
 - **Среда выполнения на VPS (`/srv/bots/playqst_bot`):**
   - Сервис: `systemd` (`playqst-bot`) за `Caddy` (`/webhook/playqst` и `/playqst/*`).
@@ -64,7 +64,10 @@ Telegram-бот и встроенный **Telegram Mini App** (клиентск�
   - Только контент/конфиг/Mini App (без рестарта): `python sync_vps.py --content` (`sync_content.bat`) или `git push` изменений в `games/**`, `webapp/**`, `config.json`.
   - Код + контент + smoke-тест + рестарт: `python sync_vps.py` или `git push` изменений `*.mjs` (`.github/workflows/deploy.yml`).
   - Обязательная проверка: `smokeTestAllGames()`, `systemctl is-active playqst-bot`, `http://127.0.0.1:8081/healthz`.
-- **Гигиена:** устаревшие файлы переносятся в `_archive/` без деструктивного удаления; после завершённых изменений обновляются `CHANGELOG.md` и `TODO.md`.
+- **Гигиена и честность реализации:**
+  - Никогда не подменять втихую эталонные механики, эффекты или библиотеки (например, из `Z:\jurq\`) упрощёнными самописными аналогами под тем же именем — о любом упрощении, визуальном отличии или замене зависимости (например, Web Animations API вместо GSAP) сообщать прямо.
+  - Не переносить неиспользуемые эффекты и функции «про запас»; для параметризуемых эффектов (таких как `confetti`) использовать декларативные `options` в `games/catalog.json` вместо хардкод-пресетов.
+  - Устаревшие файлы переносятся в `_archive/` без деструктивного удаления; после завершённых изменений обновляются `CHANGELOG.md`, `TODO.md` и `README.md`.
 
 
 ## 4. Гайдлайн по написанию UI/CSS (Hybrid Utility-First)

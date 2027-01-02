@@ -219,8 +219,36 @@ export function sliceCatalogPage(items, limit = 100) {
   };
 }
 
-export const VALID_FX_NAMES = Object.freeze(["firework", "celebration", "blast", "colorburst", "wave", "boom", "earthquake", "flash", "sparks", "pulse"]);
+export const VALID_FX_NAMES = Object.freeze(["confetti", "firework", "boom", "sparks"]);
 const VALID_FX_SET = new Set(VALID_FX_NAMES);
+
+const CONFETTI_NUM_KEYS = new Set([
+  "particleCount", "angle", "spread", "startVelocity", "decay", "gravity", "drift", "ticks", "scalar",
+]);
+
+function sanitizeFxOptions(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (CONFETTI_NUM_KEYS.has(k) && typeof v === "number" && Number.isFinite(v)) {
+      out[k] = v;
+    } else if (k === "flat" && typeof v === "boolean") {
+      out.flat = v;
+    } else if (k === "colors" && Array.isArray(v)) {
+      const cols = v.filter((c) => typeof c === "string" && c.trim()).map((c) => c.trim()).slice(0, 16);
+      if (cols.length) out.colors = cols;
+    } else if (k === "shapes" && Array.isArray(v)) {
+      const sh = v.filter((s) => s === "square" || s === "circle" || s === "star");
+      if (sh.length) out.shapes = sh;
+    } else if (k === "origin" && v && typeof v === "object" && !Array.isArray(v)) {
+      const orig = {};
+      if (typeof v.x === "number" && Number.isFinite(v.x)) orig.x = v.x;
+      if (typeof v.y === "number" && Number.isFinite(v.y)) orig.y = v.y;
+      if (Object.keys(orig).length) out.origin = orig;
+    }
+  }
+  return Object.keys(out).length ? out : null;
+}
 
 function collectRawHookEffects(game, screen) {
   const raw = [];
@@ -255,13 +283,18 @@ export function extractScreenEffects(game, screen) {
     if (!item || typeof item !== "object") continue;
     if (item.type && String(item.type).trim().toLowerCase() !== "fx") continue;
     const name = String(item.name || item.fx || "").trim().toLowerCase();
-    if (!name || !VALID_FX_SET.has(name) || seen.has(name)) continue;
+    if (!name || !VALID_FX_SET.has(name)) continue;
+    if (name !== "confetti" && seen.has(name)) continue;
     seen.add(name);
     const opts = item.options && typeof item.options === "object" ? item.options : null;
     const entry = { name };
+    const cleanOpts = sanitizeFxOptions(opts);
+    if (cleanOpts) entry.options = cleanOpts;
     const dur = item.duration ?? opts?.duration;
     const inten = item.intensity ?? opts?.intensity ?? item.strength ?? opts?.strength;
-    const cnt = item.count ?? opts?.count ?? item.particleCount ?? opts?.particleCount;
+    const cnt = name === "confetti"
+      ? item.count
+      : (item.count ?? opts?.count ?? item.particleCount ?? opts?.particleCount);
     const col = item.color ?? opts?.color;
     if (typeof dur === "number" && dur > 0) entry.duration = dur;
     if (typeof inten === "number" && inten > 0) entry.intensity = inten;

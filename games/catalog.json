@@ -505,7 +505,7 @@
       "hooks": {
         "win": {
           "effects": [
-            { "type": "fx", "name": "blast" },
+            { "type": "fx", "name": "confetti", "options": { "particleCount": 150, "spread": 100, "origin": { "y": 0.6 } } },
             { "type": "sfx", "src": "win.mp3" }
           ]
         },

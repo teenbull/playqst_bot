@@ -1,5 +1,20 @@
 # История изменений playqst_bot
 
+## 2027-01-02 — Явный `entry` и выбор `.qst` в архивах, тоггл фокуса, шрифт до 300%, меню на мобильном и оригинальные эффекты jURQ
+- **Прямая отдача одиночных `.qst`, явный `x-quest-entry` и диалог выбора файла в архиве (`bot_catalog.mjs`, `bot_import.mjs`, `bot_miniapp.mjs`, `bot_app.mjs`, `server.mjs`, `webapp/app.mjs`):**
+  - В `loadQuestPackage()` исключены лишняя упаковка одиночных `.qst` без `%include`/ресурсов и служебные файлы (`config.yaml`/`config.yml`/`*.lint.md`): `mines3.qst` и `grunk_eng.qst` отдаются с диска напрямую без виртуального `.qsz`.
+  - Проброшен явный заголовок `x-quest-entry` и параметр `entry` в `sess.loadQuest(vname, bytes, entry)` (в паре с `fireurq-sdl` `v0.2.125`).
+  - Добавлен диалог выбора стартового файла `openArchiveEntriesSheet()` для многоквестовых `.qsz`/`.zip`/`.rar`/`.7z` (через WASM `sess.listQszEntries()` с отсеиванием `%include`-файлов и отдельной выдачей нескольких вложенных `.qsz` при импорте).
+- **Интерфейс веб-плеера (`webapp/index.html`, `webapp/style.css`, `webapp/storage.mjs`, `webapp/overlays.mjs`, `webapp/app.mjs`):**
+  - Добавлен тоггл **«Фокус 1-й кнопки»** в меню `≡` (по умолчанию **Выкл** — первая кнопка не подсвечивается заранее, hover не залипает после ухода курсора, `Enter` срабатывает только по явно выделенной кнопке).
+  - Снято искусственное ограничение масштаба шрифта `160%` — диапазон расширен до **50%–300%** (`0.5..3.0`) во всём стеке.
+  - На телефонах (`<= 600px`) меню `≡` увеличено под палец с аккуратными боковыми полями и прокруткой по высоте; на ПК меню осталось компактным.
+  - Центральная пилюля в покое сделана деликатной (`opacity: 0.28`, высота `0.30rem`), раскрываясь на наведении, открытии инструментов и финале.
+- **Эффекты `hooks` и гигиена (`games/catalog.json`, `webapp/fx.mjs`, `webapp/logic.mjs`, `webapp/lib/confetti.browser.min.js`, `tests/bot.test.mjs`):**
+  - Подключён оригинальный `confetti.browser.min.js` из `Z:\jurq\libs\`; удалены неиспользуемые хардкод-эффекты (`blast`, `celebration`, `colorburst`, `wave`, `pulse`, `earthquake`, `flash`).
+  - Оставлены только 4 реально используемых эффекта: декларативный **`confetti`** с произвольными `options` из `catalog.json` (на победе в «Сапёре»: `particleCount: 150, spread: 100, origin: { y: 0.6 }`), оригинальный **`firework`**, оригинальный **`boom`** из jURQ (короткая мощная тряска + `invert(1) contrast(2)` + 8 чёрно-красных лучей через Web Animations API без GSAP + 2 залпа `confetti`) и сохранённый яркий канвасный **`sparks`**.
+  - Автотесты расширены до **63/63**; актуализированы `README.md`, `PROJECT.md`, `TODO.md` и `Z:\vps\STATE.md`.
+
 ## 2027-01-01 — Этап E2 (анимации/Drag-and-Drop), веб-авторизация, слоты 1–7, раскладки кнопок и режим «Вписать»
 - **3-slice текстурированные кнопки `<buttonframe>` из `skin.xml` и P1-исправления аудита (`server.mjs`, `bot_app.mjs`, `bot_miniapp.mjs`, `webapp/decor.mjs`, `webapp/app.mjs`, `webapp/logic.mjs`, `webapp/storage.mjs`, `webapp/audio.mjs`, `webapp/style.css`, `tests/bot.test.mjs`):**
   - В `webapp/decor.mjs` реализована нарезка 4 состояний (`normal` / `disabled` / `focused` / `pressed`) из `scene.buttonframe` (`fireurq-sdl` `v0.2.123`) через offscreen `<canvas>` и CSS `border-image` с автоотключением в `high_contrast`, раскладке «Списком» и режиме «Без скина»; в `webapp/logic.mjs` добавлены `style_buttons_text_disabled`/`pressed`, снятие отсечки контраста при активном `buttonframe` и очистка `[params]` в `resolveFontFamilyCss()`.

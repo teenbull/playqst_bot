@@ -3160,9 +3160,26 @@ it("supports fit/fit-w/fit-h skin modes, resetView on transitions and perceptual
   const grunkPkg = await botApp.getMiniAppQuestBytes(null, 0, "grunk_eng");
   assert.equal(grunkPkg.virtualFile, "grunk_eng.qst", "standalone grunk_eng.qst must not be repacked with sibling grunk_rus.qst");
 
-  assert.ok(webappLogic.VALID_FX_NAMES.includes("firework") && webappLogic.VALID_FX_NAMES.includes("blast") && webappLogic.VALID_FX_NAMES.includes("sparks") && webappLogic.VALID_FX_NAMES.includes("pulse"));
+  assert.deepEqual(webappLogic.VALID_FX_NAMES, ["confetti", "firework", "boom", "sparks"], "VALID_FX_NAMES must keep only actively used FX without dead bloat");
+  const minesGame = botApp.loadCatalog().games.find((g) => g.id === "mines");
+  assert.deepEqual(
+    webappLogic.extractScreenEffects(minesGame, { current_loc: "win" }),
+    [{ name: "confetti", options: { particleCount: 150, spread: 100, origin: { y: 0.6 } } }],
+    "mines win hook must pass declarative confetti options from catalog.json"
+  );
   const fxSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "fx.mjs"), "utf8");
-  assert.ok(fxSrc.includes("./lib/confetti.browser.min.js") && fxSrc.includes("runConfettiFirework") && fxSrc.includes("runConfettiBlast") && fxSrc.includes('name === "pulse"'), "fx.mjs must route firework/blast to jurq confetti and keep renamed canvas pulse/sparks");
+  assert.ok(
+    fxSrc.includes("./lib/confetti.browser.min.js") &&
+    fxSrc.includes("runConfettiCustom") &&
+    fxSrc.includes("runConfettiFirework") &&
+    fxSrc.includes("runJurqBoom") &&
+    fxSrc.includes("invert(1) contrast(2)") &&
+    fxSrc.includes('name === "sparks"'),
+    "fx.mjs must implement declarative confetti, jurq firework, jurq boom and brightened sparks"
+  );
+  assert.equal(fxSrc.includes("runConfettiBlast"), false, "unused hardcoded blast helper must be removed");
+  assert.equal(fxSrc.includes("runConfettiWave"), false, "unused wave helper must be removed");
+  assert.equal(fxSrc.includes("runConfettiCelebration"), false, "unused celebration helper must be removed");
   assert.ok(fs.existsSync(path.join(ROOT_DIR, "webapp", "lib", "confetti.browser.min.js")), "webapp/lib/confetti.browser.min.js must exist");
   assert.ok(css.includes("@media (max-width: 600px)") && css.includes("min-height: 2.48rem;"), "style.css must scale up .fab-menu comfortably on phones while keeping desktop compact");
 
