@@ -603,14 +603,74 @@ function stripSingleRootDir(files) {
   return files;
 }
 
-const MEDIA_ASSET_EXTS = new Set([
-  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg",
+export const QUEST_SCRIPT_EXTS = Object.freeze(new Set([".qst", ".qs1", ".qs2"]));
+export const STREAM_AUDIO_EXTS = Object.freeze(new Set([".mp3", ".ogg", ".wav", ".mid", ".midi"]));
+export const GAME_ASSET_EXTS = Object.freeze(new Set([
+  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg",
   ".mp3", ".ogg", ".wav", ".mid", ".midi",
   ".ttf", ".otf", ".woff2",
-]);
+]));
 
 function normArcRel(p) {
   return String(p || "").replace(/\\/g, "/").replace(/^\/+/, "");
+}
+
+export function isGameAssetFile(relPath, { excludeAudio = false } = {}) {
+  const norm = normArcRel(relPath);
+  if (!norm) return false;
+  const bn = path.posix.basename(norm).toLowerCase();
+  if (bn === "skin.xml") return true;
+  const ext = path.posix.extname(bn);
+  if (!GAME_ASSET_EXTS.has(ext)) return false;
+  if (excludeAudio && STREAM_AUDIO_EXTS.has(ext)) return false;
+  return true;
+}
+
+export function selectQuestPackageFiles(
+  files,
+  {
+    entryRel = "",
+    entryBytes = null,
+    scopeToEntryDir = false,
+    excludeAudio = false,
+    keepAllScripts = false,
+  } = {}
+) {
+  const normEntry = normArcRel(entryRel);
+  const entryLow = normEntry.toLowerCase();
+  const entryExt = path.posix.extname(entryLow);
+  const entryDir = normEntry ? path.posix.dirname(normEntry) : "";
+  const dirPrefix = (scopeToEntryDir && entryDir && entryDir !== ".") ? `${entryDir}/` : "";
+  const dirPrefixLow = dirPrefix.toLowerCase();
+
+  let hasInclude = Boolean(keepAllScripts) || entryExt === ".qs1" || entryExt === ".qs2";
+  const includeRefs = new Set();
+  if (entryBytes && entryBytes.length > 0 && entryExt !== ".qs1" && entryExt !== ".qs2") {
+    const sample = decodeHtmlBytes(entryBytes.subarray(0, Math.min(entryBytes.length, 262144)));
+    if (/%include\b/i.test(sample)) {
+      hasInclude = true;
+      const re = /(?:^|[\r\n])[ \t]*%include[ \t]+([^\r\n;]+)/gi;
+      let m;
+      while ((m = re.exec(sample)) !== null) {
+        const ref = normArcRel(m[1].trim().replace(/^["']|["']$/g, "").trim()).toLowerCase();
+        if (ref) includeRefs.add(ref);
+      }
+    }
+  }
+
+  return files.filter((f) => {
+    const r = normArcRel(f.rel);
+    const rLow = r.toLowerCase();
+    if (dirPrefixLow && !rLow.startsWith(dirPrefixLow)) return false;
+    if (entryLow && rLow === entryLow) return true;
+    const relFromBase = dirPrefixLow ? rLow.slice(dirPrefixLow.length) : rLow;
+    const bn = path.posix.basename(rLow);
+    const fe = path.posix.extname(bn);
+    if (isGameAssetFile(r, { excludeAudio })) return true;
+    if (hasInclude && QUEST_SCRIPT_EXTS.has(fe)) return true;
+    if (includeRefs.size > 0 && (includeRefs.has(relFromBase) || includeRefs.has(bn))) return true;
+    return false;
+  });
 }
 
 export function findEntryInArchive(files, wantEntry) {
@@ -716,17 +776,11 @@ export async function convertArchiveToQuestBytes(bytes, origName, ext, cfg, opts
       const pRel = normArcRel(picked.rel);
       const pDir = path.posix.dirname(pRel);
       const dirPrefix = pDir && pDir !== "." ? `${pDir}/` : "";
-      const sampleText = Buffer.from(entryBytes.subarray(0, Math.min(entryBytes.length, 262144))).toString("latin1");
-      const hasInclude = /%include\b/i.test(sampleText);
-      const siblings = files.filter((f) => {
-        const r = normArcRel(f.rel);
-        if (dirPrefix && !r.startsWith(dirPrefix)) return false;
-        if (r === pRel) return true;
-        const fe = path.extname(r).toLowerCase();
-        const bn = path.posix.basename(r).toLowerCase();
-        if (bn === "skin.xml" || MEDIA_ASSET_EXTS.has(fe)) return true;
-        if (hasInclude && (fe === ".qst" || fe === ".qs1" || fe === ".qs2")) return true;
-        return false;
+      const siblings = selectQuestPackageFiles(files, {
+        entryRel: pRel,
+        entryBytes,
+        scopeToEntryDir: true,
+        excludeAudio: false,
       });
       if (siblings.length > 1) {
         const ordered = [
@@ -754,25 +808,10 @@ export async function convertArchiveToQuestBytes(bytes, origName, ext, cfg, opts
       };
     }
 
-    const qstFiles = files.filter((f) => {
-      const e = path.extname(f.rel).toLowerCase();
-      return e === ".qst" || e === ".qs1" || e === ".qs2";
-    });
+    const qstFiles = files.filter((f) => QUEST_SCRIPT_EXTS.has(path.extname(f.rel).toLowerCase()));
     const qszFiles = files.filter((f) => path.extname(f.rel).toLowerCase() === ".qsz");
 
-    // 1. Один квест-файл без доп. ассетов
-    if (files.length === 1 && QUEST_CORE_EXTS.has(path.extname(files[0].rel).toLowerCase())) {
-      const only = files[0];
-      const fext = path.extname(only.rel).toLowerCase();
-      return {
-        bytes: new Uint8Array(fs.readFileSync(only.full)),
-        ext: fext,
-        virtualName: path.basename(only.rel),
-        converted: true,
-      };
-    }
-
-    // 2. Вложенный .qsz без .qst рядом (частый случай на plut.info / rilarhiv.ru)
+    // 1. Вложенный .qsz без .qst рядом (частый случай на plut.info / rilarhiv.ru)
     if (qstFiles.length === 0 && qszFiles.length >= 1) {
       if (opts?.allowChoices && qszFiles.length >= 2) {
         return {
@@ -796,8 +835,49 @@ export async function convertArchiveToQuestBytes(bytes, origName, ext, cfg, opts
       );
     }
 
-    // 3. Квест + ресурсы -> чистый .qsz (ZIP с UTF-8)
-    const zipEntries = files.map((f) => ({
+    // 2. Один .qst/.qs1/.qs2 — отдаём напрямую, если рядом нет реальных ассетов игры (skin.xml / медиа / %include)
+    if (qstFiles.length === 1) {
+      const only = qstFiles[0];
+      const fext = path.extname(only.rel).toLowerCase() || ".qst";
+      const onlyBytes = new Uint8Array(fs.readFileSync(only.full));
+      const selected = selectQuestPackageFiles(files, {
+        entryRel: only.rel,
+        entryBytes: onlyBytes,
+        scopeToEntryDir: false,
+        excludeAudio: false,
+      });
+      if (selected.length <= 1) {
+        return {
+          bytes: onlyBytes,
+          ext: fext,
+          virtualName: path.basename(only.rel),
+          converted: true,
+        };
+      }
+      const ordered = [only, ...selected.filter((f) => f !== only)];
+      const zipEntries = ordered.map((f) => ({
+        name: f.rel,
+        data: f === only ? onlyBytes : fs.readFileSync(f.full),
+      }));
+      const stem = path.basename(only.rel, fext) || path.basename(origName || "quest", lowExt) || "quest";
+      return {
+        bytes: buildQszZip(zipEntries),
+        ext: ".qsz",
+        virtualName: `${stem}.qsz`,
+        converted: true,
+      };
+    }
+
+    // 3. Несколько квест-файлов + игровые ресурсы -> чистый .qsz без .md/.bat/.exe/.txt мусора
+    const includeSample = Buffer.concat(
+      qstFiles.slice(0, 16).map((f) => fs.readFileSync(f.full).subarray(0, 65536))
+    );
+    const selected = selectQuestPackageFiles(files, {
+      entryBytes: includeSample,
+      keepAllScripts: true,
+      excludeAudio: false,
+    });
+    const zipEntries = selected.map((f) => ({
       name: f.rel,
       data: fs.readFileSync(f.full),
     }));

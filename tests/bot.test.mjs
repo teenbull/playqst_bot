@@ -3478,4 +3478,99 @@ it("unifies 66ch column & urq_dos typography, caches hot WASM chat sessions with
     globalThis.document = prevDoc;
   }
 });
+
+it("excludes non-game files (.md, .bat, .txt, .exe) from .qsz packaging in both local catalog dirs and imported archives", async () => {
+  /* 1. Прямой тест SSOT-фильтра selectQuestPackageFiles() */
+  const files = [
+    { rel: "quest.qst" },
+    { rel: "README.md" },
+    { rel: "play.bat" },
+    { rel: "notes.txt" },
+    { rel: "urq_dos.exe" },
+    { rel: "other.qst" },
+    { rel: "extra.inc" },
+    { rel: "skin.xml" },
+    { rel: "img/bg.png" },
+    { rel: "snd/theme.mp3" },
+  ];
+  const plainQst = Buffer.from(":start\npln Привет\nend\n", "utf8");
+  const incQst = Buffer.from(":start\n%include extra.inc\npln Привет\nend\n", "utf8");
+
+  const localSel = botImport.selectQuestPackageFiles(files, {
+    entryRel: "quest.qst",
+    entryBytes: plainQst,
+    excludeAudio: true,
+  });
+  assert.deepEqual(
+    localSel.map((f) => f.rel),
+    ["quest.qst", "skin.xml", "img/bg.png"],
+    "local catalog allowlist must keep only entry, skin.xml and non-audio game assets"
+  );
+
+  const incSel = botImport.selectQuestPackageFiles(files, {
+    entryRel: "quest.qst",
+    entryBytes: incQst,
+    excludeAudio: false,
+  });
+  assert.deepEqual(
+    incSel.map((f) => f.rel),
+    ["quest.qst", "other.qst", "extra.inc", "skin.xml", "img/bg.png", "snd/theme.mp3"],
+    "%include must pull sibling scripts and explicitly referenced files while still excluding .md/.bat/.txt/.exe"
+  );
+
+  /* 2. Локальная папка игры с README.md / play.bat / notes.txt не должна паковаться в .qsz */
+  const tmpGamesDir = path.join(TMP_DATA, "allowlist_games");
+  const soloDir = path.join(tmpGamesDir, "solo");
+  fs.mkdirSync(soloDir, { recursive: true });
+  fs.writeFileSync(path.join(soloDir, "solo.qst"), plainQst);
+  fs.writeFileSync(path.join(soloDir, "README.md"), "# Doc\n", "utf8");
+  fs.writeFileSync(path.join(soloDir, "run.bat"), "@echo off\n", "utf8");
+  fs.writeFileSync(path.join(soloDir, "info.txt"), "text\n", "utf8");
+  fs.writeFileSync(
+    path.join(tmpGamesDir, "catalog.json"),
+    JSON.stringify({ games: [{ id: "solo", title: "Solo", file: "solo/solo.qst" }] }),
+    "utf8"
+  );
+  const cCache = botUploads.createCatalogCache(path.join(TMP_DATA, "allowlist_cat_cache"));
+  const catMgr = botCatalog.createCatalogManager({
+    gamesDir: tmpGamesDir,
+    catalogCache: cCache,
+    uploads: null,
+    getBotConfig: () => botUploads.DEFAULT_CONFIG,
+  });
+  const soloGame = catMgr.findGame("solo");
+  const soloPkg = await catMgr.loadQuestPackageForGame(null, soloGame, botUploads.DEFAULT_CONFIG);
+  assert.equal(soloPkg.virtualFile, "solo.qst", "standalone local .qst next to .md/.bat/.txt must not be repacked into .qsz");
+  assert.equal(soloPkg.entry, "");
+  assert.deepEqual(Buffer.from(soloPkg.bytes), plainQst);
+  cCache.close();
+
+  /* 3. Распаковка архива (.zip) с .qst + .md/.bat/.exe отдаёт чистый .qst без сборки .qsz (если на хосте есть 7z/unzip) */
+  const tools = botImport.detectArchiverTools();
+  if (tools.sevenZip || tools.unzip || tools.bsdtar) {
+    const junkZip = botImport.buildQszZip([
+      { name: "quest.qst", data: plainQst },
+      { name: "README.md", data: Buffer.from("# readme", "utf8") },
+      { name: "play.bat", data: Buffer.from("@echo off", "utf8") },
+      { name: "urq.exe", data: Buffer.from("MZ_FAKE", "utf8") },
+    ]);
+    const convPlain = await botImport.convertArchiveToQuestBytes(junkZip, "pack.zip", ".zip", botUploads.DEFAULT_CONFIG);
+    assert.equal(convPlain.ext, ".qst", "archive with single .qst and non-game junk must return raw .qst");
+    assert.equal(convPlain.virtualName, "quest.qst");
+    assert.deepEqual(Buffer.from(convPlain.bytes), plainQst);
+
+    const mediaZip = botImport.buildQszZip([
+      { name: "quest.qst", data: plainQst },
+      { name: "bg.png", data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) },
+      { name: "README.md", data: Buffer.from("# readme", "utf8") },
+      { name: "play.bat", data: Buffer.from("@echo off", "utf8") },
+    ]);
+    const convMedia = await botImport.convertArchiveToQuestBytes(mediaZip, "pack_img.zip", ".zip", botUploads.DEFAULT_CONFIG);
+    assert.equal(convMedia.ext, ".qsz", "archive with real media asset must still build clean .qsz");
+    const zipStr = Buffer.from(convMedia.bytes).toString("latin1");
+    assert.ok(zipStr.includes("quest.qst") && zipStr.includes("bg.png"));
+    assert.equal(zipStr.includes("README.md"), false, "clean .qsz must exclude README.md");
+    assert.equal(zipStr.includes("play.bat"), false, "clean .qsz must exclude play.bat");
+  }
+});
 });

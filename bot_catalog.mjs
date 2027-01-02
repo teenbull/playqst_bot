@@ -11,10 +11,8 @@ import {
   convertArchiveToQuestBytes,
   fetchSafeUrl,
   needsArchiveConversion,
+  selectQuestPackageFiles,
 } from "./bot_import.mjs";
-
-const SKIP_GAME_FILES = new Set([".ds_store", "thumbs.db", "catalog.json", "config.yaml", "config.yml"]);
-const STREAM_ONLY_ASSET_EXTS = new Set([".mp3", ".ogg", ".wav", ".mid", ".midi"]);
 
 export function normalizeGameHooks(rawHooks) {
   const hooks = {};
@@ -153,8 +151,7 @@ function collectDirFiles(rootDir) {
   function walk(dir, prefix) {
     const names = fs.readdirSync(dir).sort();
     for (const name of names) {
-      const low = name.toLowerCase();
-      if (SKIP_GAME_FILES.has(low) || low.endsWith(".bak") || low.endsWith(".tmp") || low.endsWith(".lint.md")) continue;
+      if (name === ".DS_Store" || name === "Thumbs.db" || name === "__MACOSX") continue;
       const full = path.join(dir, name);
       const st = fs.lstatSync(full);
       if (st.isSymbolicLink()) continue;
@@ -540,47 +537,41 @@ export function createCatalogManager({
     if (!isArchiveExt(ext) && isDedicatedGameDir(game, gameDir)) {
       const entryRel = path.relative(gameDir, fullPath).replace(/\\/g, "/");
       const entryLow = entryRel.toLowerCase();
-      const nonAudio = collectDirFiles(gameDir).filter((f) => {
-        if (f.rel.toLowerCase() === entryLow) return true;
-        return !STREAM_ONLY_ASSET_EXTS.has(path.extname(f.rel).toLowerCase());
-      });
-      let files = nonAudio;
-      if (nonAudio.length > 1) {
-        const hasSiblingScript = nonAudio.some((f) => {
-          if (f.rel.toLowerCase() === entryLow) return false;
-          const fe = path.extname(f.rel).toLowerCase();
-          return fe === ".qst" || fe === ".qs1" || fe === ".qs2" || fe === ".qsz";
-        });
-        if (hasSiblingScript) {
-          const entryRaw = fs.readFileSync(fullPath);
-          const sample = entryRaw.subarray(0, Math.min(entryRaw.length, 262144)).toString("latin1");
-          const hasInclude = /%include\b/i.test(sample);
-          files = nonAudio.filter((f) => {
-            if (f.rel.toLowerCase() === entryLow) return true;
-            const fe = path.extname(f.rel).toLowerCase();
-            if (fe === ".qsz") return false;
-            if (fe === ".qst" || fe === ".qs1" || fe === ".qs2") return hasInclude;
-            return true;
-          });
-        }
-      }
-      if (files.length > 1) {
-        const sig = `${entryRel}|` + files.map((f) => `${f.rel}:${f.size}:${f.mtimeMs}`).join("|");
+      const allFiles = collectDirFiles(gameDir);
+      if (allFiles.length > 1) {
+        const dirSig = `dir:${entryRel}|` + allFiles.map((f) => `${f.rel}:${f.size}:${f.mtimeMs}`).join("|");
         const cached = qCacheGet(game.id);
-        if (cached && cached.sig === sig && cached.file === game.file) {
+        if (cached && cached.sig === dirSig && cached.file === game.file) {
           return { bytes: cached.bytes, virtualFile: cached.virtualFile, entry: cached.entry || "", sha256: cached.sha256 };
         }
-        const ordered = [
-          ...files.filter((f) => f.rel.toLowerCase() === entryLow),
-          ...files.filter((f) => f.rel.toLowerCase() !== entryLow),
-        ];
-        const bytes = buildQszZip(ordered.map((f) => ({ name: f.rel, data: fs.readFileSync(f.full) })));
-        const entryBase = path.basename(fullPath, ext) || path.basename(gameDir);
-        const virtualFile = `${entryBase}.qsz`;
-        const entry = entryRel;
+        const entryRaw = fs.readFileSync(fullPath);
+        const files = selectQuestPackageFiles(allFiles, {
+          entryRel,
+          entryBytes: entryRaw,
+          scopeToEntryDir: false,
+          excludeAudio: true,
+        });
+        if (files.length > 1) {
+          const ordered = [
+            ...files.filter((f) => f.rel.toLowerCase() === entryLow),
+            ...files.filter((f) => f.rel.toLowerCase() !== entryLow),
+          ];
+          const bytes = buildQszZip(ordered.map((f) => ({
+            name: f.rel,
+            data: f.rel.toLowerCase() === entryLow ? entryRaw : fs.readFileSync(f.full),
+          })));
+          const entryBase = path.basename(fullPath, ext) || path.basename(gameDir);
+          const virtualFile = `${entryBase}.qsz`;
+          const entry = entryRel;
+          const sha256 = sha256Hex(bytes);
+          qCachePut(game.id, { file: game.file, sig: dirSig, bytes, virtualFile, entry, sha256 });
+          return { bytes, virtualFile, entry, sha256 };
+        }
+        const bytes = new Uint8Array(entryRaw);
+        const virtualFile = path.basename(game.file);
         const sha256 = sha256Hex(bytes);
-        qCachePut(game.id, { file: game.file, sig, bytes, virtualFile, entry, sha256 });
-        return { bytes, virtualFile, entry, sha256 };
+        qCachePut(game.id, { file: game.file, sig: dirSig, bytes, virtualFile, entry: "", sha256 });
+        return { bytes, virtualFile, entry: "", sha256 };
       }
     }
 
