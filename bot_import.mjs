@@ -328,6 +328,55 @@ export function extractQuestLinksFromHtml(bytes, baseUrl, allowedExts, maxChoice
   return found;
 }
 
+export async function resolveQuestFromUrl(rawUrl, cfg, { allowPageScan = true } = {}) {
+  const fetched = await fetchSafeUrl(rawUrl, cfg?.urlImport || {});
+  if (!fetched.bytes || fetched.bytes.length === 0) {
+    return { kind: "empty", host: fetched.host, finalUrl: fetched.finalUrl };
+  }
+
+  const allowedExts = Array.isArray(cfg?.uploads?.allowedExtensions) ? cfg.uploads.allowedExtensions : [];
+  if (fetched.isHtml) {
+    if (!allowPageScan) {
+      return { kind: "html_not_file", host: fetched.host, finalUrl: fetched.finalUrl };
+    }
+    const links = extractQuestLinksFromHtml(
+      fetched.bytes,
+      fetched.finalUrl,
+      allowedExts,
+      cfg?.urlImport?.maxPageChoices || 10
+    );
+    if (links.length === 0) {
+      return { kind: "no_links", host: fetched.host, finalUrl: fetched.finalUrl };
+    }
+    if (links.length === 1) {
+      return resolveQuestFromUrl(links[0].url, cfg, { allowPageScan: false });
+    }
+    return {
+      kind: "choices",
+      host: fetched.host,
+      pageUrl: fetched.finalUrl,
+      links,
+    };
+  }
+
+  const ext = (fetched.detectedExt || path.extname(fetched.filename || "").toLowerCase() || ".qst").toLowerCase();
+  if (!allowedExts.includes(ext)) {
+    return { kind: "unsupported_ext", ext, host: fetched.host, finalUrl: fetched.finalUrl };
+  }
+
+  const origName = path.basename(
+    path.extname(fetched.filename || "") ? fetched.filename : `${fetched.filename || "quest"}${ext}`
+  );
+  return {
+    kind: "file",
+    bytes: fetched.bytes,
+    origName,
+    ext,
+    finalUrl: fetched.finalUrl,
+    host: fetched.host,
+  };
+}
+
 /* ===================== Чистый JS ZIP-упаковщик (.qsz) ===================== */
 
 const CRC_TABLE = (() => {

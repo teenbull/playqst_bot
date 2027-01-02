@@ -19,9 +19,8 @@ import {
 } from "./bot_uploads.mjs";
 import {
   convertArchiveToQuestBytes,
-  extractQuestLinksFromHtml,
-  fetchSafeUrl,
   needsArchiveConversion,
+  resolveQuestFromUrl,
 } from "./bot_import.mjs";
 import { createAuditManager, resolveAdminIds } from "./bot_audit.mjs";
 import {
@@ -1863,40 +1862,29 @@ async function handleUrlImport(api, chatId, rawUrl, allowPageScan = true, opts =
     return;
   }
 
-  const fetched = await fetchSafeUrl(rawUrl, cfg.urlImport);
-  if (!fetched.bytes || fetched.bytes.length === 0) {
+  const resolved = await resolveQuestFromUrl(rawUrl, cfg, { allowPageScan });
+  if (resolved.kind === "empty") {
     await api.sendMessage({ chat_id: chatId, text: t.emptyUrlResponse });
     return;
   }
-
-  if (fetched.isHtml) {
-    if (!allowPageScan) {
-      await api.sendMessage({ chat_id: chatId, text: t.htmlInsteadOfFile });
-      return;
-    }
-    const links = extractQuestLinksFromHtml(
-      fetched.bytes,
-      fetched.finalUrl,
-      cfg.uploads.allowedExtensions,
-      cfg.urlImport.maxPageChoices
-    );
-    if (links.length === 0) {
-      await api.sendMessage({ chat_id: chatId, text: t.noLinksOnPage });
-      return;
-    }
-    if (links.length === 1) {
-      await handleUrlImport(api, chatId, links[0].url, false, opts);
-      return;
-    }
-    setPendingUrlChoices(chatId, fetched.host, links);
+  if (resolved.kind === "html_not_file") {
+    await api.sendMessage({ chat_id: chatId, text: t.htmlInsteadOfFile });
+    return;
+  }
+  if (resolved.kind === "no_links") {
+    await api.sendMessage({ chat_id: chatId, text: t.noLinksOnPage });
+    return;
+  }
+  if (resolved.kind === "choices") {
+    setPendingUrlChoices(chatId, resolved.host, resolved.links);
     const linkPrefix = cfg.ui.useEmoji ? "🔗 " : "";
-    const foundTitle = fmtText(t.foundFilesOnHost, { host: fetched.host, count: links.length });
+    const foundTitle = fmtText(t.foundFilesOnHost, { host: resolved.host, count: resolved.links.length });
     const lines = [
       `${linkPrefix}<b>${escapeHtml(foundTitle)}</b>`,
       "",
       escapeHtml(t.chooseFileToRun),
     ];
-    const rows = links.map((it, idx) => [
+    const rows = resolved.links.map((it, idx) => [
       { text: withIcon("📖", String(it.label).slice(0, 52), cfg), callback_data: `g:upick:${idx}` },
     ]);
     rows.push([{ text: sysBtnText("\u21A9", t.btnCancel, cfg), callback_data: "g:menu" }]);
@@ -1908,24 +1896,21 @@ async function handleUrlImport(api, chatId, rawUrl, allowPageScan = true, opts =
     });
     return;
   }
-
-  const ext = (fetched.detectedExt || path.extname(fetched.filename || "").toLowerCase() || ".qst").toLowerCase();
-  if (!cfg.uploads.allowedExtensions.includes(ext)) {
+  if (resolved.kind === "unsupported_ext") {
     const allowedStr = cfg.uploads.allowedExtensions.join(", ");
     await api.sendMessage({
       chat_id: chatId,
-      text: fmtText(t.unsupportedUrlFormat, { ext, allowed: allowedStr }),
+      text: fmtText(t.unsupportedUrlFormat, { ext: resolved.ext, allowed: allowedStr }),
     });
     return;
   }
 
-  const origName = path.extname(fetched.filename || "") ? fetched.filename : `${fetched.filename || "quest"}${ext}`;
   await importQuestBytes(api, chatId, {
-    origName,
-    ext,
-    rawBytes: fetched.bytes,
+    origName: resolved.origName,
+    ext: resolved.ext,
+    rawBytes: resolved.bytes,
     tgFileId: "",
-    sourceUrl: fetched.finalUrl,
+    sourceUrl: resolved.finalUrl,
     resumeIfUnchanged: Boolean(opts?.resumeIfUnchanged),
     user: opts?.user || null,
   });

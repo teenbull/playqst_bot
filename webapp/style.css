@@ -459,7 +459,7 @@ html[data-theme="urq_dos"] .u-link {
   padding: 0.62rem 0.95rem;
   background: var(--btn-bg);
   border: 1px solid var(--btn-border);
-  border-radius: var(--radius);
+  border-radius: min(var(--radius), 1.35em);
   box-shadow: var(--btn-shadow, none);
   color: var(--btn-fg);
   font-family: var(--font-ui);
@@ -469,8 +469,14 @@ html[data-theme="urq_dos"] .u-link {
   text-align: left;
   overflow-wrap: break-word;
   word-break: normal;
+  hyphens: auto;
   cursor: pointer;
   transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.u-btn-lbl {
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .u-btn-block {
@@ -792,7 +798,7 @@ html[data-urq-btnlayout="tiles"] .u-choices .u-btn {
 
 html[data-urq-btnlayout="grid3"] .u-choices {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(calc(8.5rem * var(--font-scale)), calc((100% - 1rem) / 3))), 1fr));
   align-items: stretch;
   width: 100%;
   gap: 0.45rem;
@@ -801,7 +807,8 @@ html[data-urq-btnlayout="grid3"] .u-choices .u-btn {
   width: 100%;
   min-width: 0;
   white-space: normal;
-  word-break: break-word;
+  overflow-wrap: break-word;
+  hyphens: auto;
   justify-content: center;
   text-align: center;
 }
@@ -1351,20 +1358,28 @@ html[data-theme="urq_dos"] .log .u-input:focus {
 }
 
 .fb-kind.is-active {
-  background: var(--tgl-on-bg, #1d74f5);
-  border-color: var(--tgl-on-bg, #1d74f5);
-  color: var(--tgl-on-fg, #ffffff);
+  background: var(--tgl-on-bg, var(--accent));
+  border-color: var(--tgl-on-bg, var(--accent));
+  color: var(--tgl-on-fg, var(--accent-fg));
   font-weight: 600;
+}
+
+.fb-kind.is-active:hover,
+.fb-kind.is-active:focus-visible {
+  background: var(--tgl-on-bg, var(--accent));
+  border-color: var(--tgl-on-bg, var(--accent));
+  color: var(--tgl-on-fg, var(--accent-fg));
+  filter: brightness(1.12);
 }
 
 .fb-input {
   width: 100%;
-  min-height: 4.3rem;
+  min-height: 3.9rem;
   max-height: 9rem;
   resize: vertical;
-  padding: 0.52rem 0.65rem;
+  padding: 0.5rem 0.65rem;
   border: 1px solid var(--panel-border);
-  border-radius: var(--radius);
+  border-radius: 6px;
   background: color-mix(in srgb, var(--fg) 4%, transparent);
   color: var(--fg);
   font-family: var(--font-ui);
@@ -1374,7 +1389,7 @@ html[data-theme="urq_dos"] .log .u-input:focus {
 }
 
 .fb-input:focus {
-  border-color: var(--accent);
+  border-color: var(--tgl-on-bg, var(--accent));
 }
 
 .fb-foot {
@@ -1999,6 +2014,8 @@ html:not([data-theme="high_contrast"]) .sheet:not(.is-game-sheet) {
   transform: translate(-50%, -50%);
   width: min(28rem, calc(100vw - 1.5rem));
   max-height: min(82vh, 38rem);
+  max-height: min(82dvh, 38rem);
+  --font-scale: 1;
   z-index: 70;
   display: flex;
   flex-direction: column;
@@ -2007,6 +2024,36 @@ html:not([data-theme="high_contrast"]) .sheet:not(.is-game-sheet) {
   border-radius: var(--radius);
   box-shadow: var(--panel-shadow);
   color: var(--fg);
+}
+
+.sheet:not(.is-game-sheet) .u-btn:not(.u-btn-sm):not(.tg-login-btn) {
+  padding: 0.46rem 0.82rem;
+  font-size: 0.86rem;
+  border-radius: 6px;
+}
+
+html:not([data-theme="high_contrast"]) .sheet:not(.is-game-sheet) .u-btn-sm.u-btn-primary {
+  background: var(--tgl-on-bg);
+  border-color: var(--tgl-on-bg);
+  color: var(--tgl-on-fg);
+}
+
+html:not([data-theme="high_contrast"]) .sheet:not(.is-game-sheet) .u-btn-sm.u-btn-primary:hover:not(:disabled),
+html:not([data-theme="high_contrast"]) .sheet:not(.is-game-sheet) .u-btn-sm.u-btn-primary:focus-visible:not(:disabled) {
+  background: var(--tgl-on-bg);
+  border-color: var(--tgl-on-bg);
+  color: var(--tgl-on-fg);
+  filter: brightness(1.12);
+  opacity: 1;
+}
+
+html:not([data-theme="high_contrast"]) .sheet:not(.is-game-sheet) .u-btn-block.u-btn-primary {
+  border-color: var(--tgl-on-bg);
+  color: var(--fg);
+}
+
+.sheet:not(.is-game-sheet) .u-input:focus {
+  border-color: var(--tgl-on-bg, var(--accent));
 }
 
 .sheet-head {
@@ -2806,6 +2853,11 @@ html[data-theme="urq_dos"] .sheet.is-game-sheet .u-btn:focus-visible:not(:disabl
     padding-bottom: max(0.9rem, var(--safe-bottom));
   }
 
+  html.hide-bottombar:not(.in-library) .stage:not(.is-decor-canvas),
+  html.in-library .stage {
+    padding-right: max(1rem, calc(var(--safe-right) + 0.5rem));
+  }
+
   html.show-topbar .stage {
     padding-top: calc(max(2.1rem, var(--safe-top)) + 0.3rem);
   }
@@ -2944,8 +2996,12 @@ html[data-theme="urq_dos"] .sheet.is-game-sheet .u-btn:focus-visible:not(:disabl
 
 @media (orientation: landscape) and (max-height: 540px) {
   .stage.is-decor-canvas {
-    padding-left: max(0.5rem, var(--safe-left));
+    padding-left: var(--safe-left);
     padding-right: calc(var(--safe-right) + 2.6rem);
+  }
+
+  html.hide-bottombar:not(.in-library) .stage.is-decor-canvas {
+    padding-right: var(--safe-right);
   }
 }
 

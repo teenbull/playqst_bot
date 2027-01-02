@@ -251,11 +251,14 @@ function toggleFitScale() {
 
 elFitBtn?.addEventListener("click", toggleFitScale);
 
-window.addEventListener("resize", () => {
+function handleViewportResize() {
   scheduleOverflowFitCheck();
   decorCtrl?.onResize?.();
   syncAdaptiveViewport(true);
-});
+}
+
+window.addEventListener("resize", handleViewportResize);
+window.addEventListener("orientationchange", () => setTimeout(handleViewportResize, 120));
 let sess = null;
 let curScreen = null;
 let curInv = { items: [], global_actions: [] };
@@ -456,8 +459,8 @@ function readCurrentSafeInsets() {
   return {
     top: Math.max(0, Math.round((Number(sa?.top) || 0) + (Number(csa?.top) || 0))),
     bottom: Math.max(0, Math.round((Number(sa?.bottom) || 0) + (Number(csa?.bottom) || 0))),
-    left: Math.max(0, Math.round(Number(sa?.left) || 0)),
-    right: Math.max(0, Math.round(Number(sa?.right) || 0)),
+    left: Math.max(0, Math.round((Number(sa?.left) || 0) + (Number(csa?.left) || 0))),
+    right: Math.max(0, Math.round((Number(sa?.right) || 0) + (Number(csa?.right) || 0))),
   };
 }
 
@@ -3378,16 +3381,20 @@ function syncTelegramSafeArea() {
   const hasInsets = Boolean((sa && typeof sa === "object") || (csa && typeof csa === "object"));
   if (!hasInsets) return;
   const root = document.documentElement.style;
-  const top = (Number(sa?.top) || 0) + (Number(csa?.top) || 0);
-  const bottom = (Number(sa?.bottom) || 0) + (Number(csa?.bottom) || 0);
-  const left = (Number(sa?.left) || 0) + (Number(csa?.left) || 0);
-  const right = (Number(sa?.right) || 0) + (Number(csa?.right) || 0);
-  root.setProperty("--safe-status-top", `${Math.max(0, Math.round(Number(sa?.top) || 0))}px`);
-  root.setProperty("--safe-top", `${Math.max(0, Math.round(top))}px`);
-  root.setProperty("--safe-bottom", `${Math.max(0, Math.round(bottom))}px`);
-  root.setProperty("--safe-left", `${Math.max(0, Math.round(left))}px`);
-  root.setProperty("--safe-right", `${Math.max(0, Math.round(right))}px`);
+  const statusTop = Math.max(0, Math.round(Number(sa?.top) || 0));
+  const contentTop = Math.max(0, Math.round(Number(csa?.top) || 0));
+  const rawBot = Math.max(0, Math.round(Number(sa?.bottom) || 0));
+  const contentBot = Math.max(0, Math.round(Number(csa?.bottom) || 0));
+  const left = Math.max(0, Math.round((Number(sa?.left) || 0) + (Number(csa?.left) || 0)));
+  const right = Math.max(0, Math.round((Number(sa?.right) || 0) + (Number(csa?.right) || 0)));
+  root.setProperty("--safe-status-top", `max(${statusTop}px, env(safe-area-inset-top, 0px))`);
+  root.setProperty("--safe-top", `calc(max(${statusTop}px, env(safe-area-inset-top, 0px)) + ${contentTop}px)`);
+  root.setProperty("--safe-bottom", `calc(max(${rawBot}px, env(safe-area-inset-bottom, 0px)) + ${contentBot}px)`);
+  root.setProperty("--safe-left", `max(${left}px, env(safe-area-inset-left, 0px))`);
+  root.setProperty("--safe-right", `max(${right}px, env(safe-area-inset-right, 0px))`);
   syncSessionSafeArea();
+  decorCtrl?.onResize?.();
+  scheduleOverflowFitCheck();
   updateBench();
 }
 

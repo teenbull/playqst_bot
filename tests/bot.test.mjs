@@ -446,14 +446,14 @@ describe("webapp/logic.mjs (pure Mini App logic)", () => {
   });
 
   it("checks overflow across boolean, current_loc and visited_locs case-insensitively", () => {
-    assert.equal(webappLogic.isOverflowLoc({ overflow: true }, {}), true);
-    assert.equal(webappLogic.isOverflowLoc({ overflow: false }, { current_loc: "begin" }), false);
+    assert.equal(webappLogic.matchGameLocRule(true, {}), true);
+    assert.equal(webappLogic.matchGameLocRule(false, { current_loc: "begin" }), false);
     assert.equal(
-      webappLogic.isOverflowLoc({ overflow: ["begin", "dom"] }, { current_loc: "", visited_locs: ["intro", "BEGIN"] }),
+      webappLogic.matchGameLocRule(["begin", "dom"], { current_loc: "", visited_locs: ["intro", "BEGIN"] }),
       true
     );
     assert.equal(
-      webappLogic.isOverflowLoc({ overflow: ["begin"] }, { current_loc: "forest", visited_locs: ["road"] }),
+      webappLogic.matchGameLocRule(["begin"], { current_loc: "forest", visited_locs: ["road"] }),
       false
     );
   });
@@ -1075,9 +1075,9 @@ describe("Audit fixes (contract, initData HMAC, SSRF/encoding, toggleDone & paus
   it("evaluates matchGameLocRule (overflow/autofit/clipLong) and exposes rules in getMiniAppCatalog", () => {
     assert.equal(webappLogic.matchGameLocRule(true, null), true);
     assert.equal(webappLogic.matchGameLocRule(false, { current_loc: "begin" }), false);
-    assert.equal(webappLogic.isAutofitLoc({ autofit: ["begin"] }, { visited_locs: ["BEGIN"] }), true);
-    assert.equal(webappLogic.isClipLongLoc({ clipLong: ["begin"] }, { current_loc: "begin" }), true);
-    assert.equal(webappLogic.isClipLongLoc({ clipLong: ["begin"] }, { current_loc: "other" }), false);
+    assert.equal(webappLogic.matchGameLocRule(["begin"], { visited_locs: ["BEGIN"] }), true);
+    assert.equal(webappLogic.matchGameLocRule(["begin"], { current_loc: "begin" }), true);
+    assert.equal(webappLogic.matchGameLocRule(["begin"], { current_loc: "other" }), false);
 
     const cat = botApp.getMiniAppCatalog(0);
     const geroj = cat.games.find((g) => g.id === "geroj");
@@ -3187,5 +3187,91 @@ it("supports fit/fit-w/fit-h skin modes, resetView on transitions and perceptual
   assert.ok(html.includes('id="mi-focus-first"') && html.includes('data-act="focus-first"'), "index.html must expose Фокус 1-й кнопки toggle");
   assert.ok(ovSrc.includes('act === "focus-first"') && ovSrc.includes("onToggleFocusFirst"), "overlays.mjs must dispatch focus-first toggle");
   assert.ok(appSrc.includes("openArchiveEntriesSheet") && appSrc.includes("listQszEntries") && appSrc.includes("prefs.focusFirstBtn"), "app.mjs must support multi-quest archive picker and focusFirstBtn toggle");
+});
+
+it("enforces landscape safe-area fit-w subtraction, responsive grid3/pill cap, compact modals, and Packet 2 dead-code/URL-import SSOT cleanup", async () => {
+  const decorMod = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "decor.mjs")).href);
+  function makeMockEl(tag, cw = 900, ch = 400) {
+    const classes = new Set();
+    return {
+      tagName: String(tag).toUpperCase(),
+      style: {},
+      dataset: {},
+      children: [],
+      parentNode: null,
+      clientWidth: cw,
+      clientHeight: ch,
+      scrollLeft: 0,
+      scrollTop: 0,
+      get className() { return Array.from(classes).join(" "); },
+      set className(v) {
+        classes.clear();
+        for (const c of String(v || "").split(/\s+/).filter(Boolean)) classes.add(c);
+      },
+      classList: {
+        add: (...xs) => xs.forEach((x) => classes.add(x)),
+        remove: (...xs) => xs.forEach((x) => classes.delete(x)),
+        contains: (x) => classes.has(x),
+        toggle: (x, f) => { const on = f === undefined ? !classes.has(x) : Boolean(f); if (on) classes.add(x); else classes.delete(x); return on; },
+      },
+      setAttribute() {},
+      removeAttribute() {},
+      addEventListener() {},
+      appendChild(chNode) { if (chNode.parentNode) chNode.remove(); chNode.parentNode = this; this.children.push(chNode); return chNode; },
+      append(...list) { for (const c of list) this.appendChild(c); },
+      insertBefore(chNode, ref) { if (chNode.parentNode) chNode.remove(); chNode.parentNode = this; const i = ref ? this.children.indexOf(ref) : -1; if (i >= 0) this.children.splice(i, 0, chNode); else this.children.push(chNode); return chNode; },
+      remove() { if (!this.parentNode) return; const i = this.parentNode.children.indexOf(this); if (i >= 0) this.parentNode.children.splice(i, 1); this.parentNode = null; },
+    };
+  }
+  const mockDoc = {
+    body: makeMockEl("body"),
+    createElement: (t) => makeMockEl(t),
+    createTextNode: (t) => ({ nodeType: 3, textContent: String(t || ""), remove() {} }),
+  };
+  const stagePad = makeMockEl("main", 900, 400);
+  const logPad = makeMockEl("div");
+  stagePad.appendChild(logPad);
+  const ctrlPad = decorMod.createDecorController({
+    elStage: stagePad,
+    elLog: logPad,
+    elLibrary: null,
+    assetResolver: { resolveUrl: () => "" },
+    doc: mockDoc,
+    win: {
+      innerWidth: 900,
+      innerHeight: 400,
+      getComputedStyle: () => ({ paddingLeft: "44px", paddingRight: "56px", paddingTop: "0px", paddingBottom: "0px" }),
+    },
+  });
+  ctrlPad.render({ scene: { w: 1000, h: 700, textpane: [60, 40, 880, 620] }, decors: [] }, "fit-w");
+  const sizerPad = stagePad.children[0].children[0];
+  const worldPad = sizerPad.children[0];
+  assert.equal(worldPad.style.transform, "scale(0.8)", "fit-w must subtract elStage safe-area & toolbar horizontal padding");
+  assert.equal(sizerPad.style.width, "800px");
+  ctrlPad.clear();
+
+  const css = fs.readFileSync(path.join(ROOT_DIR, "webapp", "style.css"), "utf8");
+  const appSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "app.mjs"), "utf8");
+  const logicSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "logic.mjs"), "utf8");
+  const srvSrc = fs.readFileSync(path.join(ROOT_DIR, "server.mjs"), "utf8");
+  const botAppSrc = fs.readFileSync(path.join(ROOT_DIR, "bot_app.mjs"), "utf8");
+  const botMiniSrc = fs.readFileSync(path.join(ROOT_DIR, "bot_miniapp.mjs"), "utf8");
+
+  assert.ok(css.includes("border-radius: min(var(--radius), 1.35em);"), ".u-btn must cap pill border-radius on multiline buttons");
+  assert.ok(css.includes("repeat(auto-fill, minmax(min(100%, max(calc(8.5rem * var(--font-scale))"), "grid3 must collapse gracefully on narrow screens and large font scales");
+  assert.match(css, /\.sheet\s*\{[^}]*--font-scale:\s*1;/, ".sheet must isolate modal font scale from game zoom");
+  assert.ok(css.includes(".sheet:not(.is-game-sheet) .u-btn:not(.u-btn-sm):not(.tg-login-btn)"), "system modal buttons must stay compact");
+  assert.match(css, /\.fb-kind\.is-active\s*\{[^}]*border-color:\s*var\(--tgl-on-bg,\s*var\(--accent\)\);/, "active feedback toggle must use calm accent with high_contrast fallback");
+  assert.match(css, /\.fb-input:focus\s*\{[^}]*border-color:\s*var\(--tgl-on-bg,\s*var\(--accent\)\);/, ".fb-input:focus must avoid harsh white outline");
+  assert.ok(appSrc.includes('max(${left}px, env(safe-area-inset-left, 0px))') && appSrc.includes('max(${right}px, env(safe-area-inset-right, 0px))'), "syncTelegramSafeArea must preserve env(safe-area-inset-*) fallback");
+  assert.ok(appSrc.includes("handleViewportResize"), "app.mjs must refit canvas/overflow on orientationchange");
+
+  assert.equal("isOverflowLoc" in webappLogic, false, "dead wrapper isOverflowLoc must be removed");
+  assert.equal("isAutofitLoc" in webappLogic, false, "dead wrapper isAutofitLoc must be removed");
+  assert.equal("isClipLongLoc" in webappLogic, false, "dead wrapper isClipLongLoc must be removed");
+  assert.equal(logicSrc.includes('spec.kind === "enum"'), false, "dead enum branch in mapUrqlStyleToCss must be removed");
+  assert.equal(srvSrc.includes('subPath === "api/auth/telegram"'), false, "unused legacy POST /api/auth/telegram must be removed");
+  assert.equal(typeof botImport.resolveQuestFromUrl, "function", "bot_import.mjs must export shared resolveQuestFromUrl()");
+  assert.ok(botAppSrc.includes("resolveQuestFromUrl(") && botMiniSrc.includes("resolveQuestFromUrl("), "bot_app.mjs and bot_miniapp.mjs must share resolveQuestFromUrl()");
 });
 });

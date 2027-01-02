@@ -345,12 +345,24 @@ export function createDecorController({
     syncLayerAnimClass(Boolean(rafId));
   }
 
+  function getAvailCanvasBox() {
+    const winW = typeof win?.innerWidth === "number" ? win.innerWidth : (typeof window !== "undefined" ? window.innerWidth : 360);
+    const winH = typeof win?.innerHeight === "number" ? win.innerHeight : (typeof window !== "undefined" ? window.innerHeight : 500);
+    let w = Number(elStage?.clientWidth) || winW || 360;
+    let h = Number(elStage?.clientHeight) || winH || 500;
+    if (elStage && typeof win?.getComputedStyle === "function") {
+      const cs = win.getComputedStyle(elStage);
+      const padX = (parseFloat(cs?.paddingLeft) || 0) + (parseFloat(cs?.paddingRight) || 0);
+      const padY = (parseFloat(cs?.paddingTop) || 0) + (parseFloat(cs?.paddingBottom) || 0);
+      if (padX > 0 && w > padX + 80) w -= padX;
+      if (padY > 0 && h > padY + 80) h -= padY;
+    }
+    return { w: Math.max(160, w), h: Math.max(160, h) };
+  }
+
   function computeFitScale(mode = activeMode) {
     if (!elStage || canvasW <= 0 || canvasH <= 0) return 1;
-    const winW = typeof window !== "undefined" ? window.innerWidth : 360;
-    const winH = typeof window !== "undefined" ? window.innerHeight : 500;
-    const availW = Math.max(160, elStage.clientWidth || winW || 360);
-    const availH = Math.max(160, elStage.clientHeight || winH || 500);
+    const { w: availW, h: availH } = getAvailCanvasBox();
     const m = isFitMode(mode) ? mode : lastFitMode;
     let s;
     if (m === "fit-w") s = availW / canvasW;
@@ -370,8 +382,8 @@ export function createDecorController({
     canvasWorldEl.style.width = `${canvasW}px`;
     canvasWorldEl.style.height = `${canvasH}px`;
     canvasWorldEl.style.transform = `scale(${s})`;
-    canvasSizerEl.style.width = `${Math.ceil(canvasW * s)}px`;
-    canvasSizerEl.style.height = `${Math.ceil(canvasH * s)}px`;
+    canvasSizerEl.style.width = `${Math.floor(canvasW * s)}px`;
+    canvasSizerEl.style.height = `${Math.floor(canvasH * s)}px`;
     const fitS = computeFitScale();
     const needsFitBtn = Math.abs(fitS - 1) > 0.03;
     onFitStateChange?.({ active: true, fitted: fitted && pinchScale === 0, needsFitBtn });

@@ -89,18 +89,6 @@ export function matchGameLocRule(rule, screen) {
   return Boolean(resolveSettingRule(rule, screen, false));
 }
 
-export function isOverflowLoc(game, screen) {
-  return matchGameLocRule(game?.overflow, screen);
-}
-
-export function isAutofitLoc(game, screen) {
-  return matchGameLocRule(game?.autofit, screen);
-}
-
-export function isClipLongLoc(game, screen) {
-  return matchGameLocRule(game?.clipLong, screen);
-}
-
 export function detectEnding(game, screen) {
   if (!screen) return null;
   const settled = screen.state === "end" || screen.state === "quit";
@@ -873,9 +861,6 @@ export function mapUrqlStyleToCss(styleObj, activeTheme = "urq_dos", opts = {}) 
     } else if (spec.kind === "hotkeypos") {
       const norm = normalizeHotkeyPos(rawVal);
       if (norm) attrs[spec.attr] = norm;
-    } else if (spec.kind === "enum") {
-      const s = String(rawVal || "").trim().toLowerCase();
-      if (spec.allowed.includes(s)) attrs[spec.attr] = s;
     }
   }
   if (activeTheme !== "high_contrast" &&

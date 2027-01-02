@@ -631,23 +631,6 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
-        if (req.method === "POST" && subPath === "api/auth/telegram") {
-          assertSameOrigin(req);
-          const body = await readJsonBody(req, MAX_BODY_BYTES);
-          const verified = verifyLoginDataWithToken(body, BOT_TOKEN);
-          if (!verified) {
-            return sendJson(res, 401, { ok: false, error: "Не удалось проверить подпись Telegram." }, noStore);
-          }
-          handlers.touchMiniAppPlayer?.(verified.chatId, verified.user);
-          const tok = createWebSessionToken(verified, BOT_TOKEN, undefined, SESSION_TTL_SEC);
-          return sendJson(
-            res,
-            200,
-            { ok: true, user: verified.user },
-            { ...noStore, "set-cookie": buildSessionCookieHeader(req, tok, SESSION_TTL_SEC) }
-          );
-        }
-
         if (req.method === "POST" && subPath === "api/auth/logout") {
           assertSameOrigin(req);
           return sendJson(

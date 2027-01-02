@@ -1,5 +1,15 @@
 # История изменений playqst_bot
 
+## 2027-01-02 (фикс мобильной раскладки и гигиена кода)
+- **Альбомный режим, `fit-w`, пилюли и модалки (`webapp/decor.mjs`, `webapp/app.mjs`, `webapp/style.css`):**
+  - В `decor.mjs` (`getAvailCanvasBox()`) при расчёте масштаба `fit` / `fit-w` / `fit-h` вычитаются фактические безопасные поля `elStage` (вырез камеры + боковая панель кнопок), а `canvasSizerEl` округляется вниз (`Math.floor`), убирая вылет текста на кнопки справа.
+  - В `app.mjs` (`syncTelegramSafeArea()`, `readCurrentSafeInsets()`, `handleViewportResize()`) сохранён CSS-фоллбэк `env(safe-area-inset-*)`, учтены `contentSafeAreaInset.left/right` и добавлен автопересчёт масштаба при смене ориентации и инсетов.
+  - В `style.css` зафиксирован `--font-scale: 1` на `.sheet` (модалки и инвентарь больше не раздуваются при зуме игры), системные кнопки модалок стали компактнее, ограничен радиус пилюль `min(var(--radius), 1.35em)`, `grid3` сделан адаптивным по ширине/масштабу шрифта, а фокус `.fb-input` и активный переключатель отзыва используют единый акцент `--tgl-on-bg` (с сохранением fallback в `high_contrast`).
+- **Гигиена, SSOT и документация (`bot_import.mjs`, `bot_app.mjs`, `bot_miniapp.mjs`, `server.mjs`, `webapp/logic.mjs`, `tests/bot.test.mjs`, `ROADMAP_ARCHITECTURE.md`, `STATE.md`):**
+  - Дублированный пайплайн загрузки URL/HTML-сканирования из `bot_app.mjs` и `bot_miniapp.mjs` объединён в единую функцию `resolveQuestFromUrl()` в `bot_import.mjs`.
+  - Удалены неиспользуемые обёртки `isOverflowLoc`/`isAutofitLoc`/`isClipLongLoc`, мёртвая ветка `enum` в `webapp/logic.mjs` и устаревший маршрут `POST /api/auth/telegram` в `server.mjs`.
+  - Автотесты расширены до **64/64**; синхронизированы `ROADMAP_ARCHITECTURE.md` и `Z:\vps\STATE.md`, убраны служебные остатки (`I4s'`).
+
 ## 2027-01-02 — Явный `entry` и выбор `.qst` в архивах, тоггл фокуса, шрифт до 300%, меню на мобильном и оригинальные эффекты jURQ
 - **Прямая отдача одиночных `.qst`, явный `x-quest-entry` и диалог выбора файла в архиве (`bot_catalog.mjs`, `bot_import.mjs`, `bot_miniapp.mjs`, `bot_app.mjs`, `server.mjs`, `webapp/app.mjs`):**
   - В `loadQuestPackage()` исключены лишняя упаковка одиночных `.qst` без `%include`/ресурсов и служебные файлы (`config.yaml`/`config.yml`/`*.lint.md`): `mines3.qst` и `grunk_eng.qst` отдаются с диска напрямую без виртуального `.qsz`.
