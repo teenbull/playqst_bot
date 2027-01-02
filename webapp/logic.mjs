@@ -719,6 +719,26 @@ function rgbToHex(rgb) {
   return "#" + rgb.map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0")).join("");
 }
 
+/* Точная 16-цветная DOS-палитра из fireurq-sdl/src/f2_host_common.c (k_host_dos_colors[16]) */
+export const DOS_PALETTE_HEX = Object.freeze([
+  "#000000", "#000080", "#008000", "#008080",
+  "#800000", "#800080", "#808000", "#c0c0c0",
+  "#808080", "#0000ff", "#00ff00", "#00ffff",
+  "#ff0000", "#ff00ff", "#ffff00", "#ffffff",
+]);
+const DOS_PALETTE_SET = new Set(DOS_PALETTE_HEX);
+
+export function isDosPaletteHex(hex) {
+  if (!isValidCssHexColor(hex)) return false;
+  let s = hex.trim().toLowerCase();
+  if (s.length === 4 || s.length === 5) {
+    s = `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`;
+  } else if (s.length === 9) {
+    s = s.slice(0, 7);
+  }
+  return DOS_PALETTE_SET.has(s);
+}
+
 export function adjustTextColorForBg(fgHex, bgHex, minContrast = 4.8) {
   if (!isValidCssHexColor(fgHex) || !isValidCssHexColor(bgHex)) return fgHex;
   const fg = parseHexRgb(fgHex);
@@ -824,6 +844,11 @@ export function mapUrqlStyleToCss(styleObj, activeTheme = "urq_dos", opts = {}) 
       const s = String(rawVal || "").trim().toLowerCase();
       if (spec.allowed.includes(s)) attrs[spec.attr] = s;
     }
+  }
+  if (activeTheme !== "high_contrast" &&
+    isValidCssHexColor(styleObj.style_colors_linkhcolor) &&
+    !Object.prototype.hasOwnProperty.call(vars, "--link-h-bg")) {
+    vars["--link-h-bg"] = "transparent";
   }
   return { vars, attrs, bg };
 }
@@ -948,7 +973,10 @@ export function classifyScreenUpdate(prevScreen, screen, { isInitial = false } =
   const sameBackfilledImgOnly = !isInitial && !cleared && !hasNewText && !curLoc && !prevLoc &&
     curSegs.length > 0 && curSegs.length === prevSegs.length &&
     curSegs.every((sg, i) => Boolean(sg?.image) && sg.image === prevSegs[i]?.image);
-  const isNoTextLocal = (keptLocation && !hasNewText) || sameBackfilledImgOnly;
-  const keepActiveLinks = keptLocation || sameBackfilledImgOnly;
-  return { cleared, hasNewText, keptLocation, isNoTextLocal, keepActiveLinks };
+  const emptyNoText = !isInitial && !cleared && !hasNewText && curSegs.length === 0;
+  const isNoTextLocal = (keptLocation && !hasNewText) || sameBackfilledImgOnly || emptyNoText;
+  const isLocalAppend = keptLocation && hasNewText;
+  const sameLocation = keptLocation || isNoTextLocal;
+  const keepActiveLinks = sameLocation;
+  return { cleared, hasNewText, keptLocation, isNoTextLocal, isLocalAppend, sameLocation, keepActiveLinks };
 }

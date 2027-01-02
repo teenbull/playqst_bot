@@ -17,6 +17,7 @@ import {
   extractScreenEffects,
   extractScreenHookSfx,
   adjustTextColorForBg,
+  isDosPaletteHex,
   isValidCssHexColor,
   isValidQuestUrl,
   mapUrqlStyleToCss,
@@ -300,7 +301,9 @@ function syncTelegramChromeColor(bgHex) {
 }
 
 function urqlVarTarget(vname) {
-  return vname === "--bg" ? document.documentElement : (elLog || document.documentElement);
+  return (vname === "--bg" || vname === "--link" || vname === "--link-h" || vname === "--link-h-bg")
+    ? document.documentElement
+    : (elLog || document.documentElement);
 }
 
 function clearUrqlStyleDelta() {
@@ -927,27 +930,27 @@ function clearTimers() {
 
 function getEffectiveLogContrastContext(screen = curScreen) {
   const th = document.documentElement.dataset.theme || prefs.theme || "urq_dos";
-  if (th === "high_contrast") return { bg: "#000000", minContrast: 7.0, enabled: true };
+  if (th === "high_contrast") return { bg: "#000000", minContrast: 7.0, enabled: true, dosOnly: false };
   const inSkinCanvas = !libraryOpen && (
     Boolean(decorCtrl?.isCanvasActive?.()) || isFixedSkinMode(getEffectiveDecorMode(screen))
   );
   if (inSkinCanvas) {
-    return { bg: "", minContrast: 0, enabled: false };
+    return { bg: "", minContrast: 0, enabled: false, dosOnly: true };
   }
   if (appliedUrqlCssVars.has("--bg") && isValidCssHexColor(screen?.style?.style_colors_bgcolor)) {
-    return { bg: screen.style.style_colors_bgcolor.trim(), minContrast: 4.8, enabled: false };
+    return { bg: screen.style.style_colors_bgcolor.trim(), minContrast: 4.8, enabled: false, dosOnly: true };
   }
   const info = THEMES.find((t) => t.id === th) || THEMES[0];
-  return { bg: info?.bg || "#22252a", minContrast: 4.8, enabled: true };
+  return { bg: info?.bg || "#22252a", minContrast: 4.8, enabled: true, dosOnly: true };
 }
 
 function refreshInlineTextColors() {
   if (!elLog) return;
-  const { bg, minContrast, enabled } = getEffectiveLogContrastContext();
+  const { bg, minContrast, enabled, dosOnly } = getEffectiveLogContrastContext();
   for (const el of elLog.querySelectorAll("[data-raw-color]")) {
     const rawFg = el.dataset.rawColor;
     if (!rawFg) continue;
-    if (!enabled) {
+    if (!enabled || (dosOnly && !isDosPaletteHex(rawFg))) {
       el.style.color = rawFg;
       continue;
     }
@@ -1000,10 +1003,10 @@ function buildStyledSpan(text, fmt, url, sg = null, { autoContrast = true } = {}
     if (sg.color && isValidCssHexColor(sg.color)) {
       const rawFg = sg.color.trim();
       if (autoContrast) {
-        const { bg, minContrast, enabled } = getEffectiveLogContrastContext();
+        const { bg, minContrast, enabled, dosOnly } = getEffectiveLogContrastContext();
         span.dataset.rawColor = rawFg;
         if (hasBg) span.dataset.rawBg = sg.bg.trim();
-        if (enabled) {
+        if (enabled && (!dosOnly || isDosPaletteHex(rawFg))) {
           const effBg = hasBg ? sg.bg.trim() : bg;
           span.style.color = adjustTextColorForBg(rawFg, effBg, minContrast);
         } else {
@@ -1328,8 +1331,8 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
     applyUrqlStyleDelta(screen?.style || null);
   }
 
-  const { cleared, hasNewText, isNoTextLocal, keepActiveLinks } = classifyScreenUpdate(prevScreen, screen, { isInitial });
-  const sameFlow = !isInitial && !cleared && (isPauseTick || isMenuOp || isNoTextLocal) && Boolean(curTurnEl && curTurnEl.parentNode === elLog);
+  const { cleared, hasNewText, isNoTextLocal, sameLocation, keepActiveLinks } = classifyScreenUpdate(prevScreen, screen, { isInitial });
+  const sameFlow = !isInitial && !cleared && (isPauseTick || isMenuOp || sameLocation) && Boolean(curTurnEl && curTurnEl.parentNode === elLog);
   const prevPauseFitted = isPauseTick && (getCurOverflowWrap()?.dataset.fitted === "1");
 
   if (cleared || isInitial) {
@@ -1602,6 +1605,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
       }
     }
   }
+  overlays.syncGamePillUI();
   requestAnimationFrame(() => overlays.syncGamePillUI());
 
   perf.renderMs = performance.now() - t0;

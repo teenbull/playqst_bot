@@ -3111,6 +3111,8 @@ it("supports fit/fit-w/fit-h skin modes, resetView on transitions and perceptual
     segments: [{ text: "\nВы осмотрелись." }],
   });
   assert.equal(localWithText.isNoTextLocal, false);
+  assert.equal(localWithText.isLocalAppend, true);
+  assert.equal(localWithText.sameLocation, true, "local ! action with text must append in place without freezing links or scrolling");
   assert.equal(localWithText.hasNewText, true);
   assert.equal(localWithText.keepActiveLinks, true);
 
@@ -3121,8 +3123,32 @@ it("supports fit/fit-w/fit-h skin modes, resetView on transitions and perceptual
     segments: [{ text: "\nСтароста кивнул." }],
   });
   assert.equal(finalNoCls.isNoTextLocal, false);
+  assert.equal(finalNoCls.sameLocation, false);
   assert.equal(finalNoCls.keepActiveLinks, false, "final action without cls must freeze old links");
 
-  assert.ok(css.includes("color-mix(in srgb, var(--muted) 32%, transparent)"), "center pill must be clearly visible on light and dark backgrounds without shadows");
+  /* 8. Автоконтраст строго для DOS-цветов 0-15; явный linkhcolor убирает серую/жёлтую плашку --link-h-bg; --link/--link-h доступны TEXT-декораторам */
+  assert.equal(webappLogic.isDosPaletteHex("#0000ff"), true);
+  assert.equal(webappLogic.isDosPaletteHex("#ffff00"), true);
+  assert.equal(webappLogic.isDosPaletteHex("#008000"), true);
+  assert.equal(webappLogic.isDosPaletteHex("#478030"), false, "explicit author hex must never be treated as DOS palette");
+  assert.equal(webappLogic.isDosPaletteHex("#2a1b10"), false);
+
+  const customLinksDos = webappLogic.mapUrqlStyleToCss(
+    { style_colors_linkcolor: "#478030", style_colors_linkhcolor: "#07d30b" },
+    "urq_dos"
+  );
+  assert.equal(customLinksDos.vars["--link"], "#478030");
+  assert.equal(customLinksDos.vars["--link-h"], "#07d30b");
+  assert.equal(customLinksDos.vars["--link-h-bg"], "transparent", "explicit linkhcolor must clear urq_dos gray hover box");
+
+  const explicitDosBg = webappLogic.mapUrqlStyleToCss(
+    { style_colors_linkhcolor: "#07d30b", style_dos_link_hl_bg: "#334455" },
+    "urq_dos"
+  );
+  assert.equal(explicitDosBg.vars["--link-h-bg"], "#334455", "explicit style_dos_link_hl_bg must still win");
+
+  assert.ok(appSrc.includes('vname === "--link" || vname === "--link-h" || vname === "--link-h-bg"'), "urqlVarTarget must expose --link/--link-h/--link-h-bg to TEXT decorators outside #log");
+  assert.ok(appSrc.includes("dosOnly && !isDosPaletteHex(rawFg)"), "inline auto-contrast must only adjust DOS colors 0-15");
+  assert.match(css, /\.pill-body\s*\{[^}]*background:\s*var\(--muted\);/, "center pill must use solid var(--muted) without double-transparency dilution");
 });
 });
