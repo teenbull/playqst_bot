@@ -909,7 +909,7 @@ async function runQuestStep(api, chatId, game, op, user = null) {
   };
 
   try {
-    const loaded = sess.loadQuest(virtualFile, qBytes);
+    const loaded = sess.loadQuest(virtualFile, qBytes, pkg.entry || "");
     if (!loaded.ok) {
       throw new Error(`Не удалось загрузить квест ${game.file}: ${loaded.error}`);
     }
@@ -2582,7 +2582,7 @@ export async function smokeTestAllGames() {
     const sess = core.createSession({ maxSteps: cfg.engine.maxSteps, autoSkipPause: true, seed: 42 });
     const sessP = core.createSession({ maxSteps: cfg.engine.maxSteps, autoSkipPause: false, seed: 42 });
     try {
-      const ld = sess.loadQuest(pkg.virtualFile, pkg.bytes);
+      const ld = sess.loadQuest(pkg.virtualFile, pkg.bytes, pkg.entry || "");
       if (!ld.ok) throw new Error(`loadQuest(${g.id}) failed: ${ld.error}`);
       const st = sess.start();
       if (!st.ok || !st.screen) throw new Error(`start(${g.id}) failed`);
@@ -2590,7 +2590,7 @@ export async function smokeTestAllGames() {
       if (!sav || sav.length === 0) throw new Error(`saveState(${g.id}) failed`);
 
       let stPause = null;
-      if (sessP.loadQuest(pkg.virtualFile, pkg.bytes).ok) {
+      if (sessP.loadQuest(pkg.virtualFile, pkg.bytes, pkg.entry || "").ok) {
         stPause = sessP.start()?.screen || null;
       }
 

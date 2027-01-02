@@ -84,6 +84,7 @@ const elMiFit = document.getElementById("mi-fit");
 const elMiResetView = document.getElementById("mi-reset-view");
 const elMiIndent = document.getElementById("mi-indent");
 const elMiHotkeys = document.getElementById("mi-hotkeys");
+const elMiFocusFirst = document.getElementById("mi-focus-first");
 const elMiJoin = document.getElementById("mi-join");
 const elMiDecorBtn = document.getElementById("mi-decor-btn");
 const elMiDecor = document.getElementById("mi-decor");
@@ -854,6 +855,7 @@ function applyPrefs(themeOverride = "") {
   }
   setToggleUi(elMiTopBar, prefs.showTopBar);
   setToggleUi(elMiAutofit, prefs.autofit);
+  setToggleUi(elMiFocusFirst, prefs.focusFirstBtn);
   setToggleUi(elMiResetView, prefs.resetView);
   setToggleUi(elMiIndent, eff.indent);
   setToggleUi(elMiClip, prefs.clipLong);
@@ -1505,7 +1507,7 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
       btns.forEach((b, idx) => {
         const isMenuBtn = Boolean(b.is_menu);
         const el = document.createElement("button");
-        el.className = (idx === 0 ? "u-btn is-focused" : "u-btn") + (isMenuBtn ? " is-menu-btn" : "");
+        el.className = ((idx === 0 && prefs.focusFirstBtn) ? "u-btn is-focused" : "u-btn") + (isMenuBtn ? " is-menu-btn" : "");
         el.type = "button";
         el.dataset.idx = String(idx);
         const lbl = document.createElement("span");
@@ -1520,6 +1522,11 @@ function renderScreen(screen, { echoText = "", isInitial = false, isPauseTick = 
           el.appendChild(lbl);
         }
         el.addEventListener("pointerenter", () => setFocusedBtn(el));
+        el.addEventListener("pointerleave", () => {
+          if (!prefs.focusFirstBtn && document.activeElement !== el) {
+            el.classList.remove("is-focused");
+          }
+        });
         el.addEventListener("focus", () => setFocusedBtn(el));
         el.addEventListener("click", () =>
           doStep(() => sess.action(b.action_id, b.text), {
@@ -2122,7 +2129,7 @@ const overlays = createOverlaysController({
     applyPrefs();
   },
   onFontDelta: (delta) => {
-    prefs.fontScale = clamp(Math.round((prefs.fontScale + delta) * 10) / 10, 0.75, 1.6);
+    prefs.fontScale = clamp(Math.round((prefs.fontScale + delta) * 10) / 10, 0.5, 3);
     savePrefs();
     applyPrefs(document.documentElement.dataset.theme);
   },
@@ -2201,6 +2208,22 @@ const overlays = createOverlaysController({
     savePrefs();
     setToggleUi(elMiHotkeys, prefs.hotkeys);
     if (curScreen && !libraryOpen) renderScreen(curScreen, { isInitial: true });
+  },
+  onToggleFocusFirst: () => {
+    prefs.focusFirstBtn = !prefs.focusFirstBtn;
+    savePrefs();
+    setToggleUi(elMiFocusFirst, prefs.focusFirstBtn);
+    if (!libraryOpen && elLog) {
+      const choices = elLog.querySelector(".u-choices");
+      if (choices) {
+        for (const b of choices.querySelectorAll(".u-btn.is-focused")) {
+          b.classList.remove("is-focused");
+        }
+        if (prefs.focusFirstBtn) {
+          choices.querySelector(".u-btn")?.classList.add("is-focused");
+        }
+      }
+    }
   },
   onToggleJoin: () => {
     if (!curGame || !sess || libraryOpen) return;
@@ -2518,7 +2541,7 @@ async function fetchInitialSave(gameId) {
   return readLocalSave(gameId);
 }
 
-async function startGame(game, { fresh = false, preloadedBytes = null, virtualFile = "", questSha256 = "" } = {}) {
+async function startGame(game, { fresh = false, preloadedBytes = null, virtualFile = "", entry = "", questSha256 = "" } = {}) {
   const reuseLocalBytes = !preloadedBytes && Boolean(game?.isLocal) && curGame && curGame.id === game.id && curBytes;
   const directBytes = preloadedBytes || (reuseLocalBytes ? curBytes : null);
   if (!game || (!directBytes && !apiMode && !game.file)) return;
@@ -2592,6 +2615,7 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
   const tf0 = performance.now();
   let saved = null;
   let vname = virtualFile || game.virtualFile || "";
+  let qEntry = entry || game.entry || "";
   if (directBytes) {
     curBytes = directBytes;
     curQuestSha = questSha256 || game.sha256 || "";
@@ -2613,6 +2637,8 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
     vname = hdrName
       ? decodeURIComponent(hdrName)
       : ((game.file || `${game.id}.qst`).split("/").pop() || "quest.qst");
+    const hdrEntry = res.headers.get("x-quest-entry");
+    if (hdrEntry) qEntry = decodeURIComponent(hdrEntry);
     saved = initSave;
   }
   perf.fetchMs = performance.now() - tf0;
@@ -2624,7 +2650,7 @@ async function startGame(game, { fresh = false, preloadedBytes = null, virtualFi
     autoSkipPause: false,
     seed: runSeed,
   });
-  const ld = sess.loadQuest(vname, curBytes);
+  const ld = sess.loadQuest(vname, curBytes, qEntry);
   if (!ld.ok) throw new Error(`Ошибка загрузки квеста: ${ld.error}`);
   const preSnap = typeof sess.snapshot === "function" ? sess.snapshot() : null;
   syncAdaptiveViewport(false, preSnap);
@@ -2755,10 +2781,92 @@ function stripExtName(name) {
   return (dot > 0 ? base.slice(0, dot) : base) || "Квест";
 }
 
-function makeLocalGameId(name, size, sha = "") {
-  if (sha) return `local:${sha.slice(0, 12)}`;
-  const slug = stripExtName(name).toLowerCase().replace(/[^a-z0-9а-яё_-]+/gi, "_").slice(0, 32) || "file";
-  return `local:${slug}_${Number(size) || 0}`;
+function makeLocalGameId(name, size, sha = "", entry = "") {
+  const base = sha
+    ? `local:${sha.slice(0, 12)}`
+    : `local:${stripExtName(name).toLowerCase().replace(/[^a-z0-9а-яё_-]+/gi, "_").slice(0, 32) || "file"}_${Number(size) || 0}`;
+  if (!entry) return base;
+  const eSlug = String(entry).toLowerCase().replace(/[^a-z0-9а-яё_.-]+/gi, "_").slice(0, 40);
+  return eSlug ? `${base}:${eSlug}` : base;
+}
+
+function openArchiveEntriesSheet(archiveName, entries, onPick) {
+  const frag = document.createDocumentFragment();
+  for (const rel of entries) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "u-btn";
+    btn.textContent = rel;
+    btn.addEventListener("click", () => {
+      closeSheet();
+      void onPick(rel);
+    });
+    frag.appendChild(btn);
+  }
+  overlays.openSheet(
+    archiveName || "Выбор квеста",
+    frag,
+    null,
+    "arcpick",
+    `Выберите файл в архиве (${entries.length})`
+  );
+}
+
+async function launchImportedQuestBytes({
+  origName,
+  virtualFile,
+  title,
+  sha = "",
+  sourceUrl = "",
+  questBytes,
+  entry = "",
+}) {
+  const cleanEntry = String(entry || "").trim();
+  const isZipBuf = questBytes && questBytes.length >= 4 &&
+    questBytes[0] === 0x50 && questBytes[1] === 0x4b &&
+    questBytes[2] === 0x03 && questBytes[3] === 0x04;
+  if (isZipBuf && !cleanEntry) {
+    await ensureCore();
+    const probe = core.createSession({ maxSteps: 1000, autoSkipPause: true, seed: 1 });
+    let listed = null;
+    try {
+      listed = typeof probe.listQszEntries === "function"
+        ? probe.listQszEntries(virtualFile, questBytes)
+        : null;
+    } finally {
+      probe.destroy();
+    }
+    if (listed?.ambiguous && Array.isArray(listed.entries) && listed.entries.length >= 2) {
+      showImportStatus("");
+      openArchiveEntriesSheet(origName || virtualFile, listed.entries, (pickedEntry) =>
+        launchImportedQuestBytes({
+          origName,
+          virtualFile,
+          title: stripExtName(pickedEntry) || title,
+          sha,
+          sourceUrl,
+          questBytes,
+          entry: pickedEntry,
+        })
+      );
+      return;
+    }
+  }
+
+  const localGame = {
+    id: makeLocalGameId(origName || virtualFile, questBytes.length, sha, cleanEntry),
+    title: cleanEntry ? (stripExtName(cleanEntry) || title) : title,
+    origName: origName || virtualFile,
+    virtualFile,
+    entry: cleanEntry,
+    sha256: sha,
+    sourceUrl,
+    isLocal: true,
+    isUserUpload: true,
+  };
+  showImportStatus("");
+  prepareGameSwitch();
+  await startGame(localGame, { preloadedBytes: questBytes, virtualFile, entry: cleanEntry, questSha256: sha });
 }
 
 let importModalRefs = null;
@@ -2865,27 +2973,37 @@ function openImportSheet() {
   }, "open");
 }
 
-async function convertArchiveViaServer(bytes, origName) {
+async function convertArchiveViaServer(bytes, origName, wantEntry = "") {
+  const hdrs = {
+    "content-type": "application/octet-stream",
+    "x-filename": encodeURIComponent(origName),
+  };
+  if (wantEntry) hdrs["x-quest-entry"] = encodeURIComponent(wantEntry);
   const res = await fetch("./api/import-file", {
     method: "POST",
-    headers: apiHeaders({
-      "content-type": "application/octet-stream",
-      "x-filename": encodeURIComponent(origName),
-    }),
+    headers: apiHeaders(hdrs),
     body: bytes,
   });
+  const ct = (res.headers.get("content-type") || "").toLowerCase();
   if (!res.ok) {
-    const errJson = await res.json().catch(() => null);
+    const errJson = ct.includes("application/json") ? await res.json().catch(() => null) : null;
     throw new Error(errJson?.error || `Ошибка распаковки (HTTP ${res.status})`);
+  }
+  if (ct.includes("application/json")) {
+    const data = await res.json();
+    if (data?.kind === "entries" && Array.isArray(data.entries) && data.entries.length) {
+      return { kind: "entries", entries: data.entries };
+    }
+    throw new Error(data?.error || "Не удалось распаковать архив.");
   }
   const outBytes = new Uint8Array(await res.arrayBuffer());
   const vname = decodeURIComponent(res.headers.get("x-quest-filename") || "") || "quest.qsz";
   const title = decodeURIComponent(res.headers.get("x-quest-title") || "") || stripExtName(origName);
   const sha = res.headers.get("x-quest-sha256") || "";
-  return { bytes: outBytes, virtualFile: vname, title, sha };
+  return { kind: "quest", bytes: outBytes, virtualFile: vname, title, sha };
 }
 
-async function openLocalFile(file) {
+async function openLocalFile(file, wantEntry = "") {
   if (!file) return;
   const origName = String(file.name || "quest.qst");
   const ext = getFileExtLower(origName);
@@ -2913,7 +3031,12 @@ async function openLocalFile(file) {
         return;
       }
       showImportStatus(`Распаковываю ${origName}…`, { busy: true });
-      const conv = await convertArchiveViaServer(rawBytes, origName);
+      const conv = await convertArchiveViaServer(rawBytes, origName, wantEntry);
+      if (conv.kind === "entries") {
+        showImportStatus("");
+        openArchiveEntriesSheet(origName, conv.entries, (picked) => openLocalFile(file, picked));
+        return;
+      }
       questBytes = conv.bytes;
       virtualFile = conv.virtualFile;
       title = conv.title || title;
@@ -2929,7 +3052,12 @@ async function openLocalFile(file) {
       }
       if (!directOk) {
         showImportStatus(`Распаковываю архив ${origName}…`, { busy: true });
-        const conv = await convertArchiveViaServer(rawBytes, origName);
+        const conv = await convertArchiveViaServer(rawBytes, origName, wantEntry);
+        if (conv.kind === "entries") {
+          showImportStatus("");
+          openArchiveEntriesSheet(origName, conv.entries, (picked) => openLocalFile(file, picked));
+          return;
+        }
         questBytes = conv.bytes;
         virtualFile = conv.virtualFile;
         title = conv.title || title;
@@ -2937,18 +3065,13 @@ async function openLocalFile(file) {
       }
     }
 
-    const localGame = {
-      id: makeLocalGameId(origName, questBytes.length, sha),
-      title,
+    await launchImportedQuestBytes({
       origName,
       virtualFile,
-      sha256: sha,
-      isLocal: true,
-      isUserUpload: true,
-    };
-    showImportStatus("");
-    prepareGameSwitch();
-    await startGame(localGame, { preloadedBytes: questBytes, virtualFile, questSha256: sha });
+      title,
+      sha,
+      questBytes,
+    });
   } catch (err) {
     console.error("[playqst-web] openLocalFile error:", err);
     showImportStatus(String(err?.message || err), { isErr: true });
@@ -2972,7 +3095,7 @@ function openUrlChoicesSheet(host, links) {
   overlays.openSheet(`Найдено на ${host}`, frag, null, "urlpick", `Выберите файл (${links.length})`);
 }
 
-async function openQuestUrl(rawUrl, allowPageScan = true) {
+async function openQuestUrl(rawUrl, allowPageScan = true, wantEntry = "") {
   const clean = String(rawUrl || "").trim();
   if (!clean) return;
   if (!/^https?:\/\//i.test(clean)) {
@@ -2989,7 +3112,7 @@ async function openQuestUrl(rawUrl, allowPageScan = true) {
     const res = await fetch("./api/import-url", {
       method: "POST",
       headers: apiHeaders({ "content-type": "application/json" }),
-      body: JSON.stringify({ url: clean, allowPageScan }),
+      body: JSON.stringify({ url: clean, allowPageScan, entry: wantEntry || "" }),
     });
     const ct = (res.headers.get("content-type") || "").toLowerCase();
     if (!res.ok) {
@@ -3003,6 +3126,12 @@ async function openQuestUrl(rawUrl, allowPageScan = true) {
         openUrlChoicesSheet(data.host || "сайте", data.links);
         return;
       }
+      if (data?.kind === "entries" && Array.isArray(data.entries) && data.entries.length) {
+        openArchiveEntriesSheet(data.origName || "Выбор квеста", data.entries, (picked) =>
+          openQuestUrl(data.sourceUrl || clean, false, picked)
+        );
+        return;
+      }
       throw new Error(data?.error || "Не удалось получить файл по ссылке.");
     }
 
@@ -3012,19 +3141,14 @@ async function openQuestUrl(rawUrl, allowPageScan = true) {
     const sha = res.headers.get("x-quest-sha256") || "";
     const srcUrl = decodeURIComponent(res.headers.get("x-quest-source-url") || "") || clean;
 
-    const localGame = {
-      id: makeLocalGameId(vname, questBytes.length, sha),
-      title,
+    await launchImportedQuestBytes({
       origName: vname,
       virtualFile: vname,
-      sha256: sha,
+      title,
+      sha,
       sourceUrl: srcUrl,
-      isLocal: true,
-      isUserUpload: true,
-    };
-    showImportStatus("");
-    prepareGameSwitch();
-    await startGame(localGame, { preloadedBytes: questBytes, virtualFile: vname, questSha256: sha });
+      questBytes,
+    });
   } catch (err) {
     console.error("[playqst-web] openQuestUrl error:", err);
     showImportStatus(String(err?.message || err), { isErr: true });
@@ -3223,7 +3347,7 @@ document.addEventListener("keydown", (ev) => {
       return;
     }
     const target = elLog.querySelector(".u-choices .u-btn.is-focused")
-      || elLog.querySelector(".u-choices .u-btn");
+      || (prefs.focusFirstBtn ? elLog.querySelector(".u-choices .u-btn") : null);
     if (target) {
       ev.preventDefault();
       target.click();

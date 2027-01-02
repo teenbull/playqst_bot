@@ -219,7 +219,7 @@ export function sliceCatalogPage(items, limit = 100) {
   };
 }
 
-export const VALID_FX_NAMES = Object.freeze(["firework", "sparks", "celebration", "blast", "boom", "earthquake", "flash"]);
+export const VALID_FX_NAMES = Object.freeze(["firework", "celebration", "blast", "colorburst", "wave", "boom", "earthquake", "flash", "sparks", "pulse"]);
 const VALID_FX_SET = new Set(VALID_FX_NAMES);
 
 function collectRawHookEffects(game, screen) {
@@ -351,7 +351,7 @@ export const GAME_SETTING_RULES = Object.freeze([
   { key: "monospace", scope: "game", defaultValue: false },
   { key: "cols", scope: "game", defaultValue: null, min: 20, max: 160 },
   { key: "joinLines", scope: "game", defaultValue: null, min: 30, max: 120 },
-  { key: "fontScale", scope: "game", defaultValue: 1, min: 0.75, max: 1.6 },
+  { key: "fontScale", scope: "game", defaultValue: 1, min: 0.5, max: 3 },
   { key: "overflow", scope: "loc", defaultValue: false },
   { key: "autofit", scope: "loc", defaultValue: false },
   { key: "clipLong", scope: "loc", defaultValue: false },
@@ -384,12 +384,12 @@ export function resolveEffectiveGameSettings({
     : "";
   const theme = (!inLibrary && !userPickedTheme && gameTheme) ? gameTheme : prefTheme;
 
-  const baseScale = typeof prefs?.fontScale === "number" ? clamp(prefs.fontScale, 0.75, 1.6) : 1;
+  const baseScale = typeof prefs?.fontScale === "number" ? clamp(prefs.fontScale, 0.5, 3) : 1;
   const rawScale = !inLibrary && game ? resolveSettingRule(game.fontScale, screen, null) : null;
   const gameScale = (typeof rawScale === "number" && Number.isFinite(rawScale))
-    ? clamp(rawScale, 0.75, 1.6)
+    ? clamp(rawScale, 0.5, 3)
     : 1;
-  const fontScale = clamp(Math.round(baseScale * gameScale * 100) / 100, 0.75, 1.6);
+  const fontScale = clamp(Math.round(baseScale * gameScale * 100) / 100, 0.5, 3);
 
   const rawColsVal = !inLibrary && game ? resolveSettingRule(game.cols, screen, null) : null;
   const rawCols = rawColsVal === false || rawColsVal === null ? NaN : Number.parseInt(String(rawColsVal), 10);

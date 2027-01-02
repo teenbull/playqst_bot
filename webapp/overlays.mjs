@@ -51,6 +51,7 @@ export function createOverlaysController({
   onToggleResetView = null,
   onToggleIndent,
   onToggleHotkeys = null,
+  onToggleFocusFirst = null,
   onToggleJoin = null,
   onCycleDecorMode,
   onSetSkinScale = null,
@@ -1028,6 +1029,8 @@ export function createOverlaysController({
       onToggleIndent?.();
     } else if (act === "hotkeys") {
       onToggleHotkeys?.();
+    } else if (act === "focus-first") {
+      onToggleFocusFirst?.();
     } else if (act === "join") {
       onToggleJoin?.();
     } else if (act === "decor") {

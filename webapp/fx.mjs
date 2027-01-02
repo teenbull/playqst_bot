@@ -81,9 +81,13 @@ export function createFxController({ stageEl, tg = null, isReducedMotion = () =>
     const hf = tg?.HapticFeedback;
     if (!hf) return;
     try {
-      if (fxName === "firework" || fxName === "sparks" || fxName === "celebration") hf.notificationOccurred?.("success");
-      else if (fxName === "boom" || fxName === "earthquake") hf.impactOccurred?.("heavy");
-      else if (fxName === "blast" || fxName === "flash") hf.impactOccurred?.("medium");
+      if (fxName === "firework" || fxName === "celebration" || fxName === "blast" || fxName === "colorburst" || fxName === "wave" || fxName === "sparks") {
+        hf.notificationOccurred?.("success");
+      } else if (fxName === "boom" || fxName === "earthquake") {
+        hf.impactOccurred?.("heavy");
+      } else if (fxName === "pulse" || fxName === "flash") {
+        hf.impactOccurred?.("medium");
+      }
     } catch {
       /* ignore old WebView */
     }
@@ -148,6 +152,67 @@ export function createFxController({ stageEl, tg = null, isReducedMotion = () =>
       });
     }, 80);
     intervals.push(iv);
+  }
+
+  function runConfettiBlast(confettiFn, fx) {
+    if (typeof confettiFn.reset === "function") {
+      activeConfettiReset = () => confettiFn.reset();
+    }
+    const extra = fx.color ? { colors: [fx.color] } : {};
+    confettiFn({
+      particleCount: Number(fx.count) > 0 ? fx.count : 150,
+      spread: 100,
+      origin: { y: 0.6 },
+      zIndex: 1000,
+      ...extra,
+    });
+  }
+
+  function runConfettiColorBurst(confettiFn, fx) {
+    if (typeof confettiFn.reset === "function") {
+      activeConfettiReset = () => confettiFn.reset();
+    }
+    const colors = fx.color ? [fx.color] : ["#FF6B6B", "#4ECDC4", "#FFE66D", "#95E1D3", "#F38181"];
+    confettiFn({
+      particleCount: Number(fx.count) > 0 ? fx.count : 250,
+      spread: 150,
+      origin: { x: 0.5, y: 0.5 },
+      startVelocity: 50,
+      gravity: 1,
+      colors,
+      shapes: ["square"],
+      zIndex: 1000,
+    });
+  }
+
+  function runConfettiWave(confettiFn, fx, gen) {
+    const rawDur = Number(fx.duration);
+    const duration = rawDur > 0 ? (rawDur <= 30 ? rawDur * 1000 : rawDur) : 1000;
+    const animationEnd = Date.now() + duration;
+    const colors = fx.color ? [fx.color] : ["#667eea", "#764ba2", "#f093fb"];
+    if (typeof confettiFn.reset === "function") {
+      activeConfettiReset = () => confettiFn.reset();
+    }
+    const step = () => {
+      if (gen !== fxGen) return;
+      const nowMs = Date.now();
+      const progress = Math.min(1, Math.max(0, (nowMs - (animationEnd - duration)) / duration));
+      confettiFn({
+        particleCount: 10,
+        spread: 40,
+        origin: { x: 0.5, y: 0.5 },
+        angle: progress * 360,
+        startVelocity: 30 + progress * 20,
+        gravity: 0.5,
+        colors,
+        zIndex: 1000,
+      });
+      if (nowMs < animationEnd) {
+        const t = setTimeout(step, 16);
+        timers.push(t);
+      }
+    };
+    step();
   }
 
   function runShake(duration = 560, intensity = 1) {
@@ -326,11 +391,14 @@ export function createFxController({ stageEl, tg = null, isReducedMotion = () =>
 
     for (const fx of list) {
       const name = fx.name;
-      if (name === "firework" || name === "celebration") {
+      if (name === "firework" || name === "celebration" || name === "blast" || name === "colorburst" || name === "wave") {
         ensureConfetti(doc).then((confettiFn) => {
           if (!confettiFn || gen !== fxGen) return;
           if (name === "firework") runConfettiFirework(confettiFn, fx, gen);
-          else runConfettiCelebration(confettiFn, fx, gen);
+          else if (name === "celebration") runConfettiCelebration(confettiFn, fx, gen);
+          else if (name === "blast") runConfettiBlast(confettiFn, fx);
+          else if (name === "colorburst") runConfettiColorBurst(confettiFn, fx);
+          else runConfettiWave(confettiFn, fx, gen);
         });
       } else if (name === "sparks") {
         const colors = ["#ff4d6d", "#ffd166", "#06d6a0", "#4cc9f0", "#c77dff", "#ff9f1c", "#ffffff"];
@@ -375,7 +443,7 @@ export function createFxController({ stageEl, tg = null, isReducedMotion = () =>
             });
           }
         });
-      } else if (name === "blast") {
+      } else if (name === "pulse") {
         const cx = w * 0.5;
         const cy = h * 0.46;
         const c = fx.color || pal.ok;

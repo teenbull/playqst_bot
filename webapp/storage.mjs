@@ -19,7 +19,7 @@ export function loadPrefs(storage = globalThis.localStorage) {
     const raw = JSON.parse(storage?.getItem(PREFS_KEY) || "{}");
     return {
       theme: THEMES.some((t) => t.id === raw.theme) ? raw.theme : "urq_dos",
-      fontScale: typeof raw.fontScale === "number" ? clamp(raw.fontScale, 0.75, 1.6) : 1,
+      fontScale: typeof raw.fontScale === "number" ? clamp(raw.fontScale, 0.5, 3) : 1,
       clipLong: typeof raw.clipLong === "boolean" ? raw.clipLong : false,
       autofit: typeof raw.autofit === "boolean" ? raw.autofit : false,
       indent: typeof raw.indent === "boolean" ? raw.indent : false,
@@ -27,11 +27,12 @@ export function loadPrefs(storage = globalThis.localStorage) {
       showBottomBar: typeof raw.showBottomBar === "boolean" ? raw.showBottomBar : true,
       muted: typeof raw.muted === "boolean" ? raw.muted : false,
       hotkeys: typeof raw.hotkeys === "boolean" ? raw.hotkeys : false,
+      focusFirstBtn: typeof raw.focusFirstBtn === "boolean" ? raw.focusFirstBtn : false,
       resetView: typeof raw.resetView === "boolean" ? raw.resetView : true,
       cloudMode: TAG_CLOUD_MODES.some((m) => m.id === raw.cloudMode) ? raw.cloudMode : "hill",
     };
   } catch {
-    return { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, showBottomBar: true, muted: false, hotkeys: false, resetView: true, cloudMode: "hill" };
+    return { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, showBottomBar: true, muted: false, hotkeys: false, focusFirstBtn: false, resetView: true, cloudMode: "hill" };
   }
 }
 

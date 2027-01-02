@@ -13,7 +13,7 @@ import {
   needsArchiveConversion,
 } from "./bot_import.mjs";
 
-const SKIP_GAME_FILES = new Set([".ds_store", "thumbs.db", "catalog.json"]);
+const SKIP_GAME_FILES = new Set([".ds_store", "thumbs.db", "catalog.json", "config.yaml", "config.yml"]);
 const STREAM_ONLY_ASSET_EXTS = new Set([".mp3", ".ogg", ".wav", ".mid", ".midi"]);
 
 export function normalizeGameHooks(rawHooks) {
@@ -154,7 +154,7 @@ function collectDirFiles(rootDir) {
     const names = fs.readdirSync(dir).sort();
     for (const name of names) {
       const low = name.toLowerCase();
-      if (SKIP_GAME_FILES.has(low) || low.endsWith(".bak") || low.endsWith(".tmp")) continue;
+      if (SKIP_GAME_FILES.has(low) || low.endsWith(".bak") || low.endsWith(".tmp") || low.endsWith(".lint.md")) continue;
       const full = path.join(dir, name);
       const st = fs.lstatSync(full);
       if (st.isSymbolicLink()) continue;
@@ -330,7 +330,7 @@ export function createCatalogManager({
       };
       const sanFontScale = (v) => {
         const n = Number(v);
-        return Number.isFinite(n) && n >= 0.75 && n <= 1.6 ? n : undefined;
+        return Number.isFinite(n) && n >= 0.5 && n <= 3 ? n : undefined;
       };
       const sanDecorMode = (v) => {
         const s = typeof v === "string" ? v.trim().toLowerCase() : "";
@@ -539,40 +539,63 @@ export function createCatalogManager({
 
     if (!isArchiveExt(ext) && isDedicatedGameDir(game, gameDir)) {
       const entryRel = path.relative(gameDir, fullPath).replace(/\\/g, "/");
-      const files = collectDirFiles(gameDir).filter((f) => {
-        if (f.rel.toLowerCase() === entryRel.toLowerCase()) return true;
+      const entryLow = entryRel.toLowerCase();
+      const nonAudio = collectDirFiles(gameDir).filter((f) => {
+        if (f.rel.toLowerCase() === entryLow) return true;
         return !STREAM_ONLY_ASSET_EXTS.has(path.extname(f.rel).toLowerCase());
       });
+      let files = nonAudio;
+      if (nonAudio.length > 1) {
+        const hasSiblingScript = nonAudio.some((f) => {
+          if (f.rel.toLowerCase() === entryLow) return false;
+          const fe = path.extname(f.rel).toLowerCase();
+          return fe === ".qst" || fe === ".qs1" || fe === ".qs2" || fe === ".qsz";
+        });
+        if (hasSiblingScript) {
+          const entryRaw = fs.readFileSync(fullPath);
+          const sample = entryRaw.subarray(0, Math.min(entryRaw.length, 262144)).toString("latin1");
+          const hasInclude = /%include\b/i.test(sample);
+          files = nonAudio.filter((f) => {
+            if (f.rel.toLowerCase() === entryLow) return true;
+            const fe = path.extname(f.rel).toLowerCase();
+            if (fe === ".qsz") return false;
+            if (fe === ".qst" || fe === ".qs1" || fe === ".qs2") return hasInclude;
+            return true;
+          });
+        }
+      }
       if (files.length > 1) {
-        const sig = files.map((f) => `${f.rel}:${f.size}:${f.mtimeMs}`).join("|");
+        const sig = `${entryRel}|` + files.map((f) => `${f.rel}:${f.size}:${f.mtimeMs}`).join("|");
         const cached = qCacheGet(game.id);
         if (cached && cached.sig === sig && cached.file === game.file) {
-          return { bytes: cached.bytes, virtualFile: cached.virtualFile, sha256: cached.sha256 };
+          return { bytes: cached.bytes, virtualFile: cached.virtualFile, entry: cached.entry || "", sha256: cached.sha256 };
         }
         const ordered = [
-          ...files.filter((f) => f.rel.toLowerCase() === entryRel.toLowerCase()),
-          ...files.filter((f) => f.rel.toLowerCase() !== entryRel.toLowerCase()),
+          ...files.filter((f) => f.rel.toLowerCase() === entryLow),
+          ...files.filter((f) => f.rel.toLowerCase() !== entryLow),
         ];
         const bytes = buildQszZip(ordered.map((f) => ({ name: f.rel, data: fs.readFileSync(f.full) })));
         const entryBase = path.basename(fullPath, ext) || path.basename(gameDir);
         const virtualFile = `${entryBase}.qsz`;
+        const entry = entryRel;
         const sha256 = sha256Hex(bytes);
-        qCachePut(game.id, { file: game.file, sig, bytes, virtualFile, sha256 });
-        return { bytes, virtualFile, sha256 };
+        qCachePut(game.id, { file: game.file, sig, bytes, virtualFile, entry, sha256 });
+        return { bytes, virtualFile, entry, sha256 };
       }
     }
 
     const st = fs.statSync(fullPath);
-    const sig = `single:${st.size}:${st.mtimeMs}`;
+    const entry = isArchiveExt(ext) ? (game.entry || "") : "";
+    const sig = `single:${entry}:${st.size}:${st.mtimeMs}`;
     const cached = qCacheGet(game.id);
     if (cached && cached.sig === sig && cached.file === game.file) {
-      return { bytes: cached.bytes, virtualFile: cached.virtualFile, sha256: cached.sha256 };
+      return { bytes: cached.bytes, virtualFile: cached.virtualFile, entry: cached.entry || "", sha256: cached.sha256 };
     }
     const bytes = new Uint8Array(fs.readFileSync(fullPath));
     const virtualFile = path.basename(game.file);
     const sha256 = sha256Hex(bytes);
-    qCachePut(game.id, { file: game.file, sig, bytes, virtualFile, sha256 });
-    return { bytes, virtualFile, sha256 };
+    qCachePut(game.id, { file: game.file, sig, bytes, virtualFile, entry, sha256 });
+    return { bytes, virtualFile, entry, sha256 };
   }
 
   async function refetchUrlQuestBytes(sourceUrl, game, cfg) {

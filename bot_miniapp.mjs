@@ -536,6 +536,7 @@ export function createMiniAppApi({
     return {
       bytes: pkg.bytes,
       virtualFile: pkg.virtualFile || `${game.id}.qst`,
+      entry: pkg.entry || "",
       sha256: pkg.sha256 || sha256Hex(pkg.bytes),
       game,
     };
@@ -807,7 +808,7 @@ export function createMiniAppApi({
     return resolveSafeAssetPath(gameDir, relPath);
   }
 
-  async function postMiniAppImportUrl(rawUrl, allowPageScan = true) {
+  async function postMiniAppImportUrl(rawUrl, allowPageScan = true, wantEntry = "") {
     const cfg = getBotConfig();
     if (!cfg?.urlImport?.enabled) {
       throw Object.assign(new Error("Загрузка по ссылке временно отключена."), { statusCode: 403, userError: true });
@@ -861,9 +862,21 @@ export function createMiniAppApi({
     let questBytes = fetched.bytes;
     let virtualFile = toVirtualQuestName(origName, ext);
 
+    const cleanEntry = typeof wantEntry === "string" ? wantEntry.trim() : "";
     if (needsArchiveConversion(ext) || ext === ".zip") {
       try {
-        const conv = await convertArchiveToQuestBytes(fetched.bytes, origName, ext, cfg);
+        const conv = await convertArchiveToQuestBytes(fetched.bytes, origName, ext, cfg, {
+          entry: cleanEntry,
+          allowChoices: !cleanEntry,
+        });
+        if (conv?.kind === "entries") {
+          return {
+            kind: "entries",
+            origName,
+            sourceUrl: fetched.finalUrl,
+            entries: conv.entries,
+          };
+        }
         questBytes = conv.bytes;
         virtualFile = conv.virtualName;
       } catch (err) {
@@ -884,7 +897,7 @@ export function createMiniAppApi({
     };
   }
 
-  async function postMiniAppImportFile(rawBytes, origName) {
+  async function postMiniAppImportFile(rawBytes, origName, wantEntry = "") {
     const cfg = getBotConfig();
     if (!cfg?.uploads?.enabled) {
       throw Object.assign(new Error("Загрузка файлов отключена."), { statusCode: 403, userError: true });
@@ -905,10 +918,21 @@ export function createMiniAppApi({
       throw Object.assign(new Error("Файл превышает допустимый размер."), { statusCode: 413, userError: true });
     }
 
+    const cleanEntry = typeof wantEntry === "string" ? wantEntry.trim() : "";
     let questBytes = rawBytes;
     let virtualFile = toVirtualQuestName(cleanName, ext);
     if (needsArchiveConversion(ext) || ext === ".zip") {
-      const conv = await convertArchiveToQuestBytes(rawBytes, cleanName, ext, cfg);
+      const conv = await convertArchiveToQuestBytes(rawBytes, cleanName, ext, cfg, {
+        entry: cleanEntry,
+        allowChoices: !cleanEntry,
+      });
+      if (conv?.kind === "entries") {
+        return {
+          kind: "entries",
+          origName: cleanName,
+          entries: conv.entries,
+        };
+      }
       questBytes = conv.bytes;
       virtualFile = conv.virtualName;
     }

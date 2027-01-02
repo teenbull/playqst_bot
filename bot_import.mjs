@@ -725,6 +725,12 @@ export async function convertArchiveToQuestBytes(bytes, origName, ext, cfg, opts
 
     // 2. Вложенный .qsz без .qst рядом (частый случай на plut.info / rilarhiv.ru)
     if (qstFiles.length === 0 && qszFiles.length >= 1) {
+      if (opts?.allowChoices && qszFiles.length >= 2) {
+        return {
+          kind: "entries",
+          entries: qszFiles.map((f) => normArcRel(f.rel)),
+        };
+      }
       const picked = qszFiles[0];
       return {
         bytes: new Uint8Array(fs.readFileSync(picked.full)),

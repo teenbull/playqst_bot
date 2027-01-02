@@ -2728,6 +2728,64 @@ html[data-theme="urq_dos"] .sheet.is-game-sheet .u-btn:focus-visible:not(:disabl
   pointer-events: none;
 }
 
+/* Телефоны (узкий экран): крупное, удобное для пальца меню ≡ с небольшими полями по краям (на ПК остаётся компактным) */
+@media (max-width: 600px) {
+  .fab-menu {
+    left: 0.25rem;
+    width: min(26rem, calc(100vw - max(0.5rem, var(--safe-left)) - max(0.5rem, var(--safe-right)) - 0.5rem));
+    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 4.8rem);
+    overflow-y: auto;
+    padding: 0.72rem;
+    gap: 0.48rem;
+  }
+
+  .fab-row {
+    padding: 0.24rem 0.28rem;
+    font-size: 0.98rem;
+  }
+
+  .fab-row-btns {
+    gap: 0.36rem;
+  }
+
+  .fab-chip,
+  .fab-mini {
+    min-height: 2.3rem;
+    padding: 0.4rem 0.72rem;
+    font-size: 0.92rem;
+  }
+
+  .fab-mini {
+    min-width: 2.65rem;
+  }
+
+  .fab-mini-pct {
+    min-width: 3.4rem;
+  }
+
+  .fab-mini-ico {
+    min-width: 2.35rem;
+    height: 2.3rem;
+    padding: 0.3rem 0.42rem;
+  }
+
+  .fab-toggles {
+    gap: 0.42rem;
+    margin: 0.46rem 0;
+  }
+
+  .fab-actions {
+    gap: 0.42rem;
+  }
+
+  .fab-tgl,
+  .fab-act {
+    min-height: 2.48rem;
+    padding: 0.52rem 0.76rem;
+    font-size: 0.92rem;
+  }
+}
+
 /* Альбомная ориентация на мобильном: прозрачная плавающая панель вдоль правого края */
 @media (orientation: landscape) and (max-height: 540px) {
   .safe-top-mask {
@@ -2780,6 +2838,7 @@ html[data-theme="urq_dos"] .sheet.is-game-sheet .u-btn:focus-visible:not(:disabl
     bottom: 0;
     left: auto;
     right: calc(100% + 0.38rem);
+    width: min(19rem, calc(100vw - 4.2rem));
     max-height: calc(100vh - var(--safe-top) - var(--safe-bottom) - 1rem);
     overflow-y: auto;
   }

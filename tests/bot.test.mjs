@@ -503,11 +503,11 @@ describe("webapp/storage.mjs (prefs, marks, local/remote saves)", () => {
     st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "high_contrast", fontScale: 1.2 }));
     assert.equal(webappStorage.loadPrefs(st).theme, "high_contrast");
 
-    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true, autofit: true, indent: true, showTopBar: false, showBottomBar: false, muted: true, hotkeys: true, resetView: false, cloudMode: "alpha" }));
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 1.6, clipLong: true, autofit: true, indent: true, showTopBar: false, showBottomBar: false, muted: true, hotkeys: true, resetView: false, cloudMode: "alpha" });
+    st.setItem(webappStorage.PREFS_KEY, JSON.stringify({ theme: "paper", fontScale: 9, clipLong: true, autofit: true, indent: true, showTopBar: false, showBottomBar: false, muted: true, hotkeys: true, focusFirstBtn: true, resetView: false, cloudMode: "alpha" }));
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "paper", fontScale: 3, clipLong: true, autofit: true, indent: true, showTopBar: false, showBottomBar: false, muted: true, hotkeys: true, focusFirstBtn: true, resetView: false, cloudMode: "alpha" });
 
     st.setItem(webappStorage.PREFS_KEY, "{broken");
-    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, showBottomBar: true, muted: false, hotkeys: false, resetView: true, cloudMode: "hill" });
+    assert.deepEqual(webappStorage.loadPrefs(st), { theme: "urq_dos", fontScale: 1, clipLong: false, autofit: false, indent: false, showTopBar: true, showBottomBar: true, muted: false, hotkeys: false, focusFirstBtn: false, resetView: true, cloudMode: "hill" });
 
     const marks = webappStorage.createMarksStore(st);
     const game = { id: "hamster1", completed: true };
@@ -3153,13 +3153,22 @@ it("supports fit/fit-w/fit-h skin modes, resetView on transitions and perceptual
   assert.match(css, /\.center-pill\.is-shown\s*\{[^}]*opacity:\s*0\.28;/, "resting center pill must stay subtle during gameplay");
   assert.match(css, /\.center-pill\.is-shown\.is-ending-awake\s*\{[^}]*opacity:\s*0\.96;/, "ending-awake center pill must become clearly visible");
 
-  /* 9. Виртуальный .qsz именуется по entry-файлу (mines3.qsz -> mines3.qst, а не mines.qst); салют из jurq confetti + яркий sparks */
+  /* 9. Одиночные .qst без %include/ресурсов отдаются напрямую (без лишней упаковки в .qsz), явный x-quest-entry, диалог выбора .qst и тоггл «Фокус 1-й кнопки» */
   const minesPkg = await botApp.getMiniAppQuestBytes(null, 0, "mines");
-  assert.equal(minesPkg.virtualFile, "mines3.qsz", "dedicated dir virtual .qsz must match configured entry basename so urq_loader opens mines3.qst");
+  assert.equal(minesPkg.virtualFile, "mines3.qst", "standalone mines3.qst without %include/images must be served directly without ZIP repacking");
+  assert.equal(minesPkg.entry, "");
+  const grunkPkg = await botApp.getMiniAppQuestBytes(null, 0, "grunk_eng");
+  assert.equal(grunkPkg.virtualFile, "grunk_eng.qst", "standalone grunk_eng.qst must not be repacked with sibling grunk_rus.qst");
 
-  assert.ok(webappLogic.VALID_FX_NAMES.includes("firework") && webappLogic.VALID_FX_NAMES.includes("sparks") && webappLogic.VALID_FX_NAMES.includes("celebration"));
+  assert.ok(webappLogic.VALID_FX_NAMES.includes("firework") && webappLogic.VALID_FX_NAMES.includes("blast") && webappLogic.VALID_FX_NAMES.includes("sparks") && webappLogic.VALID_FX_NAMES.includes("pulse"));
   const fxSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "fx.mjs"), "utf8");
-  assert.ok(fxSrc.includes("./lib/confetti.browser.min.js") && fxSrc.includes("runConfettiFirework") && fxSrc.includes('name === "sparks"'), "fx.mjs must lazy-load jurq confetti.browser.min.js for firework and keep brightened sparks");
+  assert.ok(fxSrc.includes("./lib/confetti.browser.min.js") && fxSrc.includes("runConfettiFirework") && fxSrc.includes("runConfettiBlast") && fxSrc.includes('name === "pulse"'), "fx.mjs must route firework/blast to jurq confetti and keep renamed canvas pulse/sparks");
   assert.ok(fs.existsSync(path.join(ROOT_DIR, "webapp", "lib", "confetti.browser.min.js")), "webapp/lib/confetti.browser.min.js must exist");
+  assert.ok(css.includes("@media (max-width: 600px)") && css.includes("min-height: 2.48rem;"), "style.css must scale up .fab-menu comfortably on phones while keeping desktop compact");
+
+  assert.ok(srvSrc.includes('"x-quest-entry"'), "server.mjs must transmit explicit x-quest-entry header");
+  assert.ok(html.includes('id="mi-focus-first"') && html.includes('data-act="focus-first"'), "index.html must expose Фокус 1-й кнопки toggle");
+  assert.ok(ovSrc.includes('act === "focus-first"') && ovSrc.includes("onToggleFocusFirst"), "overlays.mjs must dispatch focus-first toggle");
+  assert.ok(appSrc.includes("openArchiveEntriesSheet") && appSrc.includes("listQszEntries") && appSrc.includes("prefs.focusFirstBtn"), "app.mjs must support multi-quest archive picker and focusFirstBtn toggle");
 });
 });

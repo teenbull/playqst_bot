@@ -691,10 +691,12 @@ const server = http.createServer(async (req, res) => {
           const pkg = await handlers.getMiniAppQuestBytes(api, auth?.chatId || 0, questId);
           const etag = pkg.sha256 ? `"${pkg.sha256}"` : "";
           const inm = String(req?.headers?.["if-none-match"] || "");
+          const entryHdr = pkg.entry ? { "x-quest-entry": encodeURIComponent(pkg.entry) } : {};
           if (etag && inm && inm.includes(etag)) {
             res.writeHead(304, {
               "etag": etag,
               "x-quest-filename": encodeURIComponent(pkg.virtualFile),
+              ...entryHdr,
               "x-quest-sha256": pkg.sha256,
               "cache-control": "private, max-age=300",
             });
@@ -706,6 +708,7 @@ const server = http.createServer(async (req, res) => {
             "content-length": pkg.bytes.length,
             ...(etag ? { "etag": etag } : {}),
             "x-quest-filename": encodeURIComponent(pkg.virtualFile),
+            ...entryHdr,
             "x-quest-sha256": pkg.sha256,
             "cache-control": "private, max-age=300",
           });
@@ -774,8 +777,9 @@ const server = http.createServer(async (req, res) => {
           checkImportRateLimit(req);
           const body = await readJsonBody(req, MAX_BODY_BYTES);
           const allowScan = body?.allowPageScan !== false;
-          const result = await handlers.postMiniAppImportUrl(body?.url || "", allowScan);
-          if (result.kind === "choices") {
+          const wantEntry = typeof body?.entry === "string" ? body.entry : "";
+          const result = await handlers.postMiniAppImportUrl(body?.url || "", allowScan, wantEntry);
+          if (result.kind === "choices" || result.kind === "entries") {
             return sendJson(res, 200, { ok: true, ...result }, noStore);
           }
           res.writeHead(200, {
@@ -795,8 +799,14 @@ const server = http.createServer(async (req, res) => {
           assertSameOrigin(req);
           checkImportRateLimit(req);
           const rawName = decodeUriSegment(String(req.headers["x-filename"] || "archive.zip"));
+          const wantEntry = req.headers["x-quest-entry"]
+            ? decodeUriSegment(String(req.headers["x-quest-entry"]))
+            : "";
           const rawBytes = await readRawBody(req, MAX_IMPORT_BODY_BYTES);
-          const result = await handlers.postMiniAppImportFile(rawBytes, rawName);
+          const result = await handlers.postMiniAppImportFile(rawBytes, rawName, wantEntry);
+          if (result.kind === "entries") {
+            return sendJson(res, 200, { ok: true, ...result }, noStore);
+          }
           res.writeHead(200, {
             "content-type": "application/octet-stream",
             "content-length": result.bytes.length,
