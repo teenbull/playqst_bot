@@ -253,38 +253,102 @@ export function createLibraryController({
 
     row.appendChild(main);
 
-    if (!g.isUserUpload) {
-      const acts = document.createElement("div");
-      acts.className = "game-row-acts";
-
+    const syncDoneBtn = (btn) => {
       const doneState = getGameDoneState(g);
-      const bDone = document.createElement("button");
-      bDone.type = "button";
-      bDone.className = "row-act act-done" + (doneState === "user" ? " is-done" : doneState === "auto" ? " is-auto" : "");
-      bDone.textContent = "\u2713";
-      bDone.title = doneState === "user"
+      btn.className = "row-act act-done" + (doneState === "user" ? " is-done" : doneState === "auto" ? " is-auto" : "");
+      btn.title = doneState === "user"
         ? "Снять отметку «Пройдено»"
         : doneState === "auto"
           ? "Найдена концовка — нажми, чтобы отметить пройденной"
           : "Отметить пройденной";
-      bDone.setAttribute("aria-label", bDone.title);
+      btn.setAttribute("aria-label", btn.title);
+      return doneState;
+    };
+
+    const syncFavBtn = (btn) => {
+      const fav = isGameFav(g);
+      btn.className = "row-act act-fav" + (fav ? " is-fav" : "");
+      btn.title = fav ? "Убрать из избранного" : "В избранное";
+      btn.setAttribute("aria-label", btn.title);
+      btn.innerHTML = "";
+      btn.appendChild(makeSvgIcon(ICON_BOOKMARK, { size: 16, filled: fav }));
+      return fav;
+    };
+
+    const patchAfterMarkToggle = (kind, btn) => {
+      const nextVal = kind === "done" ? syncDoneBtn(btn) : syncFavBtn(btn);
+      const catalog = getCatalog();
+      const activeGames = (catalog?.games || []).filter((x) => !x.disabled);
+
+      const hasDoneTab = Boolean(elLibrary.querySelector?.('.lib-tab[data-tab="done"]'));
+      const wantDoneTab = libTab === "done" || activeGames.some((x) => getGameDoneState(x) !== "none");
+      const hasFavTab = Boolean(elLibrary.querySelector?.('.lib-tab[data-tab="fav"]'));
+      const wantFavTab = libTab === "fav" || activeGames.some((x) => isGameFav(x));
+      if (hasDoneTab !== wantDoneTab || hasFavTab !== wantFavTab) {
+        render();
+        return;
+      }
+
+      if (kind === "done" && Array.isArray(g.categories) && g.categories.length && elLibrary.querySelectorAll) {
+        const tagEls = Array.from(elLibrary.querySelectorAll(".cloud-tag[data-cat]"));
+        for (const cid of g.categories) {
+          const tagEl = tagEls.find((el) => el.dataset?.cat === cid);
+          if (!tagEl) continue;
+          const catGames = activeGames.filter((x) => Array.isArray(x.categories) && x.categories.includes(cid));
+          const allDone = catGames.length > 0 && catGames.every((x) => getGameDoneState(x) !== "none");
+          const existingMark = tagEl.querySelector?.(".cloud-done") || null;
+          if (allDone && !existingMark) {
+            const mark = document.createElement("span");
+            mark.className = "cloud-done";
+            mark.textContent = "✓";
+            mark.setAttribute("aria-hidden", "true");
+            tagEl.appendChild(mark);
+          } else if (!allDone && existingMark) {
+            existingMark.remove();
+          }
+          const cObj = catMap?.get?.(cid);
+          if (cObj) {
+            tagEl.title = allDone ? `${cObj.title} (${catGames.length} · все пройдены)` : `${cObj.title} (${catGames.length})`;
+          }
+        }
+      }
+
+      if ((kind === "done" && libTab === "done" && nextVal === "none") ||
+          (kind === "fav" && libTab === "fav" && !nextVal)) {
+        const listEl = row.parentNode;
+        row.remove();
+        if (listEl && !listEl.querySelector?.(".game-row") && !listEl.querySelector?.(".lib-pager")) {
+          const empty = document.createElement("div");
+          empty.className = "lib-empty";
+          empty.textContent = libTab === "fav"
+            ? "В избранном пока пусто — нажмите на закладку справа от игры."
+            : "Пройденных игр пока нет — нажмите на галочку справа от игры.";
+          listEl.appendChild(empty);
+        }
+      }
+    };
+
+    if (!g.isUserUpload) {
+      const acts = document.createElement("div");
+      acts.className = "game-row-acts";
+
+      const bDone = document.createElement("button");
+      bDone.type = "button";
+      bDone.textContent = "\u2713";
+      syncDoneBtn(bDone);
       bDone.addEventListener("click", (ev) => {
         ev.stopPropagation();
         toggleGameDone(g);
-        render();
+        patchAfterMarkToggle("done", bDone);
       });
 
-      const fav = isGameFav(g);
       const bFav = document.createElement("button");
       bFav.type = "button";
-      bFav.className = "row-act act-fav" + (fav ? " is-fav" : "");
-      bFav.title = fav ? "Убрать из избранного" : "В избранное";
-      bFav.setAttribute("aria-label", bFav.title);
-      bFav.appendChild(makeSvgIcon(ICON_BOOKMARK, { size: 16, filled: fav }));
+      syncFavBtn(bFav);
       bFav.addEventListener("click", (ev) => {
         ev.stopPropagation();
         toggleGameFav(g);
-        render();
+        patchAfterMarkToggle("fav", bFav);
       });
 
       acts.append(bDone, bFav);
@@ -297,7 +361,7 @@ export function createLibraryController({
     const catalog = getCatalog();
     const curGame = getCurGame();
     const prevSearch = elLibrary.querySelector(".lib-search");
-    const keepSearchFocus = document.activeElement === prevSearch;
+    const keepSearchFocus = Boolean(prevSearch && document.activeElement === prevSearch);
     const selPos = keepSearchFocus ? prevSearch.selectionStart : null;
 
     elLibrary.innerHTML = "";
@@ -534,6 +598,7 @@ export function createLibraryController({
     for (const td of tabDefs) {
       const b = document.createElement("button");
       b.className = "lib-tab" + (td.icon ? " lib-tab-icon" : "") + (libTab === td.id ? " active" : "");
+      b.dataset.tab = td.id;
       b.type = "button";
       if (td.icon) {
         b.title = td.label;

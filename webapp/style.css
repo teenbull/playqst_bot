@@ -24,7 +24,7 @@
 
 :root {
   --font-scale: 1;
-  --col-max: 42rem;
+  --col-max: 66ch;
   --stage-pad-x: clamp(0.9rem, 3.5vw, 1.8rem);
   --safe-status-top: var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px));
   --safe-top: calc(var(--safe-status-top) + var(--tg-content-safe-area-inset-top, 0px));
@@ -140,7 +140,6 @@ html[data-theme="fireurq"] {
 html[data-theme="urq_dos"] {
   --font-text: var(--font-mono);
   --font-ui: var(--font-mono);
-  --col-max: 80ch;
   --stage-pad-x: clamp(0.45rem, 2.2vw, 1.5rem);
   --line-h: 1.38;
   --radius: 0px;
@@ -301,15 +300,8 @@ html.hide-bottombar:not(.in-library) .stage:not(.is-decor-canvas) {
 }
 
 html[data-theme="urq_dos"] .log {
-  font-size: calc(0.92rem * var(--font-scale));
   font-variant-ligatures: none;
   font-feature-settings: "liga" 0, "calt" 0;
-}
-
-@media (max-width: 480px) {
-  html[data-theme="urq_dos"] .log {
-    font-size: calc(0.8rem * var(--font-scale));
-  }
 }
 
 .u-turn + .u-turn {

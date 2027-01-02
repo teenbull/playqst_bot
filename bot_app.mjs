@@ -151,6 +151,11 @@ export function flushAudit() {
 export function closeAll() {
   for (const chatId of Array.from(activePauses.keys())) cancelChatPause(chatId);
   for (const chatId of Array.from(pendingEndingCards.keys())) cancelChatEndingCard(chatId);
+  if (hotSessionSweepTimer) {
+    clearInterval(hotSessionSweepTimer);
+    hotSessionSweepTimer = null;
+  }
+  hotSessions.clear();
   catalog.clearCache();
   userPrefsCache.clear();
   chatInMenu.clear();
@@ -377,6 +382,99 @@ async function getCore() {
     })();
   }
   return corePromise;
+}
+
+export function createHotSessionCache({
+  maxEntries = 24,
+  ttlMs = 10 * 60 * 1000,
+  nowFn = () => Date.now(),
+} = {}) {
+  const map = new Map();
+  let hits = 0;
+  let misses = 0;
+
+  function destroyEntry(entry) {
+    if (!entry?.sess) return;
+    try {
+      entry.sess.destroy();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function evict(chatId) {
+    const entry = map.get(chatId);
+    if (!entry) return false;
+    map.delete(chatId);
+    destroyEntry(entry);
+    return true;
+  }
+
+  function prune(now = nowFn()) {
+    let removed = 0;
+    for (const [cid, entry] of map.entries()) {
+      if (now - entry.lastUsedAt >= ttlMs) {
+        map.delete(cid);
+        destroyEntry(entry);
+        removed++;
+      }
+    }
+    const cap = Math.max(1, Number(maxEntries) || 24);
+    while (map.size > cap) {
+      const oldest = map.keys().next().value;
+      if (oldest === undefined) break;
+      evict(oldest);
+      removed++;
+    }
+    return removed;
+  }
+
+  function takeMatching(chatId, predicate) {
+    const now = nowFn();
+    const entry = map.get(chatId);
+    if (!entry) {
+      misses++;
+      return null;
+    }
+    map.delete(chatId);
+    if (now - entry.lastUsedAt >= ttlMs || !predicate(entry)) {
+      destroyEntry(entry);
+      misses++;
+      return null;
+    }
+    hits++;
+    return entry;
+  }
+
+  function put(chatId, entry) {
+    const now = nowFn();
+    const prev = map.get(chatId);
+    if (prev && prev.sess !== entry.sess) {
+      destroyEntry(prev);
+    }
+    map.delete(chatId);
+    map.set(chatId, { ...entry, lastUsedAt: now });
+    prune(now);
+  }
+
+  function clear() {
+    for (const entry of map.values()) destroyEntry(entry);
+    map.clear();
+  }
+
+  function stats() {
+    return { size: map.size, hits, misses };
+  }
+
+  return { evict, prune, takeMatching, put, clear, stats };
+}
+
+const hotSessions = createHotSessionCache({ maxEntries: 24, ttlMs: 10 * 60 * 1000 });
+let hotSessionSweepTimer = setInterval(() => hotSessions.prune(), 60 * 1000);
+if (typeof hotSessionSweepTimer.unref === "function") hotSessionSweepTimer.unref();
+
+export function getHotSessionStats() {
+  return hotSessions.stats();
 }
 
 /* ===================== Блокировка ходов по chat_id ===================== */
@@ -872,20 +970,14 @@ async function runQuestStep(api, chatId, game, op, user = null) {
   const questSha = pkg.sha256 || sha256Hex(qBytes);
   const saveRow = stGetSave.get(chatId, game.id);
   const curTurn = Number(saveRow?.turn) || 0;
+  const saveUpdatedAt = Number(saveRow?.updated_at) || 0;
   const prevSavedScreen = parseScreenJson(saveRow?.screen_json);
   const locFrom = primaryScreenLoc(prevSavedScreen);
   let runId = Number(saveRow?.audit_run_id) || 0;
-  const slots = op.kind === "restart"
-    ? stGetSlots.all(chatId, game.id).filter((s) => s.slot >= 1 && s.slot <= 7)
-    : stGetSlots.all(chatId, game.id);
+  const needFreshStart = op.kind === "restart" || !saveRow?.state_blob;
 
   const stepSeed = (Date.now() ^ (chatId & 0x7fffffff)) >>> 0;
   const wantLivePause = Boolean(cfg.pause.enabled && !cfg.engine.autoSkipPause);
-  const sess = core.createSession({
-    maxSteps: cfg.engine.maxSteps,
-    autoSkipPause: !wantLivePause,
-    seed: stepSeed,
-  });
 
   const recordStale = (reason, arg = "") => {
     if (runId > 0) {
@@ -907,25 +999,58 @@ async function runQuestStep(api, chatId, game, op, user = null) {
     }
   };
 
-  try {
-    const loaded = sess.loadQuest(virtualFile, qBytes, pkg.entry || "");
-    if (!loaded.ok) {
-      throw new Error(`Не удалось загрузить квест ${game.file}: ${loaded.error}`);
-    }
+  if (!needFreshStart && typeof op.turn === "number" && op.turn !== curTurn) {
+    recordStale("stale_turn", `${op.kind}:${op.turn}!=${curTurn}`);
+    return { staleAction: true, message: cfg.texts.staleButton };
+  }
 
-    if (saveRow?.gss_blob && saveRow.gss_blob.length > 0) {
-      sess.loadGss(saveRow.gss_blob);
-    }
-    for (const s of slots) {
-      if (s.slot_blob && s.slot_blob.length > 0) {
-        sess.setSlot(s.slot, s.slot_blob);
+  let reusedHot = false;
+  let hotEntry = null;
+  if (needFreshStart) {
+    hotSessions.evict(chatId);
+  } else {
+    hotEntry = hotSessions.takeMatching(chatId, (e) =>
+      e.questId === game.id &&
+      e.questSha === questSha &&
+      e.turn === curTurn &&
+      e.saveUpdatedAt === saveUpdatedAt &&
+      e.wantLivePause === wantLivePause &&
+      e.maxSteps === cfg.engine.maxSteps
+    );
+    reusedHot = Boolean(hotEntry);
+  }
+
+  const sess = reusedHot
+    ? hotEntry.sess
+    : core.createSession({
+        maxSteps: cfg.engine.maxSteps,
+        autoSkipPause: !wantLivePause,
+        seed: stepSeed,
+      });
+  let keptInCache = false;
+
+  try {
+    let screen = reusedHot ? hotEntry.screen : null;
+    if (!reusedHot) {
+      const loaded = sess.loadQuest(virtualFile, qBytes, pkg.entry || "");
+      if (!loaded.ok) {
+        throw new Error(`Не удалось загрузить квест ${game.file}: ${loaded.error}`);
+      }
+
+      if (saveRow?.gss_blob && saveRow.gss_blob.length > 0) {
+        sess.loadGss(saveRow.gss_blob);
+      }
+      const slots = op.kind === "restart"
+        ? stGetSlots.all(chatId, game.id).filter((s) => s.slot >= 1 && s.slot <= 7)
+        : stGetSlots.all(chatId, game.id);
+      for (const s of slots) {
+        if (s.slot_blob && s.slot_blob.length > 0) {
+          sess.setSlot(s.slot, s.slot_blob);
+        }
       }
     }
 
-    let screen = null;
     let nextTurn = curTurn;
-    const needFreshStart = op.kind === "restart" || !saveRow?.state_blob;
-
     let isFreshStart = false;
     let evType = op.kind;
     let actionText = "";
@@ -943,12 +1068,15 @@ async function runQuestStep(api, chatId, game, op, user = null) {
       screen = startRes.screen;
       nextTurn = curTurn + 1;
     } else {
-      if (typeof op.turn === "number" && op.turn !== curTurn) {
-        recordStale("stale_turn", `${op.kind}:${op.turn}!=${curTurn}`);
-        return { staleAction: true, message: t.staleButton };
+      let restoreOk = reusedHot;
+      if (!reusedHot) {
+        const restored = sess.loadState(saveRow.state_blob, true);
+        if (restored.ok) {
+          screen = restored.screen;
+          restoreOk = true;
+        }
       }
-      const restored = sess.loadState(saveRow.state_blob, true);
-      if (!restored.ok) {
+      if (!restoreOk) {
         isFreshStart = true;
         evType = "restart";
         actionText = "state_restore_fallback";
@@ -957,7 +1085,6 @@ async function runQuestStep(api, chatId, game, op, user = null) {
         screen = startRes.screen;
         nextTurn = curTurn + 1;
       } else {
-        screen = restored.screen;
         if (op.kind === "a") {
           const hitLnk = (screen?.links || []).find((l) => l.action_id === op.actionId);
           actionText = hitLnk?.text || "";
@@ -1067,6 +1194,17 @@ async function runQuestStep(api, chatId, game, op, user = null) {
           nextTurn = curTurn + 1;
         } else if (op.kind === "inventory") {
           const inv = normalizeInventory(sess.inventory());
+          hotSessions.put(chatId, {
+            sess,
+            screen,
+            questId: game.id,
+            questSha,
+            turn: curTurn,
+            saveUpdatedAt,
+            wantLivePause,
+            maxSteps: cfg.engine.maxSteps,
+          });
+          keptInCache = true;
           return { screen, inv, turn: curTurn, onlyInventory: true };
         }
       }
@@ -1132,6 +1270,9 @@ async function runQuestStep(api, chatId, game, op, user = null) {
     for (const ds of dirtySlots) {
       stUpsertSlot.run(chatId, game.id, ds.slot, Buffer.from(ds.data));
     }
+    if (dirtySlots.length > 0 && typeof sess.clearDirtySlots === "function") {
+      sess.clearDirtySlots();
+    }
 
     const vmError = Array.isArray(screen?.errors) && screen.errors.length > 0
       ? screen.errors.join(" | ").slice(0, 500)
@@ -1164,6 +1305,20 @@ async function runQuestStep(api, chatId, game, op, user = null) {
       });
     }
 
+    if (!ending) {
+      hotSessions.put(chatId, {
+        sess,
+        screen,
+        questId: game.id,
+        questSha,
+        turn: nextTurn,
+        saveUpdatedAt: now,
+        wantLivePause,
+        maxSteps: cfg.engine.maxSteps,
+      });
+      keptInCache = true;
+    }
+
     return {
       screen,
       inv,
@@ -1176,7 +1331,9 @@ async function runQuestStep(api, chatId, game, op, user = null) {
       staleAction: false,
     };
   } finally {
-    sess.destroy();
+    if (!keptInCache) {
+      sess.destroy();
+    }
   }
 }
 
@@ -1698,6 +1855,7 @@ async function importQuestBytes(api, chatId, { origName, ext, rawBytes, tgFileId
     existingQuest: existing,
     cfg,
   });
+  hotSessions.evict(chatId);
 
   const existingSave = existing ? stGetSave.get(chatId, existing.id) : null;
   if (existing && existingSave?.state_blob) {
@@ -1942,6 +2100,7 @@ const miniAppApi = createMiniAppApi({
   stListMarks,
   stUpsertMark,
   notifyAdmins,
+  onSaveMutated: (cid) => hotSessions.evict(cid),
 });
 
 export const syncMiniAppMenuButton = miniAppApi.syncMiniAppMenuButton;
@@ -2378,6 +2537,7 @@ export async function handleCallback(api, query) {
         const questId = data.slice("g:udel:".length);
         const removed = uploads.deleteUserQuest(chatId, questId);
         if (removed) {
+          hotSessions.evict(chatId);
           stDeleteSave.run(chatId, questId);
           stDeleteSlots.run(chatId, questId);
           stDeleteMark.run(chatId, questId);

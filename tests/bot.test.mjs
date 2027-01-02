@@ -3287,4 +3287,195 @@ it("enforces landscape safe-area fit-w subtraction, responsive grid3/pill cap, c
     "jURQ default buttons (enabled & disabled) must have subtle resting drop-shadow smaller than hover"
   );
 });
+
+it("unifies 66ch column & urq_dos typography, caches hot WASM chat sessions with LRU/TTL, and patches library marks in-place", async () => {
+  /* 1. Единая типографика 66ch и одинаковый размер шрифта urq_dos с остальными темами */
+  const css = fs.readFileSync(path.join(ROOT_DIR, "webapp", "style.css"), "utf8");
+  assert.match(css, /:root\s*\{[^}]*--col-max:\s*66ch;/, ":root must define uniform --col-max: 66ch");
+  assert.equal(css.includes("--col-max: 80ch;"), false, "urq_dos must inherit uniform 66ch instead of overriding to 80ch");
+  assert.equal(css.includes("0.92rem * var(--font-scale)"), false, "urq_dos must not shrink desktop font-size to 0.92rem");
+  assert.equal(css.includes("0.8rem * var(--font-scale)"), false, "urq_dos must not shrink mobile font-size to 0.8rem");
+
+  /* 2. Горячий LRU/TTL кэш WASM-сессий в bot_app.mjs */
+  let now = 1_000_000;
+  const destroyed = [];
+  const mkSess = (id) => ({ id, destroy() { destroyed.push(id); } });
+  const cache = botApp.createHotSessionCache({ maxEntries: 2, ttlMs: 60_000, nowFn: () => now });
+  cache.put(1, { sess: mkSess("s1"), questId: "h1", turn: 1 });
+  cache.put(2, { sess: mkSess("s2"), questId: "h2", turn: 1 });
+  cache.put(3, { sess: mkSess("s3"), questId: "h3", turn: 1 }); // вытесняет chat 1 по LRU
+  assert.deepEqual(destroyed, ["s1"]);
+  assert.equal(cache.stats().size, 2);
+
+  const hit = cache.takeMatching(2, (e) => e.questId === "h2" && e.turn === 1);
+  assert.equal(hit?.sess?.id, "s2");
+  assert.equal(cache.stats().hits, 1);
+  cache.put(2, { sess: hit.sess, questId: "h2", turn: 2 });
+
+  const mismatch = cache.takeMatching(2, (e) => e.turn === 99);
+  assert.equal(mismatch, null);
+  assert.ok(destroyed.includes("s2"), "mismatched hot session must be destroyed immediately");
+
+  now += 65_000;
+  assert.equal(cache.takeMatching(3, () => true), null, "expired hot session must be evicted");
+  assert.ok(destroyed.includes("s3"));
+  cache.clear();
+
+  const botAppSrc = fs.readFileSync(path.join(ROOT_DIR, "bot_app.mjs"), "utf8");
+  const botMiniSrc = fs.readFileSync(path.join(ROOT_DIR, "bot_miniapp.mjs"), "utf8");
+  assert.ok(botAppSrc.includes("sess.clearDirtySlots()"), "reused hot WASM session must clear dirty slots after saving");
+  assert.ok(botAppSrc.includes("onSaveMutated: (cid) => hotSessions.evict(cid)") && botMiniSrc.includes("onSaveMutated?.(chatId, questId)"), "Mini App save must invalidate chat bot hot session");
+
+  /* Живой smoke-тест кэша на реальном WASM, если deploy/wasm присутствует (на VPS) */
+  if (fs.existsSync(path.join(ROOT_DIR, "deploy", "wasm", "fireurq_core_tgcloud.js"))) {
+    const cid = 777099;
+    const fakeApi = {
+      async sendMessage() { return { message_id: 1 }; },
+      async editMessageText() { return { message_id: 1 }; },
+      async answerCallbackQuery() { return true; },
+    };
+    const before = botApp.getHotSessionStats();
+    await botApp.handleCallback(fakeApi, { id: "cb1", data: "g:play:hamster1", message: { message_id: 1, chat: { id: cid } } });
+    await botApp.handleCallback(fakeApi, { id: "cb2", data: "g:inv", message: { message_id: 1, chat: { id: cid } } });
+    const after = botApp.getHotSessionStats();
+    assert.ok(after.hits > before.hits, `expected hot WASM cache hit on g:inv, got before=${before.hits} after=${after.hits}`);
+    const saved = botApp.getMiniAppSave(cid, "hamster1");
+    botApp.putMiniAppSave(cid, "hamster1", { state_b64: saved.state_b64, turn: saved.turn + 1 });
+    assert.equal(botApp.getHotSessionStats().size, 0, "putMiniAppSave must evict hot chat session");
+  }
+
+  /* 3. Точечное обновление отметок в webapp/library.mjs без полного перерендера #library */
+  const libMod = await import(pathToFileURL(path.join(ROOT_DIR, "webapp", "library.mjs")).href);
+  function makeDomEl(tag) {
+    const classes = new Set();
+    const listeners = new Map();
+    const el = {
+      tagName: String(tag).toUpperCase(),
+      style: { setProperty() {} },
+      dataset: {},
+      attrs: {},
+      children: [],
+      parentNode: null,
+      title: "",
+      _innerHtmlClears: 0,
+      _text: "",
+      get className() { return Array.from(classes).join(" "); },
+      set className(v) {
+        classes.clear();
+        for (const c of String(v || "").split(/\s+/).filter(Boolean)) classes.add(c);
+      },
+      classList: {
+        add: (...xs) => xs.forEach((x) => classes.add(x)),
+        remove: (...xs) => xs.forEach((x) => classes.delete(x)),
+        contains: (x) => classes.has(x),
+        toggle: (x, f) => { const on = f === undefined ? !classes.has(x) : Boolean(f); if (on) classes.add(x); else classes.delete(x); return on; },
+      },
+      get textContent() { return this._text; },
+      set textContent(v) { this._text = String(v || ""); this.children = []; },
+      set innerHTML(_v) { this._innerHtmlClears++; this.children = []; this._text = ""; },
+      get childElementCount() { return this.children.length; },
+      get childNodes() { return this.children; },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      getAttribute(k) { return this.attrs[k]; },
+      addEventListener(t, fn) { if (!listeners.has(t)) listeners.set(t, []); listeners.get(t).push(fn); },
+      dispatch(t, ev) { for (const fn of [...(listeners.get(t) || [])]) fn(ev); },
+      appendChild(ch) {
+        if (ch._isFrag) {
+          for (const c of [...ch.children]) this.appendChild(c);
+          ch.children = [];
+          return ch;
+        }
+        if (ch.parentNode) ch.remove();
+        ch.parentNode = this;
+        this.children.push(ch);
+        return ch;
+      },
+      append(...xs) { for (const x of xs) this.appendChild(x); },
+      remove() {
+        if (!this.parentNode) return;
+        const i = this.parentNode.children.indexOf(this);
+        if (i >= 0) this.parentNode.children.splice(i, 1);
+        this.parentNode = null;
+      },
+      querySelectorAll(sel) {
+        const out = [];
+        const match = (n) => {
+          if (sel === ".cloud-tag[data-cat]") return n.classList.contains("cloud-tag") && Boolean(n.dataset.cat);
+          if (sel === ".lib-tab[data-tab=\"done\"]") return n.classList.contains("lib-tab") && n.dataset.tab === "done";
+          if (sel === ".lib-tab[data-tab=\"fav\"]") return n.classList.contains("lib-tab") && n.dataset.tab === "fav";
+          if (sel === ".cloud-done") return n.classList.contains("cloud-done");
+          if (sel === ".game-row") return n.classList.contains("game-row");
+          if (sel === ".lib-pager") return n.classList.contains("lib-pager");
+          if (sel === ".act-done") return n.classList.contains("act-done");
+          if (sel === ".act-fav") return n.classList.contains("act-fav");
+          return false;
+        };
+        const walk = (n) => {
+          for (const ch of n.children || []) {
+            if (match(ch)) out.push(ch);
+            walk(ch);
+          }
+        };
+        walk(this);
+        return out;
+      },
+      querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+    };
+    return el;
+  }
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    activeElement: null,
+    createElement: (t) => makeDomEl(t),
+    createElementNS: (_ns, t) => makeDomEl(t),
+    createDocumentFragment: () => ({ _isFrag: true, children: [], appendChild(c) { this.children.push(c); return c; }, append(...xs) { xs.forEach((c) => this.appendChild(c)); } }),
+  };
+  try {
+    const elLib = makeDomEl("section");
+    const elStg = makeDomEl("main");
+    const doneSet = new Set(["g1"]);
+    const favSet = new Set(["g1"]);
+    const fakeCat = {
+      categories: [{ id: "c1", title: "Классика" }],
+      games: [
+        { id: "g1", title: "Game 1", file: "g1.qst", categories: ["c1"] },
+        { id: "g2", title: "Game 2", file: "g2.qst", categories: ["c1"] },
+      ],
+    };
+    const ctrl = libMod.createLibraryController({
+      elLibrary: elLib,
+      elStage: elStg,
+      getCatalog: () => fakeCat,
+      isApiMode: () => false,
+      getCurGame: () => null,
+      hasSession: () => false,
+      getGameDoneState: (g) => (doneSet.has(g.id) ? "user" : "none"),
+      isGameFav: (g) => favSet.has(g.id),
+      toggleGameDone: (g) => (doneSet.has(g.id) ? doneSet.delete(g.id) : doneSet.add(g.id)),
+      toggleGameFav: (g) => (favSet.has(g.id) ? favSet.delete(g.id) : favSet.add(g.id)),
+      onHideLibrary: () => {},
+      onStartGame: () => {},
+    });
+    ctrl.render();
+    assert.equal(elLib._innerHtmlClears, 1);
+    const rowsBefore = elLib.querySelectorAll(".game-row");
+    const g2DoneBtn = rowsBefore[1].querySelector(".act-done");
+    const g2FavBtn = rowsBefore[1].querySelector(".act-fav");
+    const c1Tag = elLib.querySelector(".cloud-tag[data-cat]");
+    assert.equal(c1Tag.querySelector(".cloud-done"), null);
+
+    /* Отмечаем вторую игру пройденной: вкладка Пройдено уже есть -> 0 полных перерендеров, но .cloud-done на c1 появляется! */
+    g2DoneBtn.dispatch("click", { stopPropagation() {} });
+    assert.equal(elLib._innerHtmlClears, 1, "toggling done must patch DOM in-place without rebuilding #library");
+    assert.equal(g2DoneBtn.classList.contains("is-done"), true);
+    assert.ok(c1Tag.querySelector(".cloud-done"), "category cloud tag must get ✓ in-place when all games are done");
+
+    /* Добавляем вторую игру в избранное: 0 полных перерендеров */
+    g2FavBtn.dispatch("click", { stopPropagation() {} });
+    assert.equal(elLib._innerHtmlClears, 1, "toggling fav must patch DOM in-place without rebuilding #library");
+    assert.equal(g2FavBtn.classList.contains("is-fav"), true);
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
 });

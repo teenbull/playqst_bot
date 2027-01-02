@@ -401,6 +401,7 @@ export function createMiniAppApi({
   stListMarks,
   stUpsertMark,
   notifyAdmins,
+  onSaveMutated = null,
 }) {
   async function syncMiniAppMenuButton(api) {
     const cfg = getBotConfig();
@@ -636,6 +637,7 @@ export function createMiniAppApi({
         }
       }
     }
+    onSaveMutated?.(chatId, questId);
     return { ok: true, turn, completed: Boolean(completed) };
   }
 
