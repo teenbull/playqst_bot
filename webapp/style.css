@@ -455,6 +455,7 @@ html[data-theme="urq_dos"] .u-link {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
+  max-width: 100%;
   padding: 0.62rem 0.95rem;
   background: var(--btn-bg);
   border: 1px solid var(--btn-border);
@@ -466,6 +467,8 @@ html[data-theme="urq_dos"] .u-link {
   font-weight: 500;
   line-height: 1.35;
   text-align: left;
+  overflow-wrap: break-word;
+  word-break: normal;
   cursor: pointer;
   transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
 }
@@ -1319,20 +1322,23 @@ html[data-theme="urq_dos"] .log .u-input:focus {
 }
 
 .fb-kinds {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.32rem;
+  display: inline-flex;
+  align-self: flex-start;
+  flex-wrap: nowrap;
+  gap: 0.28rem;
   padding-top: 0.2rem;
 }
 
 .fb-kind {
-  padding: 0.24rem 0.62rem;
+  padding: 0.28rem 0.68rem;
   border: 1px solid var(--panel-border);
-  border-radius: 999px;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted);
   font-family: var(--font-ui);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.2;
   cursor: pointer;
   transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
@@ -1340,13 +1346,14 @@ html[data-theme="urq_dos"] .log .u-input:focus {
 .fb-kind:hover,
 .fb-kind:focus-visible {
   color: var(--fg);
+  background: var(--btn-h-bg);
   outline: none;
 }
 
 .fb-kind.is-active {
-  background: var(--btn-h-bg);
-  border-color: var(--accent);
-  color: var(--btn-h-fg);
+  background: var(--tgl-on-bg, #1d74f5);
+  border-color: var(--tgl-on-bg, #1d74f5);
+  color: var(--tgl-on-fg, #ffffff);
   font-weight: 600;
 }
 
@@ -2794,8 +2801,8 @@ html[data-theme="urq_dos"] .sheet.is-game-sheet .u-btn:focus-visible:not(:disabl
 
   .stage {
     padding-top: max(0.5rem, var(--safe-top));
-    padding-left: max(2.85rem, var(--safe-left));
-    padding-right: max(2.85rem, var(--safe-right));
+    padding-left: max(1rem, calc(var(--safe-left) + 0.5rem));
+    padding-right: max(2.85rem, calc(var(--safe-right) + 2.55rem));
     padding-bottom: max(0.9rem, var(--safe-bottom));
   }
 
@@ -2933,6 +2940,13 @@ html[data-theme="urq_dos"] .sheet.is-game-sheet .u-btn:focus-visible:not(:disabl
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .stage.is-decor-canvas {
+    padding-left: max(0.5rem, var(--safe-left));
+    padding-right: calc(var(--safe-right) + 2.6rem);
+  }
 }
 
 html.show-topbar .stage.is-decor-canvas {
