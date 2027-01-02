@@ -554,7 +554,8 @@ export function createCatalogManager({
           ...files.filter((f) => f.rel.toLowerCase() !== entryRel.toLowerCase()),
         ];
         const bytes = buildQszZip(ordered.map((f) => ({ name: f.rel, data: fs.readFileSync(f.full) })));
-        const virtualFile = `${path.basename(gameDir)}.qsz`;
+        const entryBase = path.basename(fullPath, ext) || path.basename(gameDir);
+        const virtualFile = `${entryBase}.qsz`;
         const sha256 = sha256Hex(bytes);
         qCachePut(game.id, { file: game.file, sig, bytes, virtualFile, sha256 });
         return { bytes, virtualFile, sha256 };

@@ -219,7 +219,7 @@ export function sliceCatalogPage(items, limit = 100) {
   };
 }
 
-export const VALID_FX_NAMES = Object.freeze(["firework", "blast", "boom", "earthquake", "flash"]);
+export const VALID_FX_NAMES = Object.freeze(["firework", "sparks", "celebration", "blast", "boom", "earthquake", "flash"]);
 const VALID_FX_SET = new Set(VALID_FX_NAMES);
 
 function collectRawHookEffects(game, screen) {

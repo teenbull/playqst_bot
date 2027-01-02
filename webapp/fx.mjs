@@ -17,20 +17,52 @@ function readThemePalette(doc) {
   };
 }
 
+let confettiLoadPromise = null;
+
+function ensureConfetti(doc) {
+  const win = doc?.defaultView || globalThis;
+  if (typeof win.confetti === "function") return Promise.resolve(win.confetti);
+  if (!doc || typeof doc.createElement !== "function") return Promise.resolve(null);
+  if (!confettiLoadPromise) {
+    confettiLoadPromise = new Promise((resolve) => {
+      const sc = doc.createElement("script");
+      sc.src = "./lib/confetti.browser.min.js";
+      sc.async = true;
+      sc.onload = () => resolve(typeof win.confetti === "function" ? win.confetti : null);
+      sc.onerror = () => {
+        confettiLoadPromise = null;
+        resolve(null);
+      };
+      (doc.head || doc.documentElement).appendChild(sc);
+    });
+  }
+  return confettiLoadPromise;
+}
+
 export function createFxController({ stageEl, tg = null, isReducedMotion = () => false } = {}) {
   let rafId = 0;
   let canvasEl = null;
   let activeAnims = [];
   let activeNodes = [];
   let timers = [];
+  let intervals = [];
+  let fxGen = 0;
+  let activeConfettiReset = null;
 
   function clearFx() {
+    fxGen++;
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = 0;
     }
     for (const id of timers) clearTimeout(id);
     timers = [];
+    for (const id of intervals) clearInterval(id);
+    intervals = [];
+    if (typeof activeConfettiReset === "function") {
+      try { activeConfettiReset(); } catch { /* ignore */ }
+      activeConfettiReset = null;
+    }
     for (const a of activeAnims) {
       try { a.cancel(); } catch { /* ignore */ }
     }
@@ -49,12 +81,73 @@ export function createFxController({ stageEl, tg = null, isReducedMotion = () =>
     const hf = tg?.HapticFeedback;
     if (!hf) return;
     try {
-      if (fxName === "firework") hf.notificationOccurred?.("success");
+      if (fxName === "firework" || fxName === "sparks" || fxName === "celebration") hf.notificationOccurred?.("success");
       else if (fxName === "boom" || fxName === "earthquake") hf.impactOccurred?.("heavy");
       else if (fxName === "blast" || fxName === "flash") hf.impactOccurred?.("medium");
     } catch {
       /* ignore old WebView */
     }
+  }
+
+  function runConfettiFirework(confettiFn, fx, gen) {
+    const rawDur = Number(fx.duration);
+    const duration = rawDur > 0 ? (rawDur <= 30 ? rawDur * 1000 : rawDur) : 2000;
+    const animationEnd = Date.now() + duration;
+    const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 1000 };
+    const randomInRange = (min, max) => Math.random() * (max - min) + min;
+    const baseCount = Number(fx.count) > 0 ? fx.count : 50;
+    const extra = fx.color ? { colors: [fx.color] } : {};
+
+    if (typeof confettiFn.reset === "function") {
+      activeConfettiReset = () => confettiFn.reset();
+    }
+
+    const fireStep = () => {
+      if (gen !== fxGen) return false;
+      const timeLeft = animationEnd - Date.now();
+      if (timeLeft <= 0) return false;
+      const particleCount = Math.max(8, Math.round(baseCount * (timeLeft / duration)));
+      confettiFn({ ...defaults, ...extra, particleCount, origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 } });
+      confettiFn({ ...defaults, ...extra, particleCount, origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 } });
+      return true;
+    };
+
+    fireStep();
+    const iv = setInterval(() => {
+      if (!fireStep()) clearInterval(iv);
+    }, 250);
+    intervals.push(iv);
+  }
+
+  function runConfettiCelebration(confettiFn, fx, gen) {
+    const rawDur = Number(fx.duration);
+    const duration = rawDur > 0 ? (rawDur <= 30 ? rawDur * 1000 : rawDur) : 3000;
+    const animationEnd = Date.now() + duration;
+    const colors = fx.color ? [fx.color] : ["#FF6B6B", "#4ECDC4", "#FFE66D", "#95E1D3", "#F38181"];
+
+    if (typeof confettiFn.reset === "function") {
+      activeConfettiReset = () => confettiFn.reset();
+    }
+
+    const iv = setInterval(() => {
+      if (gen !== fxGen || Date.now() >= animationEnd) {
+        clearInterval(iv);
+        return;
+      }
+      confettiFn({
+        particleCount: 2,
+        spread: 100,
+        angle: 90,
+        origin: { x: Math.random(), y: 1.1 },
+        startVelocity: 8,
+        gravity: 0.1,
+        decay: 0.98,
+        scalar: 1,
+        zIndex: 1000,
+        colors,
+      });
+    }, 80);
+    intervals.push(iv);
   }
 
   function runShake(duration = 560, intensity = 1) {
@@ -161,22 +254,39 @@ export function createFxController({ stageEl, tg = null, isReducedMotion = () =>
         p.y += p.vy * dt;
 
         const ratio = 1 - p.age / p.life;
-        const twinkle = p.twinkle ? 0.65 + 0.35 * Math.sin(p.age * 28 + p.seed) : 1;
+        const twinkle = p.twinkle ? 0.72 + 0.28 * Math.sin(p.age * 30 + p.seed) : 1;
+        const baseAlpha = p.bright ? Math.pow(ratio, 0.72) * twinkle : ratio * ratio * twinkle;
+        const rad = Math.max(0.9, p.size * (0.48 + 0.52 * ratio));
         ctx.save();
-        ctx.globalAlpha = Math.max(0, ratio * ratio * twinkle);
+        ctx.globalAlpha = Math.max(0, Math.min(1, baseAlpha));
         if (p.trail) {
           ctx.strokeStyle = p.color;
-          ctx.lineWidth = Math.max(1, p.size * ratio);
+          ctx.lineWidth = Math.max(1.1, p.size * (p.bright ? 1.15 : 1) * ratio);
           ctx.lineCap = "round";
           ctx.beginPath();
           ctx.moveTo(prevX, prevY);
           ctx.lineTo(p.x, p.y);
           ctx.stroke();
         }
+        if (p.bright) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(0.42, baseAlpha * 0.36));
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, rad * 2.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
         ctx.fillStyle = p.color;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, Math.max(0.8, p.size * (0.45 + 0.55 * ratio)), 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
         ctx.fill();
+        if (p.bright) {
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(0.6, rad * 0.45), 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
 
@@ -210,48 +320,57 @@ export function createFxController({ stageEl, tg = null, isReducedMotion = () =>
     const h = Math.max(240, win.innerHeight || stageEl.clientHeight || 640);
     const pal = readThemePalette(doc);
     const now = performance.now();
+    const gen = fxGen;
     const particles = [];
     const rings = [];
 
     for (const fx of list) {
       const name = fx.name;
-      if (name === "firework") {
-        const colors = [pal.accent, pal.ok, pal.fav, pal.cycle, pal.fg];
+      if (name === "firework" || name === "celebration") {
+        ensureConfetti(doc).then((confettiFn) => {
+          if (!confettiFn || gen !== fxGen) return;
+          if (name === "firework") runConfettiFirework(confettiFn, fx, gen);
+          else runConfettiCelebration(confettiFn, fx, gen);
+        });
+      } else if (name === "sparks") {
+        const colors = ["#ff4d6d", "#ffd166", "#06d6a0", "#4cc9f0", "#c77dff", "#ff9f1c", "#ffffff"];
         const bursts = [
-          { x: w * 0.28, y: h * 0.28, delay: 0 },
-          { x: w * 0.72, y: h * 0.24, delay: 220 },
-          { x: w * 0.5, y: h * 0.36, delay: 440 },
+          { x: w * 0.25, y: h * 0.28, delay: 0 },
+          { x: w * 0.75, y: h * 0.24, delay: 180 },
+          { x: w * 0.5, y: h * 0.34, delay: 360 },
+          { x: w * 0.38, y: h * 0.22, delay: 540 },
         ];
-        const perBurst = Math.min(48, Math.max(16, Math.round((fx.count || 78) / bursts.length)));
+        const perBurst = Math.min(52, Math.max(22, Math.round((fx.count || 112) / bursts.length)));
         bursts.forEach((b, bi) => {
           rings.push({
             x: b.x,
             y: b.y,
-            r0: 4,
-            r1: Math.min(w, h) * 0.16,
+            r0: 6,
+            r1: Math.min(w, h) * 0.2,
             startAt: now + b.delay,
-            duration: 420,
-            color: colors[bi % colors.length],
-            lineWidth: 2,
-            alpha: 0.45,
+            duration: 440,
+            color: fx.color || colors[bi % colors.length],
+            lineWidth: 2.8,
+            alpha: 0.78,
           });
           for (let i = 0; i < perBurst; ++i) {
             const ang = (Math.PI * 2 * i) / perBurst + (Math.random() - 0.5) * 0.22;
-            const spd = (95 + Math.random() * 145) * (Math.min(w, h) / 420);
+            const spd = (115 + Math.random() * 170) * (Math.min(w, h) / 420);
             particles.push({
               x: b.x,
               y: b.y,
               vx: Math.cos(ang) * spd,
-              vy: Math.sin(ang) * spd - 30,
-              gravity: 230,
-              drag: 0.962,
-              size: 1.8 + Math.random() * 1.9,
+              vy: Math.sin(ang) * spd - 36,
+              gravity: 235,
+              drag: 0.964,
+              size: 2.2 + Math.random() * 2.1,
               color: fx.color || colors[(i + bi) % colors.length],
               startAt: now + b.delay,
               age: 0,
-              life: 0.95 + Math.random() * 0.55,
+              life: 1.05 + Math.random() * 0.55,
               trail: true,
               twinkle: true,
+              bright: true,
               seed: Math.random() * 10,
             });
           }

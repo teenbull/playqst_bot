@@ -3150,5 +3150,16 @@ it("supports fit/fit-w/fit-h skin modes, resetView on transitions and perceptual
   assert.ok(appSrc.includes('vname === "--link" || vname === "--link-h" || vname === "--link-h-bg"'), "urqlVarTarget must expose --link/--link-h/--link-h-bg to TEXT decorators outside #log");
   assert.ok(appSrc.includes("dosOnly && !isDosPaletteHex(rawFg)"), "inline auto-contrast must only adjust DOS colors 0-15");
   assert.match(css, /\.pill-body\s*\{[^}]*background:\s*var\(--muted\);/, "center pill must use solid var(--muted) without double-transparency dilution");
+  assert.match(css, /\.center-pill\.is-shown\s*\{[^}]*opacity:\s*0\.28;/, "resting center pill must stay subtle during gameplay");
+  assert.match(css, /\.center-pill\.is-shown\.is-ending-awake\s*\{[^}]*opacity:\s*0\.96;/, "ending-awake center pill must become clearly visible");
+
+  /* 9. Виртуальный .qsz именуется по entry-файлу (mines3.qsz -> mines3.qst, а не mines.qst); салют из jurq confetti + яркий sparks */
+  const minesPkg = await botApp.getMiniAppQuestBytes(null, 0, "mines");
+  assert.equal(minesPkg.virtualFile, "mines3.qsz", "dedicated dir virtual .qsz must match configured entry basename so urq_loader opens mines3.qst");
+
+  assert.ok(webappLogic.VALID_FX_NAMES.includes("firework") && webappLogic.VALID_FX_NAMES.includes("sparks") && webappLogic.VALID_FX_NAMES.includes("celebration"));
+  const fxSrc = fs.readFileSync(path.join(ROOT_DIR, "webapp", "fx.mjs"), "utf8");
+  assert.ok(fxSrc.includes("./lib/confetti.browser.min.js") && fxSrc.includes("runConfettiFirework") && fxSrc.includes('name === "sparks"'), "fx.mjs must lazy-load jurq confetti.browser.min.js for firework and keep brightened sparks");
+  assert.ok(fs.existsSync(path.join(ROOT_DIR, "webapp", "lib", "confetti.browser.min.js")), "webapp/lib/confetti.browser.min.js must exist");
 });
 });
